@@ -54,7 +54,7 @@ pub struct App {
     pub engine: Engine,
 
     pub model: Collection,
-    pub history: History<Collection>,
+    pub history: History,
     last_edit: Option<(String, Instant)>,
     unsaved_since: Option<Instant>,
 
@@ -582,14 +582,8 @@ impl App {
                 self.edit(None, |model| model.set_monitored(source, on))
             }
 
-            Command::Undo => {
-                self.travel(History::undo);
-                Ok(())
-            }
-            Command::Redo => {
-                self.travel(History::redo);
-                Ok(())
-            }
+            Command::Undo => self.travel(History::undo, "undo"),
+            Command::Redo => self.travel(History::redo, "redo"),
 
             Command::GoLive => self.go_live(),
             Command::EndLive => {
@@ -746,8 +740,10 @@ impl App {
             (&self.last_edit, &key),
             (Some((last, time)), Some(key)) if last == key && now - *time < SAME_EDIT
         );
-        if !continues {
-            self.history.record(before);
+        if continues {
+            self.history.extend(&self.model);
+        } else {
+            self.history.record(before, &self.model);
         }
         self.last_edit = key.map(|key| (key, now));
         self.model_changed();
@@ -825,18 +821,33 @@ impl App {
         }
     }
 
-    /// Undo and redo never change the scene that viewers see.
-    fn travel(&mut self, step: fn(&mut History<Collection>, &mut Collection) -> bool) {
+    /// Undo and redo are about the layout that is edited (EDT-06). They never
+    /// change the scene that viewers see.
+    fn travel(
+        &mut self,
+        step: fn(&mut History, Layout, &mut Collection) -> bool,
+        name: &str,
+    ) -> Outcome {
         let shown = self.model.current().id;
-        if step(&mut self.history, &mut self.model) {
-            // Fails if the scene does not exist in that version.
-            let _ = self.model.select(shown);
-            self.last_edit = None;
-            self.model_changed();
-            if let Some(form) = &self.form {
-                self.open_form(form.target);
-            }
+        if !step(&mut self.history, self.editing, &mut self.model) {
+            let layout = match self.editing {
+                Layout::Horizontal => "horizontal",
+                Layout::Vertical => "vertical",
+            };
+            self.tell(
+                format!("There is nothing to {name} in the {layout} layout."),
+                false,
+            );
+            return Ok(());
         }
+        // Fails if the scene does not exist in that version.
+        let _ = self.model.select(shown);
+        self.last_edit = None;
+        self.model_changed();
+        if let Some(form) = &self.form {
+            self.open_form(form.target);
+        }
+        Ok(())
     }
 
     fn set_hotkey(&mut self, action: Action, keys: Option<Shortcut>) -> Outcome {
@@ -1159,7 +1170,7 @@ impl App {
                 if let Some(drag) = self.drag.take()
                     && drag.before != self.model
                 {
-                    self.history.record(drag.before);
+                    self.history.record(drag.before, &self.model);
                     self.last_edit = None;
                     self.model_changed();
                 }

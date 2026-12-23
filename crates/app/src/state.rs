@@ -224,8 +224,8 @@ impl App {
                 "horizontalEmpty",
                 json!(current.horizontal.items.is_empty()),
             ),
-            ("canUndo", json!(self.history.can_undo())),
-            ("canRedo", json!(self.history.can_redo())),
+            ("canUndo", json!(self.history.can_undo(self.editing))),
+            ("canRedo", json!(self.history.can_redo(self.editing))),
             (
                 "message",
                 json!(self.message.as_ref().map(|message| json!({

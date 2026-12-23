@@ -1,3 +1,5 @@
+mod merge;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
