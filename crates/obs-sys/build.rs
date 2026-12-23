@@ -66,16 +66,26 @@ fn link(build: &Path, config: &str) {
 fn generate(source: &Path, header: &Path, config_dir: &Path) {
     let mut builder = bindgen::Builder::default()
         .header(header.to_str().expect("path is UTF-8"))
+        .header_contents(
+            "extra.h",
+            "#include <util/bmem.h>\n#include <util/platform.h>",
+        )
         .clang_arg(format!("-I{}", source.join("libobs").display()))
         .clang_arg(format!("-I{}", config_dir.display()));
     for dir in prebuilt_includes(source) {
         builder = builder.clang_arg(format!("-I{}", dir.display()));
     }
     builder
-        .allowlist_function("obs_.*|bnum_allocs")
+        .allowlist_function("obs_.*|bnum_allocs|bfree")
         .allowlist_function("gs_(viewport|projection)_(push|pop)|gs_ortho|gs_set_viewport")
+        .allowlist_function(
+            "signal_handler_(dis)?connect|calldata_get_data|proc_handler_call|video_output_get_.*",
+        )
+        .allowlist_function(
+            "os_generate_formatted_filename|os_cpu_usage_info_.*|os_get_proc_resident_size",
+        )
         .allowlist_type("obs_.*")
-        .allowlist_var("OBS_.*|LIBOBS_.*|MODULE_.*")
+        .allowlist_var("OBS_.*|LIBOBS_.*|MODULE_.*|MAX_AUDIO_CHANNELS")
         .default_enum_style(bindgen::EnumVariation::ModuleConsts)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .generate()

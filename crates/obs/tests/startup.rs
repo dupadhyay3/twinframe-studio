@@ -2,7 +2,7 @@
 
 use std::{ffi::c_long, path::Path};
 
-use obs::{Obs, Scene, StartupError};
+use obs::{Obs, StartupError};
 
 #[test]
 fn starts_and_shuts_down() {
@@ -26,7 +26,7 @@ fn starts_and_shuts_down() {
 
     let before = allocations();
     let core = Obs::startup("en-US", config).expect("restart after shutdown");
-    let scene = Scene::new(&core, "Scene").expect("scene");
+    let scene = core.main_canvas().new_scene("Scene").expect("scene");
     drop(scene);
     drop(core);
     assert_eq!(allocations(), before, "everything is released");

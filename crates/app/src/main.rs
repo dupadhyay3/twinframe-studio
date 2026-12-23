@@ -4,20 +4,17 @@
 mod args;
 mod bridge;
 
-use std::{env, error::Error, path::PathBuf, process::ExitCode};
+use std::{cell::RefCell, env, error::Error, path::PathBuf, process::ExitCode, ptr};
 
-use obs::{Display, Obs, Scene, VideoSettings};
+use obs::{Display, Obs};
 use obs_sys::obs_source_t;
+use serde_json::json;
+use twinframe_core::{Collection, Layout, SceneId, Settings};
+use twinframe_engine::Engine;
 
 use crate::{
     args::{Args, USAGE},
     bridge::{Handlers, QtApp},
-};
-
-const VIDEO: VideoSettings = VideoSettings {
-    width: 1920,
-    height: 1080,
-    fps: 60,
 };
 
 fn main() -> ExitCode {
@@ -50,10 +47,7 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
     let qt = QtApp::new();
     let core = Obs::startup("en-US", &settings_folder()?.join("plugin_config"))?;
     println!("libobs {}", core.version());
-    core.reset_video(VIDEO)?;
-    if !core.reset_audio() {
-        return Err("audio could not start".into());
-    }
+    let mut engine = Engine::new(&core, &Settings::default())?;
 
     let window = qt
         .create_window(&folder.join("ui/Main.qml"))
@@ -68,19 +62,28 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
     let docks = window.dock_count();
     println!("plugin docks: {docks}");
 
+    let mut model = Collection::default();
     let scenes = [
-        colour_scene(&core, "Scene 1", 0xFFDF_6C2D)?,
-        colour_scene(&core, "Scene 2", 0xFF5C_A53C)?,
+        model.current().id,
+        model.add_scene("Scene 2").expect("a valid name"),
     ];
+    for (scene, colour) in scenes.into_iter().zip([0xFFDF_6C2D_u32, 0xFF5C_A53C]) {
+        add_colour(&mut model, scene, colour);
+    }
+    engine.apply(&model);
+
     let (width, height) = window.preview_size();
+    let canvas = engine.canvas(Layout::Horizontal);
     // SAFETY: the preview belongs to `window`, which is dropped after `display`.
-    let display = unsafe { Display::new(&core, window.preview(), width, height) }
+    let display = unsafe { Display::new(canvas, window.preview(), width, height) }
         .ok_or("the preview could not start")?;
 
-    let session = Session { scenes, display };
+    let session = Session {
+        display,
+        scenes,
+        state: RefCell::new((model, engine)),
+    };
     window.run(&session, args.smoke_test_ms);
-
-    core.clear_scene();
     drop(session);
     // Plugins may still use the window while they unload.
     drop(core);
@@ -112,22 +115,36 @@ fn settings_folder() -> Result<PathBuf, String> {
         .ok_or_else(|| "the user settings folder was not found".into())
 }
 
-fn colour_scene<'obs>(core: &'obs Obs, name: &str, colour: u32) -> Result<Scene<'obs>, String> {
-    Scene::new(core, name)
-        .filter(|scene| scene.add_colour(core, &format!("{name} colour"), colour))
-        .ok_or_else(|| format!("{name} could not be created"))
+fn add_colour(model: &mut Collection, scene: SceneId, colour: u32) {
+    let settings = json!({"color": colour, "width": 1920, "height": 1080});
+    let settings = settings.as_object().cloned().unwrap_or_default();
+    model
+        .add_source(
+            scene,
+            Layout::Horizontal,
+            "Colour",
+            "color_source_v3",
+            settings,
+        )
+        .expect("the scene exists");
 }
 
-struct Session<'obs> {
-    scenes: [Scene<'obs>; 2],
-    display: Display<'obs>,
+struct Session {
+    display: Display,
+    scenes: [SceneId; 2],
+    state: RefCell<(Collection, Engine)>,
 }
 
-impl Handlers for Session<'_> {
+impl Handlers for Session {
     fn select_scene(&self, index: usize) -> *mut obs_source_t {
-        let scene = self.scenes.get(index).unwrap_or(&self.scenes[0]);
-        scene.show();
-        scene.source()
+        let id = self.scenes[index.min(1)];
+        let (model, engine) = &mut *self.state.borrow_mut();
+        if model.select(id).is_ok() {
+            engine.apply(model);
+        }
+        engine
+            .scene(id, Layout::Horizontal)
+            .map_or(ptr::null_mut(), |scene| scene.source())
     }
 
     fn preview_resized(&self, width: u32, height: u32) {

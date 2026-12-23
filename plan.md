@@ -114,8 +114,8 @@ Work order towards the first version that can be installed and tried. Each phase
 | Phase | Result | Milestones | Status |
 |---|---|---|---|
 | A | Scene model with two layouts, undo, settings, saving | M1, M4 | Done |
-| B | Engine: two canvases, shared sources, one audio mix, recording and streaming | M0, M3, M4 | Next |
-| C | Interface: scenes, sources, previews, mixer, settings, Go Live and Record | M2, M6 | |
+| B | Engine: two canvases, shared sources, one audio mix, recording and streaming | M0, M3, M4 | Done on Linux |
+| C | Interface: scenes, sources, previews, mixer, settings, Go Live and Record | M2, M6 | Next |
 | D | Installable builds for Windows and macOS | M7 | |
 
 ## 3. Phase 2

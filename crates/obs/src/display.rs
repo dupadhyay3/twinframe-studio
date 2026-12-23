@@ -1,6 +1,6 @@
-use std::{ffi::c_void, marker::PhantomData, ptr, ptr::NonNull};
+use std::{ffi::c_void, ptr::NonNull};
 
-use crate::{Obs, video::canvas_size};
+use crate::{Canvas, video::empty_info};
 
 /// A native window that `libobs` can draw in.
 #[derive(Debug, Clone, Copy)]
@@ -11,21 +11,21 @@ pub struct NativeWindow {
     pub display: *mut c_void,
 }
 
-/// Draws the main canvas in a native window, scaled to fit (UI-12).
+/// Draws a canvas in a native window, scaled to fit (UI-12).
 #[derive(Debug)]
-pub struct Display<'obs> {
+pub struct Display {
     raw: NonNull<obs_sys::obs_display_t>,
-    _core: PhantomData<&'obs Obs>,
+    canvas: Canvas,
 }
 
-impl<'obs> Display<'obs> {
+impl Display {
     /// Starts drawing. The size is in physical pixels.
     ///
     /// # Safety
     ///
     /// `window` must be valid and outlive the returned value.
     pub unsafe fn new(
-        _core: &'obs Obs,
+        canvas: &Canvas,
         window: NativeWindow,
         width: u32,
         height: u32,
@@ -41,13 +41,17 @@ impl<'obs> Display<'obs> {
         };
         // SAFETY: the core is running and the caller guarantees the window.
         let raw = NonNull::new(unsafe { obs_sys::obs_display_create(&init, 0xFF18_1818) })?;
-        // SAFETY: `raw` is alive and `draw` uses no parameter.
+        // SAFETY: `raw` is alive, and the display keeps the canvas that `draw` uses.
         unsafe {
-            obs_sys::obs_display_add_draw_callback(raw.as_ptr(), Some(draw), ptr::null_mut());
+            obs_sys::obs_display_add_draw_callback(
+                raw.as_ptr(),
+                Some(draw),
+                canvas.as_ptr().cast(),
+            );
         }
         Some(Self {
             raw,
-            _core: PhantomData,
+            canvas: canvas.clone(),
         })
     }
 
@@ -58,14 +62,14 @@ impl<'obs> Display<'obs> {
     }
 }
 
-impl Drop for Display<'_> {
+impl Drop for Display {
     fn drop(&mut self) {
         // SAFETY: this matches the calls in `new`.
         unsafe {
             obs_sys::obs_display_remove_draw_callback(
                 self.raw.as_ptr(),
                 Some(draw),
-                ptr::null_mut(),
+                self.canvas.as_ptr().cast(),
             );
             obs_sys::obs_display_destroy(self.raw.as_ptr());
         }
@@ -90,18 +94,22 @@ fn gs_window(window: NativeWindow) -> obs_sys::gs_window {
 
 /// Runs on the graphics thread. A panic here aborts instead of unwinding into
 /// C, because the function is `extern "C"` (TEC-05).
-extern "C" fn draw(_: *mut c_void, width: u32, height: u32) {
-    let Some(canvas) = canvas_size() else {
+extern "C" fn draw(canvas: *mut c_void, width: u32, height: u32) {
+    let canvas: *mut obs_sys::obs_canvas_t = canvas.cast();
+    let mut info = empty_info();
+    // SAFETY: the display holds a reference to the canvas; `info` is writable.
+    if !unsafe { obs_sys::obs_canvas_get_video_info(canvas, &mut info) } {
         return;
-    };
-    let view = fit(canvas, (width, height));
+    }
+    let size = (info.base_width, info.base_height);
+    let view = fit(size, (width, height));
     // SAFETY: `libobs` calls this with its graphics context active.
     unsafe {
         obs_sys::gs_viewport_push();
         obs_sys::gs_projection_push();
-        obs_sys::gs_ortho(0.0, canvas.0 as f32, 0.0, canvas.1 as f32, -100.0, 100.0);
+        obs_sys::gs_ortho(0.0, size.0 as f32, 0.0, size.1 as f32, -100.0, 100.0);
         obs_sys::gs_set_viewport(view.x, view.y, view.width, view.height);
-        obs_sys::obs_render_main_texture();
+        obs_sys::obs_render_canvas_texture(canvas);
         obs_sys::gs_projection_pop();
         obs_sys::gs_viewport_pop();
     }

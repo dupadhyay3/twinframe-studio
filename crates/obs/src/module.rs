@@ -3,6 +3,16 @@ use std::{ffi::CString, fmt, path::Path, ptr};
 use crate::Obs;
 
 impl Obs {
+    /// Adds a folder with the data files of `libobs`, for programs outside the
+    /// normal folder layout. Call it before video starts.
+    pub fn add_data_folder(&self, folder: &Path) -> Result<(), PluginError> {
+        // `libobs` puts the file name directly after this text.
+        let folder = path_to_c(&folder.join(""))?;
+        // SAFETY: the core is running and `libobs` copies the path.
+        unsafe { obs_sys::obs_add_data_path(folder.as_ptr()) };
+        Ok(())
+    }
+
     /// Loads the modules that ship with OBS. `libobs` finds them relative to the
     /// executable (Linux and macOS) or the working folder (Windows).
     pub fn load_core_modules(&self) -> bool {

@@ -1,13 +1,49 @@
 //! Safe wrapper around `libobs` (TEC-02, TEC-04).
 
+mod canvas;
 mod context;
+mod data;
 mod display;
+mod encoder;
+mod meter;
 mod module;
+mod output;
 mod scene;
+mod source;
+mod stats;
 mod video;
 
+pub use canvas::Canvas;
 pub use context::{Obs, StartupError, Version};
+pub use data::Data;
 pub use display::{Display, NativeWindow};
+pub use encoder::{AudioEncoder, VideoEncoder};
+pub use meter::Meter;
 pub use module::PluginError;
-pub use scene::Scene;
+pub use output::{Output, OutputEvent, StopReason};
+pub use scene::{Item, Placement, Scene};
+pub use source::Source;
+pub use stats::{CpuMeter, dated_file_name, memory_use};
 pub use video::{VideoError, VideoSettings};
+
+use std::ffi::{CStr, CString, c_char};
+
+/// Text for `libobs`. Null characters cannot be passed on, so they are dropped.
+fn c_text(text: &str) -> CString {
+    CString::new(text.replace('\0', "")).expect("nulls were removed")
+}
+
+/// Copies text that `libobs` returned; null becomes empty.
+///
+/// # Safety
+///
+/// `text` must be null or a valid string.
+unsafe fn from_c(text: *const c_char) -> String {
+    if text.is_null() {
+        return String::new();
+    }
+    // SAFETY: the caller guarantees a valid string.
+    unsafe { CStr::from_ptr(text) }
+        .to_string_lossy()
+        .into_owned()
+}

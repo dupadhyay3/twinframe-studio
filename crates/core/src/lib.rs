@@ -11,5 +11,7 @@ pub use collection::{
     SourceId,
 };
 pub use history::History;
-pub use settings::{Encoder, OutputMode, OutputSettings, Service, Settings, SettingsError};
+pub use settings::{
+    Destination, Encoder, OutputMode, OutputSettings, Service, Settings, SettingsError,
+};
 pub use store::{StoreError, load, save};

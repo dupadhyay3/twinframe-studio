@@ -1,12 +1,17 @@
-use std::{ffi::CString, fmt, marker::PhantomData, path::Path, ptr};
+use std::{ffi::CString, fmt, marker::PhantomData, path::Path, ptr, rc::Rc};
 
-/// The running `libobs` core. Dropping it shuts the core down.
+/// The running `libobs` core. Everything made from it holds a clone, so the
+/// core shuts down when the last user is dropped.
 ///
-/// `libobs` has one global core, so only one `Obs` can exist at a time. It must
-/// be shut down on the thread that started it, so `Obs` cannot be sent to
-/// another thread.
-#[derive(Debug)]
+/// `libobs` has one global core, which must be shut down on the thread that
+/// started it, so `Obs` cannot be sent to another thread.
+#[derive(Debug, Clone)]
 pub struct Obs {
+    _core: Rc<Core>,
+}
+
+#[derive(Debug)]
+struct Core {
     _not_send: PhantomData<*const ()>,
 }
 
@@ -26,7 +31,9 @@ impl Obs {
         };
         if started {
             Ok(Self {
-                _not_send: PhantomData,
+                _core: Rc::new(Core {
+                    _not_send: PhantomData,
+                }),
             })
         } else {
             Err(StartupError::Failed)
@@ -40,13 +47,27 @@ impl Obs {
     }
 }
 
-impl Drop for Obs {
+impl Drop for Core {
     fn drop(&mut self) {
-        // SAFETY: `self` proves the core is running, and `Obs` is not `Send`,
-        // so this is the thread that started it.
-        unsafe { obs_sys::obs_shutdown() }
+        // SAFETY: this is the last user of the core, and `Rc` is not `Send`, so
+        // this is the thread that started it. Tasks and sources that are still
+        // queued hold references, so they must finish first.
+        unsafe {
+            if obs_sys::obs_get_video_info(&mut crate::video::empty_info()) {
+                obs_sys::obs_queue_task(
+                    obs_sys::obs_task_type::OBS_TASK_GRAPHICS,
+                    Some(no_task),
+                    ptr::null_mut(),
+                    true,
+                );
+            }
+            obs_sys::obs_wait_for_destroy_queue();
+            obs_sys::obs_shutdown();
+        }
     }
 }
+
+extern "C" fn no_task(_: *mut std::ffi::c_void) {}
 
 /// A `libobs` version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

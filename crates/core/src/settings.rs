@@ -55,20 +55,37 @@ impl Service {
         match self {
             Self::YouTube => Some("rtmps://a.rtmps.youtube.com:443/live2"),
             Self::Twitch => Some("rtmp://live.twitch.tv/app"),
-            Self::Facebook => Some("rtmps://rtmp-api.facebook.com:443/rtmp/"),
+            Self::Facebook => Some("rtmps://live-api-s.facebook.com:443/rtmp/"),
             Self::Custom => None,
         }
     }
 }
 
-/// One output with its own destination and quality (ORI-09). The stream key is
+/// One place that a layout is streamed to (ORI-09, OUT-08). The stream key is
 /// kept in the OS credential store and is never part of this.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Destination {
+    pub id: u64,
+    pub name: String,
+    pub layout: Layout,
+    pub service: Service,
+    /// Used when `service` is `Custom`.
+    #[serde(default)]
+    pub custom_server: String,
+    /// Whether Go Live starts it.
+    pub enabled: bool,
+}
+
+impl Destination {
+    pub fn server(&self) -> &str {
+        self.service.server().unwrap_or(&self.custom_server)
+    }
+}
+
+/// The quality of one layout, for its recording and all its streams.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OutputSettings {
-    pub service: Service,
-    /// Used when `service` is `Custom`.
-    pub custom_server: String,
     /// Height of the horizontal output or width of the vertical one, such as
     /// 1080 for both 1920x1080 and 1080x1920.
     pub quality: u32,
@@ -78,8 +95,6 @@ pub struct OutputSettings {
 impl Default for OutputSettings {
     fn default() -> Self {
         Self {
-            service: Service::default(),
-            custom_server: String::new(),
             quality: 1080,
             bitrate_kbps: 6000,
         }
@@ -89,14 +104,10 @@ impl Default for OutputSettings {
 impl OutputSettings {
     pub const QUALITIES: [u32; 3] = [1080, 720, 480];
 
-    pub fn server(&self) -> &str {
-        self.service.server().unwrap_or(&self.custom_server)
-    }
-
     /// The output size in pixels.
     pub fn size(&self, layout: Layout) -> (u32, u32) {
-        // Encoders need even sides.
-        let long = (self.quality * 16 / 9).next_multiple_of(2);
+        // `libobs` needs widths that are a multiple of four.
+        let long = self.quality * 16 / 9 / 4 * 4;
         match layout {
             Layout::Horizontal => (long, self.quality),
             Layout::Vertical => (self.quality, long),
@@ -114,6 +125,7 @@ pub struct Settings {
     pub audio_bitrate_kbps: u32,
     pub horizontal: OutputSettings,
     pub vertical: OutputSettings,
+    pub destinations: Vec<Destination>,
     /// `None` means the user's video folder.
     pub recording_folder: Option<PathBuf>,
 }
@@ -127,6 +139,7 @@ impl Default for Settings {
             audio_bitrate_kbps: 160,
             horizontal: OutputSettings::default(),
             vertical: OutputSettings::default(),
+            destinations: Vec::new(),
             recording_folder: None,
         }
     }
@@ -157,6 +170,12 @@ impl Settings {
         if !(64..=320).contains(&self.audio_bitrate_kbps) {
             return Err(SettingsError::AudioBitrate);
         }
+        for destination in &self.destinations {
+            let server = destination.server();
+            if !(server.starts_with("rtmp://") || server.starts_with("rtmps://")) {
+                return Err(SettingsError::Server);
+            }
+        }
         for layout in Layout::ALL {
             let output = self.output(layout);
             if !OutputSettings::QUALITIES.contains(&output.quality) {
@@ -176,6 +195,7 @@ pub enum SettingsError {
     AudioBitrate,
     Quality,
     VideoBitrate,
+    Server,
 }
 
 impl fmt::Display for SettingsError {
@@ -185,6 +205,7 @@ impl fmt::Display for SettingsError {
             Self::AudioBitrate => "Choose an audio bitrate from 64 to 320 kbps.",
             Self::Quality => "Choose 1080p, 720p or 480p.",
             Self::VideoBitrate => "Choose a video bitrate from 500 to 51000 kbps.",
+            Self::Server => "Enter a server address that starts with rtmp:// or rtmps://.",
         })
     }
 }
@@ -201,7 +222,7 @@ mod tests {
         assert_eq!(output.size(Layout::Horizontal), (1920, 1080));
         assert_eq!(output.size(Layout::Vertical), (1080, 1920));
         output.quality = 480;
-        assert_eq!(output.size(Layout::Horizontal), (854, 480));
+        assert_eq!(output.size(Layout::Horizontal), (852, 480));
     }
 
     #[test]
@@ -218,5 +239,18 @@ mod tests {
         assert_eq!(settings.validate(), Ok(()));
         settings.vertical.bitrate_kbps = 1;
         assert_eq!(settings.validate(), Err(SettingsError::VideoBitrate));
+
+        let mut settings = Settings::default();
+        settings.destinations.push(Destination {
+            id: 1,
+            name: "Mine".into(),
+            layout: Layout::Vertical,
+            service: Service::Custom,
+            custom_server: "https://example.com".into(),
+            enabled: true,
+        });
+        assert_eq!(settings.validate(), Err(SettingsError::Server));
+        settings.destinations[0].custom_server = "rtmp://example.com/live".into();
+        assert_eq!(settings.validate(), Ok(()));
     }
 }

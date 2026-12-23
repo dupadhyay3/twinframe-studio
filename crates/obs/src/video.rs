@@ -1,43 +1,54 @@
-use std::{ffi::CString, fmt, ptr};
+use std::{ffi::CStr, fmt, ptr};
 
 use crate::Obs;
 
-const GRAPHICS_MODULE: &str = if cfg!(target_os = "windows") {
-    "libobs-d3d11"
+const GRAPHICS_MODULE: &CStr = if cfg!(target_os = "windows") {
+    c"libobs-d3d11"
 } else if cfg!(target_os = "macos") {
-    "libobs-opengl"
+    c"libobs-opengl"
 } else {
-    "libobs-opengl.so.30"
+    c"libobs-opengl.so.30"
 };
 
-/// Size and frame rate of the main canvas.
+/// Size and frame rate of a canvas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoSettings {
+    /// The size that scenes are laid out on.
     pub width: u32,
     pub height: u32,
+    /// The size that is recorded and streamed. The width is rounded down to a
+    /// multiple of four.
+    pub output_width: u32,
+    pub output_height: u32,
     pub fps: u32,
 }
 
-impl Obs {
-    /// Starts or restarts video on the main canvas.
-    pub fn reset_video(&self, settings: VideoSettings) -> Result<(), VideoError> {
-        let module = CString::new(GRAPHICS_MODULE).expect("constant has no null");
-        let mut info = obs_sys::obs_video_info {
-            graphics_module: module.as_ptr(),
-            fps_num: settings.fps,
+impl VideoSettings {
+    pub(crate) fn info(self) -> obs_sys::obs_video_info {
+        obs_sys::obs_video_info {
+            graphics_module: GRAPHICS_MODULE.as_ptr(),
+            fps_num: self.fps,
             fps_den: 1,
-            base_width: settings.width,
-            base_height: settings.height,
-            output_width: settings.width,
-            output_height: settings.height,
+            base_width: self.width,
+            base_height: self.height,
+            output_width: self.output_width,
+            output_height: self.output_height,
             output_format: obs_sys::video_format::VIDEO_FORMAT_NV12,
-            adapter: 0,
             gpu_conversion: true,
             colorspace: obs_sys::video_colorspace::VIDEO_CS_709,
             range: obs_sys::video_range_type::VIDEO_RANGE_PARTIAL,
             scale_type: obs_sys::obs_scale_type::OBS_SCALE_BICUBIC,
-        };
-        // SAFETY: the core is running and `info` and `module` outlive the call.
+            ..empty_info()
+        }
+    }
+}
+
+impl Obs {
+    /// Starts or restarts video on the main canvas. Other canvases stop and
+    /// have to be made again.
+    pub fn reset_video(&self, settings: VideoSettings) -> Result<(), VideoError> {
+        let mut info = settings.info();
+        // SAFETY: the core is running and `info` outlives the call.
         match unsafe { obs_sys::obs_reset_video(&mut info) } {
             0 => Ok(()),
             code => Err(VideoError(code)),
@@ -53,14 +64,10 @@ impl Obs {
         // SAFETY: the core is running and `info` outlives the call.
         unsafe { obs_sys::obs_reset_audio(&info) }
     }
-
-    pub(crate) fn canvas_size(&self) -> Option<(u32, u32)> {
-        canvas_size()
-    }
 }
 
-pub(crate) fn canvas_size() -> Option<(u32, u32)> {
-    let mut info = obs_sys::obs_video_info {
+pub(crate) fn empty_info() -> obs_sys::obs_video_info {
+    obs_sys::obs_video_info {
         graphics_module: ptr::null(),
         fps_num: 0,
         fps_den: 0,
@@ -74,9 +81,7 @@ pub(crate) fn canvas_size() -> Option<(u32, u32)> {
         colorspace: 0,
         range: 0,
         scale_type: 0,
-    };
-    // SAFETY: `info` is valid for writing.
-    unsafe { obs_sys::obs_get_video_info(&mut info) }.then_some((info.base_width, info.base_height))
+    }
 }
 
 /// An `OBS_VIDEO_*` error code from `obs-defs.h`.

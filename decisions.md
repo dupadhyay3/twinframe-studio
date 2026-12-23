@@ -12,3 +12,10 @@ Technical choices made during development, newest last. `requirements.md` still 
 | 6 | A linked source is one source used by both layouts; unlinking copies it | Settings are shared exactly while linked (EDT-10) |
 | 7 | Item positions use a fixed 1920x1080 or 1080x1920 canvas | Changing the output quality does not move anything |
 | 8 | `crates/engine` applies the scene model to `libobs` | Keeps `libobs` out of the model and Qt out of the engine |
+| 9 | The horizontal layout uses the main `libobs` canvas and the vertical one a second canvas | Plugins see the main canvas. Both add to the same audio mix, where `libobs` counts a source used twice only once (EDT-12) |
+| 10 | Each canvas scales its own picture to the output quality | Scaling per encoder adds a canvas each time. That made audio fall behind the picture on a slow computer |
+| 11 | Everything of one layout shares one video encoder, and all outputs share one audio encoder | Nothing is encoded twice. The recording has the quality of the stream |
+| 12 | A layout has a list of destinations | Streams to several services at once (OUT-08) with separate start, stop and errors |
+| 13 | The bitrate only adapts to the network when a layout has one destination and nothing else running | It would also lower the quality of everything that shares the encoder |
+| 14 | Both layouts share one frame rate for now | ORI-09 asks for one per output; `libobs` can divide the rate per encoder later |
+| 15 | Unlinking a camera makes a second source for the same device | Some cameras cannot be opened twice, so ORI-13 is only met while sources are linked. Open point |

@@ -1,0 +1,215 @@
+//! Applies the scene model to `libobs`: two canvases, shared sources, one audio
+//! mix, recordings and streams.
+
+mod kinds;
+mod outputs;
+mod scenes;
+
+use std::path::{Path, PathBuf};
+
+use obs::{Canvas, Obs, VideoError, VideoSettings};
+use twinframe_core::{Collection, Layout, SceneId, Settings, SourceId};
+
+pub use kinds::{Category, SourceChoice, source_choices};
+pub use outputs::{OutputError, OutputId, OutputState, OutputStatus};
+
+use outputs::Outputs;
+use scenes::Scenes;
+
+/// The running streaming engine.
+#[derive(Debug)]
+pub struct Engine {
+    // Fields drop in this order: outputs use the canvases, and all use the core.
+    outputs: Outputs,
+    scenes: Scenes,
+    canvases: [Canvas; 2],
+    video: [VideoSettings; 2],
+    core: Obs,
+}
+
+impl Engine {
+    /// Starts video for both layouts, and audio. Load the modules afterwards.
+    pub fn new(core: &Obs, settings: &Settings) -> Result<Self, EngineError> {
+        let video = video(settings);
+        core.reset_video(video[0]).map_err(EngineError::Video)?;
+        if !core.reset_audio() {
+            return Err(EngineError::Audio);
+        }
+        let vertical = core
+            .new_canvas("Vertical", video[1])
+            .ok_or(EngineError::VerticalCanvas)?;
+        Ok(Self {
+            outputs: Outputs::default(),
+            scenes: Scenes::default(),
+            canvases: [core.main_canvas(), vertical],
+            video,
+            core: core.clone(),
+        })
+    }
+
+    pub fn core(&self) -> &Obs {
+        &self.core
+    }
+
+    pub fn canvas(&self, layout: Layout) -> &Canvas {
+        &self.canvases[layout as usize]
+    }
+
+    /// Makes `libobs` match the model. Only differences are applied, so this can
+    /// run after every edit.
+    pub fn apply(&mut self, model: &Collection) {
+        self.scenes.apply(&self.core, &self.canvases, model);
+    }
+
+    /// Uses the frame rate and quality of the settings. While something is live
+    /// or recording, changes wait until everything has stopped.
+    ///
+    /// Each canvas scales its own picture. Scaling per encoder would add a canvas
+    /// each time, and `libobs` holds back the audio while it draws them.
+    pub fn configure(&mut self, settings: &Settings) -> Result<(), EngineError> {
+        let video = video(settings);
+        if self.video == video || self.outputs.any_running() {
+            return Ok(());
+        }
+        // Stays unequal after an error, so that the next call tries again.
+        self.video[0].fps = 0;
+        self.core
+            .reset_video(video[0])
+            .map_err(EngineError::Video)?;
+        if !self.canvas(Layout::Vertical).reset(video[1]) {
+            return Err(EngineError::VerticalCanvas);
+        }
+        self.video = video;
+        Ok(())
+    }
+
+    /// The live source, for its properties and picture size.
+    pub fn source(&self, id: SourceId) -> Option<&obs::Source> {
+        self.scenes.source(id)
+    }
+
+    /// The `libobs` scene of one layout.
+    pub fn scene(&self, id: SceneId, layout: Layout) -> Option<&obs::Scene> {
+        self.scenes.scene(id, layout)
+    }
+
+    /// The loudest peak in dB of each source with sound since the last call.
+    pub fn take_levels(&self) -> impl Iterator<Item = (SourceId, f32)> + '_ {
+        self.scenes.take_levels()
+    }
+
+    /// Records a layout into a folder and returns the file (ORI-12, OUT-03).
+    pub fn start_recording(
+        &mut self,
+        layout: Layout,
+        settings: &Settings,
+        folder: &Path,
+    ) -> Result<PathBuf, OutputError> {
+        self.configure(settings).map_err(OutputError::Engine)?;
+        self.outputs
+            .start_recording(&self.canvases[layout as usize], layout, settings, folder)
+    }
+
+    /// Keeps the last seconds in memory until they are saved (OUT-05).
+    pub fn start_replay(
+        &mut self,
+        layout: Layout,
+        settings: &Settings,
+        folder: &Path,
+        seconds: u32,
+    ) -> Result<(), OutputError> {
+        self.configure(settings).map_err(OutputError::Engine)?;
+        self.outputs.start_replay(
+            &self.canvases[layout as usize],
+            layout,
+            settings,
+            folder,
+            seconds,
+        )
+    }
+
+    /// Writes the replay to its folder. Returns `false` if none is running.
+    pub fn save_replay(&self, layout: Layout) -> bool {
+        self.outputs.save_replay(layout)
+    }
+
+    /// Streams to one destination of the settings (ORI-10, OUT-04).
+    pub fn start_stream(
+        &mut self,
+        destination: u64,
+        settings: &Settings,
+        key: &str,
+    ) -> Result<(), OutputError> {
+        self.configure(settings).map_err(OutputError::Engine)?;
+        let destination = settings
+            .destinations
+            .iter()
+            .find(|entry| entry.id == destination)
+            .ok_or(OutputError::NoDestination)?;
+        self.outputs.start_stream(
+            &self.canvases[destination.layout as usize],
+            destination,
+            settings,
+            key,
+        )
+    }
+
+    /// Stops an output without touching the others (ORI-11).
+    pub fn stop(&mut self, id: OutputId) {
+        self.outputs.stop(id);
+    }
+
+    /// Handles what happened since the last call. Call it regularly; returns the
+    /// outputs whose state changed.
+    pub fn poll(&mut self) -> Vec<OutputStatus> {
+        self.outputs.poll()
+    }
+
+    pub fn output_status(&self) -> impl Iterator<Item = OutputStatus> + '_ {
+        self.outputs.status()
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.core
+            .show_together(&[(&self.canvases[0], None), (&self.canvases[1], None)]);
+        for channel in 1..=Collection::MAX_GLOBAL_AUDIO as u32 {
+            self.core.set_global_audio(channel, None);
+        }
+    }
+}
+
+fn video(settings: &Settings) -> [VideoSettings; 2] {
+    Layout::ALL.map(|layout| {
+        let (width, height) = layout.canvas_size();
+        let (output_width, output_height) = settings.output(layout).size(layout);
+        VideoSettings {
+            width,
+            height,
+            output_width,
+            output_height,
+            fps: settings.fps,
+        }
+    })
+}
+
+/// Why the engine could not start or change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EngineError {
+    Video(VideoError),
+    VerticalCanvas,
+    Audio,
+}
+
+impl std::fmt::Display for EngineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Video(error) => write!(f, "Video could not start: {error}."),
+            Self::VerticalCanvas => f.write_str("The vertical layout could not start."),
+            Self::Audio => f.write_str("Audio could not start."),
+        }
+    }
+}
+
+impl std::error::Error for EngineError {}

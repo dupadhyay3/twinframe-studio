@@ -264,11 +264,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "twinframe-engine"
+version = "0.1.0"
+dependencies = [
+ "obs",
+ "obs-sys",
+ "serde_json",
+ "twinframe-core",
+]
+
+[[package]]
 name = "twinframe-studio"
 version = "0.1.0"
 dependencies = [
  "obs",
  "obs-sys",
+ "serde_json",
+ "twinframe-core",
+ "twinframe-engine",
 ]
 
 [[package]]

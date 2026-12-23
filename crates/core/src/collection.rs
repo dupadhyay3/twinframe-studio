@@ -182,6 +182,9 @@ pub enum Move {
 pub struct Collection {
     scenes: Vec<Scene>,
     sources: BTreeMap<SourceId, Source>,
+    /// Desktop sound and microphones, heard in every scene (AUD-02).
+    #[serde(default)]
+    global_audio: Vec<SourceId>,
     current: SceneId,
     next_id: u64,
 }
@@ -197,6 +200,7 @@ impl Default for Collection {
                 vertical: Group::default(),
             }],
             sources: BTreeMap::new(),
+            global_audio: Vec::new(),
             current: id,
             next_id: 2,
         }
@@ -204,6 +208,13 @@ impl Default for Collection {
 }
 
 impl Collection {
+    /// `libobs` has this many channels for sound outside scenes.
+    pub const MAX_GLOBAL_AUDIO: usize = 6;
+
+    pub fn global_audio(&self) -> &[SourceId] {
+        &self.global_audio
+    }
+
     pub fn scenes(&self) -> &[Scene] {
         &self.scenes
     }
@@ -278,10 +289,41 @@ impl Collection {
         settings: Map<String, Value>,
     ) -> Result<ItemId, ModelError> {
         self.scene(scene)?;
+        let source = self.new_source(name, kind, settings)?;
+        self.add_item(scene, layout, source)
+    }
+
+    /// Adds sound that is heard in every scene, such as a microphone.
+    pub fn add_global_audio(&mut self, name: &str, kind: &str) -> Result<SourceId, ModelError> {
+        if self.global_audio.len() == Self::MAX_GLOBAL_AUDIO {
+            return Err(ModelError::TooManyGlobalAudio);
+        }
+        let source = self.new_source(name, kind, Map::new())?;
+        self.global_audio.push(source);
+        Ok(source)
+    }
+
+    pub fn remove_global_audio(&mut self, id: SourceId) -> Result<(), ModelError> {
+        let index = self
+            .global_audio
+            .iter()
+            .position(|&source| source == id)
+            .ok_or(ModelError::NoSource)?;
+        self.global_audio.remove(index);
+        self.drop_unused_sources();
+        Ok(())
+    }
+
+    fn new_source(
+        &mut self,
+        name: &str,
+        kind: &str,
+        settings: Map<String, Value>,
+    ) -> Result<SourceId, ModelError> {
         let name = self.free_source_name(clean_name(name)?, None);
-        let source = SourceId(self.new_id());
+        let id = SourceId(self.new_id());
         self.sources.insert(
-            source,
+            id,
             Source {
                 name,
                 kind: kind.into(),
@@ -290,7 +332,7 @@ impl Collection {
                 muted: false,
             },
         );
-        self.add_item(scene, layout, source)
+        Ok(id)
     }
 
     /// Adds an existing source in front of a layout, for example to reuse a
@@ -463,6 +505,8 @@ impl Collection {
                     .retain(|item| sources.contains_key(&item.source) && item.rect.is_valid());
             }
         }
+        self.global_audio.retain(|id| sources.contains_key(id));
+        self.global_audio.truncate(Self::MAX_GLOBAL_AUDIO);
         for source in self.sources.values_mut() {
             if !(0.0..=1.0).contains(&source.volume) {
                 source.volume = full_volume();
@@ -533,13 +577,14 @@ impl Collection {
     }
 
     fn drop_unused_sources(&mut self) {
-        let scenes = &self.scenes;
+        let (scenes, global_audio) = (&self.scenes, &self.global_audio);
         self.sources.retain(|id, _| {
-            scenes.iter().any(|scene| {
-                Layout::ALL
-                    .iter()
-                    .any(|&layout| scene.group(layout).items.iter().any(|i| i.source == *id))
-            })
+            global_audio.contains(id)
+                || scenes.iter().any(|scene| {
+                    Layout::ALL
+                        .iter()
+                        .any(|&layout| scene.group(layout).items.iter().any(|i| i.source == *id))
+                })
         });
     }
 
@@ -586,6 +631,7 @@ pub enum ModelError {
     NoSource,
     NoItem,
     LastScene,
+    TooManyGlobalAudio,
     Locked,
     AlreadyLinked,
     NotLinked,
@@ -598,6 +644,7 @@ impl fmt::Display for ModelError {
         f.write_str(match self {
             Self::NoScene => "That scene no longer exists.",
             Self::NoSource | Self::NoItem => "That source no longer exists.",
+            Self::TooManyGlobalAudio => "Up to 6 sounds can play in every scene.",
             Self::LastScene => "You need at least one scene.",
             Self::Locked => "This source is locked. Unlock it to change it.",
             Self::AlreadyLinked => "This source is already in both layouts.",
@@ -756,6 +803,23 @@ mod tests {
         assert!(collection.set_rotation(scene, item, f32::INFINITY).is_err());
         assert!(collection.add_item(scene, Vertical, SourceId(99)).is_err());
         assert_eq!(collection, before);
+    }
+
+    #[test]
+    fn global_audio_stays_when_scenes_change() {
+        let (mut collection, scene, item) = with_camera();
+        let mic = collection.add_global_audio("Mic", "mic_input").unwrap();
+        collection.remove_item(scene, item).unwrap();
+        assert_eq!(collection.sources().len(), 1);
+        collection.remove_global_audio(mic).unwrap();
+        assert!(collection.sources().is_empty());
+        for _ in 0..Collection::MAX_GLOBAL_AUDIO {
+            collection.add_global_audio("Mic", "mic_input").unwrap();
+        }
+        assert_eq!(
+            collection.add_global_audio("Mic", "mic_input"),
+            Err(ModelError::TooManyGlobalAudio)
+        );
     }
 
     #[test]
