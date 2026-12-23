@@ -81,6 +81,38 @@ Sheet {
             }
 
             ColumnLayout {
+                visible: !root.forEveryScene && Backend.showableScenes.length > 0
+                spacing: 8
+
+                Caption {
+                    text: "Another scene, inside this one"
+                    quiet: true
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Repeater {
+                        model: Backend.showableScenes
+
+                        TextButton {
+                            required property var modelData
+
+                            text: modelData.name
+                            onClicked: {
+                                Backend.run("showScene", {
+                                    scene: modelData.id,
+                                    link: root.alsoOther
+                                });
+                                root.closed();
+                            }
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
                 visible: !root.forEveryScene && Backend.existing.length > 0
                 spacing: 8
 

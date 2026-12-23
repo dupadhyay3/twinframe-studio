@@ -76,6 +76,9 @@ impl Engine {
     ///
     /// Each canvas scales its own picture. Scaling per encoder would add a canvas
     /// each time, and `libobs` holds back the audio while it draws them.
+    ///
+    /// Not directly after the first [`Self::apply`]: a source that was never
+    /// drawn stays black if video restarts then.
     pub fn configure(&mut self, settings: &Settings) -> Result<(), EngineError> {
         let video = video(settings, self.gpu);
         if self.video == video || self.outputs.any_running() {

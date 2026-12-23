@@ -1,7 +1,7 @@
 //! Reads scene collections of OBS Studio into the horizontal layout (ORI-14).
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap},
     fmt,
 };
 
@@ -9,7 +9,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::{
-    Collection, Crop, Filter, ItemId, Layout, Rect, SceneId, Source, SourceId, Transition,
+    Collection, Crop, Filter, Item, ItemId, Layout, ModelError, Rect, SceneId, Source, SourceId,
+    Transition,
     edit::{Point, rotate},
 };
 
@@ -30,8 +31,6 @@ pub struct Import {
     /// Items whose place depends on the size of their source, which OBS does not
     /// save. They fill the layout until [`Unplaced::rect`] is known.
     pub unplaced: Vec<Unplaced>,
-    /// What this app cannot show yet, in the words of the user's collection.
-    pub left_out: Vec<String>,
 }
 
 /// An item that is scaled relative to its source.
@@ -230,12 +229,17 @@ pub fn import_obs(json: &str) -> Result<Import, ImportError> {
     let mut importer = Importer {
         collection: Collection::without_scenes(),
         known: HashMap::new(),
+        scenes: Vec::new(),
         unplaced: Vec::new(),
-        left_out: BTreeSet::new(),
     };
+    // All scenes first, because a scene can show a later one.
+    for scene in &order {
+        let id = importer.collection.push_scene(&scene.name);
+        importer.scenes.push((scene, id));
+    }
     let mut current = None;
-    for scene in order {
-        let id = importer.scene(&file, scene);
+    for (scene, id) in importer.scenes.clone() {
+        importer.scene(&file, scene, id);
         if current.is_none() || scene.name == file.current_scene {
             current = Some(id);
         }
@@ -259,7 +263,6 @@ pub fn import_obs(json: &str) -> Result<Import, ImportError> {
     Ok(Import {
         collection,
         unplaced: importer.unplaced,
-        left_out: importer.left_out.into_iter().collect(),
     })
 }
 
@@ -296,27 +299,23 @@ fn transition(file: &File) -> Option<Transition> {
     })
 }
 
-struct Importer {
+struct Importer<'a> {
     collection: Collection,
     /// Sources by their place in the file, so that scenes share them.
     known: HashMap<usize, SourceId>,
+    scenes: Vec<(&'a ObsSource, SceneId)>,
     unplaced: Vec<Unplaced>,
-    left_out: BTreeSet<String>,
 }
 
-impl Importer {
-    fn scene(&mut self, file: &File, scene: &ObsSource) -> SceneId {
-        let id = self.collection.push_scene(&scene.name);
+impl<'a> Importer<'a> {
+    fn scene(&mut self, file: &File, scene: &ObsSource, id: SceneId) {
         let items = scene.settings.get("items").and_then(Value::as_array);
         for item in items.into_iter().flatten() {
             let Ok(item) = ObsItem::deserialize(item) else {
                 continue;
             };
             if let Some(nested) = find_scene(file, &item.source_uuid, &item.name) {
-                self.left_out.insert(format!(
-                    "Scene \"{}\" inside \"{}\"",
-                    nested.name, scene.name
-                ));
+                self.nested(id, nested, &item, file.resolution);
                 continue;
             }
             // Groups are in a list of their own, so they are not found here. OBS
@@ -330,9 +329,19 @@ impl Importer {
                 None => self.source(&file.sources[index]),
             };
             self.known.insert(index, source);
-            self.item(id, source, &item, file.resolution);
+            let added = self.collection.add_item(id, Layout::Horizontal, source);
+            self.place(id, added, &item, file.resolution, false);
         }
-        id
+    }
+
+    fn nested(&mut self, scene: SceneId, nested: &ObsSource, item: &ObsItem, resolution: Vector) {
+        let mut scenes = self.scenes.iter();
+        // Not in the list if the scene order of the file leaves it out.
+        if let Some(&(_, shown)) = scenes.find(|(known, _)| std::ptr::eq(*known, nested)) {
+            let layout = Layout::Horizontal;
+            let added = self.collection.add_scene_item(scene, layout, shown);
+            self.place(scene, added, item, resolution, true);
+        }
     }
 
     fn source(&mut self, source: &ObsSource) -> SourceId {
@@ -350,6 +359,7 @@ impl Importer {
         self.collection.push_source(Source {
             name: source.name.clone(),
             kind: source.kind().into(),
+            scene: None,
             settings: source.settings.clone(),
             // This app does not make sound louder than it is.
             volume: source.volume.clamp(0.0, 1.0),
@@ -366,7 +376,19 @@ impl Importer {
         })
     }
 
-    fn item(&mut self, scene: SceneId, source: SourceId, item: &ObsItem, resolution: Vector) {
+    /// Places a new item. A scene has the size of the canvas in OBS.
+    fn place(
+        &mut self,
+        scene: SceneId,
+        added: Result<ItemId, ModelError>,
+        item: &ObsItem,
+        resolution: Vector,
+        is_scene: bool,
+    ) {
+        // Refused for a scene that shows itself, which OBS does not allow either.
+        let Ok(id) = added else {
+            return;
+        };
         let layout = Layout::Horizontal;
         let (width, height) = layout.canvas_size();
         let (width, height) = (width as f32, height as f32);
@@ -377,6 +399,12 @@ impl Importer {
                 x: width,
                 y: height,
             });
+        let scene_size = if resolution.is_size() {
+            resolution
+        } else {
+            canvas
+        };
+        let size = is_scene.then_some(scene_size);
         // Fits other canvas sizes and shapes into the middle.
         let factor = (width / canvas.x).min(height / canvas.y);
         let position = (
@@ -390,17 +418,14 @@ impl Importer {
             right: side(item.crop_right),
             bottom: side(item.crop_bottom),
         };
-        let Ok(id) = self.collection.add_item(scene, layout, source) else {
-            return;
-        };
         let has_box = item.bounds_type != 0 && item.bounds.is_size();
         if has_box {
             let size = (item.bounds.x * factor, item.bounds.y * factor);
             let rect = aligned(position, size, item.align, item.rot);
             // Refuses only broken numbers; the item then fills the layout.
             let _ = self.collection.set_rect(scene, id, rect);
-        } else {
-            self.unplaced.push(Unplaced {
+        } else if let Ok((_, &Item { source, .. })) = self.collection.item(scene, id) {
+            let unplaced = Unplaced {
                 scene,
                 item: id,
                 source,
@@ -409,8 +434,24 @@ impl Importer {
                 position,
                 align: item.align,
                 scale: (item.scale.x * factor, item.scale.y * factor),
-            });
+            };
+            let rect = size.and_then(|size| unplaced.rect((size.x as u32, size.y as u32)));
+            match rect {
+                Some(rect) => {
+                    let _ = self.collection.set_rect(scene, id, rect);
+                }
+                None => self.unplaced.push(unplaced),
+            }
         }
+        // Scenes have the size of this app's canvas, not of the one in OBS.
+        let ratio = size.map_or(1.0, |size| width / size.x);
+        let side = |pixels: u32| (pixels as f32 * ratio).round() as u32;
+        let crop = Crop {
+            left: side(crop.left),
+            top: side(crop.top),
+            right: side(crop.right),
+            bottom: side(crop.bottom),
+        };
         // These only fail for items that do not exist, or broken numbers.
         let _ = self.collection.set_crop(scene, id, crop);
         let _ = self.collection.set_rotation(scene, id, item.rot);
@@ -483,16 +524,16 @@ mod tests {
 
     #[test]
     fn fills_the_horizontal_layout() {
-        let Import {
-            collection,
-            left_out,
-            ..
-        } = sample();
+        let Import { collection, .. } = sample();
         let names: Vec<_> = collection.scenes().iter().map(|s| &s.name[..]).collect();
         assert_eq!(names, ["Start", "Game"]);
         assert_eq!(collection.current().name, "Game");
         assert!(collection.current().vertical.items.is_empty());
-        assert_eq!(left_out, ["Scene \"Start\" inside \"Game\""]);
+        // Made for 1280x720, so it fills this layout too.
+        let nested = &collection.current().horizontal.items[1];
+        let start = collection.scenes()[0].id;
+        assert_eq!(collection.sources()[&nested.source].scene, Some(start));
+        assert_eq!(nested.rect, Rect::full(Layout::Horizontal));
 
         let item = &collection.scenes()[0].horizontal.items[0];
         assert_eq!(

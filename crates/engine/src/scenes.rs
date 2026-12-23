@@ -90,15 +90,20 @@ impl Scenes {
 
     pub(crate) fn apply(&mut self, core: &Obs, canvases: &[Canvas; 2], model: &Collection) {
         self.apply_sources(core, model);
+        // All scenes first, because a scene can show a later one.
         for scene in model.scenes() {
-            let live = match self.scenes.entry(scene.id) {
-                Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => match LiveScene::new(canvases, scene) {
-                    Some(live) => entry.insert(live),
-                    None => continue,
-                },
-            };
-            live.apply(scene, &self.sources);
+            if let Entry::Vacant(entry) = self.scenes.entry(scene.id)
+                && let Some(live) = LiveScene::new(canvases, scene)
+            {
+                entry.insert(live);
+            }
+        }
+        for scene in model.scenes() {
+            // Taken out while it changes. It never shows itself.
+            if let Some(mut live) = self.scenes.remove(&scene.id) {
+                live.apply(scene, model, self);
+                self.scenes.insert(scene.id, live);
+            }
         }
 
         self.apply_transition(core, model.transition());
@@ -189,7 +194,9 @@ impl Scenes {
 
     fn apply_sources(&mut self, core: &Obs, model: &Collection) {
         for (&id, source) in model.sources() {
-            if let Some(live) = self.sources.get_mut(&id) {
+            if source.scene.is_some() {
+                // Shows the scene itself.
+            } else if let Some(live) = self.sources.get_mut(&id) {
                 live.apply(core, source);
             } else if let Some(live) = LiveSource::new(core, source, self.silent.contains(&id)) {
                 self.sources.insert(id, live);
@@ -330,20 +337,26 @@ impl LiveScene {
         })
     }
 
-    fn apply(&mut self, model: &Scene, sources: &BTreeMap<SourceId, LiveSource>) {
+    fn apply(&mut self, model: &Scene, collection: &Collection, live: &Scenes) {
         for layout in Layout::ALL {
             let group = &mut self.groups[layout as usize];
             if self.name != model.name {
                 group.scene.set_name(&model.name);
             }
-            group.apply(&model.group(layout).items, sources);
+            group.apply(&model.group(layout).items, |scene, item| {
+                match collection.sources().get(&item.source)?.scene {
+                    Some(shown) => scene.add_scene(live.scene(shown, layout)?),
+                    None => scene.add(live.source(item.source)?),
+                }
+            });
         }
         self.name.clone_from(&model.name);
     }
 }
 
 impl LiveGroup {
-    fn apply(&mut self, model: &[Item], sources: &BTreeMap<SourceId, LiveSource>) {
+    /// `add` puts the source of a new item into the scene.
+    fn apply(&mut self, model: &[Item], add: impl Fn(&obs::Scene, &Item) -> Option<obs::Item>) {
         let mut before: Vec<_> = self.items.drain(..).collect();
         let old_order: Vec<_> = before.iter().map(|live| live.id).collect();
         for item in model {
@@ -356,9 +369,7 @@ impl LiveGroup {
                     live.apply(item);
                     Some(live)
                 }
-                None => sources
-                    .get(&item.source)
-                    .and_then(|source| LiveItem::new(&self.scene, item, &source.source)),
+                None => add(&self.scene, item).map(|live| LiveItem::new(live, item)),
             };
             self.items.extend(live);
         }
@@ -372,18 +383,17 @@ impl LiveGroup {
 }
 
 impl LiveItem {
-    fn new(scene: &obs::Scene, model: &Item, source: &obs::Source) -> Option<Self> {
-        let item = scene.add(source)?;
+    fn new(item: obs::Item, model: &Item) -> Self {
         let placement = placement(model);
         item.place(&placement);
         item.set_visible(model.visible);
-        Some(Self {
+        Self {
             id: model.id,
             source: model.source,
             placement,
             visible: model.visible,
             item,
-        })
+        }
     }
 
     fn apply(&mut self, model: &Item) {

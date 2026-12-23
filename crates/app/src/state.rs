@@ -115,7 +115,7 @@ impl App {
                     "visible": item.visible,
                     "locked": item.locked,
                     "linked": current.is_linked(item.source),
-                    "available": self.engine.source(item.source).is_some(),
+                    "available": source.scene.is_some() || self.engine.source(item.source).is_some(),
                 })
             })
             .collect();
@@ -136,13 +136,22 @@ impl App {
         let existing: Vec<_> = model
             .sources()
             .iter()
-            .filter(|(id, _)| {
-                here.iter().all(|item| item.source != **id) && !model.global_audio().contains(id)
+            .filter(|(id, source)| {
+                source.scene.is_none()
+                    && here.iter().all(|item| item.source != **id)
+                    && !model.global_audio().contains(id)
             })
             .map(|(id, source)| json!({"source": id, "name": source.name}))
             .collect();
+        let showable: Vec<_> = model
+            .scenes()
+            .iter()
+            .filter(|scene| model.can_show(current.id, scene.id))
+            .map(|scene| json!({"id": scene.id, "name": scene.name}))
+            .collect();
         vec![
             ("scenes", json!(scenes)),
+            ("showableScenes", json!(showable)),
             ("scene", json!(current.id)),
             ("layout", json!(self.editing)),
             ("items", json!(items)),

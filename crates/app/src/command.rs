@@ -45,6 +45,12 @@ pub enum Command {
         /// Whether it also goes into the other layout.
         link: bool,
     },
+    /// Shows another scene in this layout (SRC-06).
+    ShowScene {
+        scene: SceneId,
+        /// Whether it also goes into the other layout.
+        link: bool,
+    },
     AddExisting {
         source: SourceId,
     },

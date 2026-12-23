@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -107,6 +110,10 @@ pub struct Source {
     pub name: String,
     /// The `libobs` source type, such as `image_source`.
     pub kind: String,
+    /// Another scene of the collection, instead of a `libobs` source (SRC-06).
+    /// Each layout shows the same layout of that scene.
+    #[serde(default)]
+    pub scene: Option<SceneId>,
     #[serde(default)]
     pub settings: Map<String, Value>,
     /// Linear volume, where 1.0 is unchanged.
@@ -133,6 +140,8 @@ pub struct Source {
 
 impl Source {
     pub const TRACKS: u32 = 6;
+    /// The `kind` of a source that shows a scene.
+    pub const SCENE: &'static str = "scene";
 }
 
 /// Changes the picture or sound of a source (VID-02, AUD-03).
@@ -331,7 +340,11 @@ impl Collection {
 
     pub fn rename_scene(&mut self, id: SceneId, name: &str) -> Result<(), ModelError> {
         let name = self.free_scene_name(clean_name(name)?, Some(id));
-        self.scene_mut(id)?.name = name;
+        self.scene_mut(id)?.name.clone_from(&name);
+        if let Some(shown) = self.source_of_scene(id) {
+            let name = self.free_source_name(name, Some(shown));
+            self.source_mut(shown)?.name = name;
+        }
         Ok(())
     }
 
@@ -346,6 +359,13 @@ impl Collection {
             return Err(ModelError::LastScene);
         }
         self.scenes.remove(index);
+        let sources = &self.sources;
+        for scene in &mut self.scenes {
+            for layout in Layout::ALL {
+                let items = &mut scene.group_mut(layout).items;
+                items.retain(|item| sources[&item.source].scene != Some(id));
+            }
+        }
         if self.current == id {
             self.current = self.scenes[index.min(self.scenes.len() - 1)].id;
         }
@@ -444,6 +464,7 @@ impl Collection {
             Source {
                 name,
                 kind: kind.into(),
+                scene: None,
                 settings,
                 volume: full_volume(),
                 muted: false,
@@ -465,8 +486,9 @@ impl Collection {
         layout: Layout,
         source: SourceId,
     ) -> Result<ItemId, ModelError> {
-        if !self.sources.contains_key(&source) {
-            return Err(ModelError::NoSource);
+        let shown = self.sources.get(&source).ok_or(ModelError::NoSource)?.scene;
+        if shown.is_some_and(|shown| !self.can_show(scene, shown)) {
+            return Err(ModelError::SceneInItself);
         }
         let id = ItemId(self.new_id());
         self.scene_mut(scene)?.group_mut(layout).items.push(Item {
@@ -479,6 +501,55 @@ impl Collection {
             locked: false,
         });
         Ok(id)
+    }
+
+    /// Shows a scene inside a layout of another one (SRC-06).
+    pub fn add_scene_item(
+        &mut self,
+        scene: SceneId,
+        layout: Layout,
+        shown: SceneId,
+    ) -> Result<ItemId, ModelError> {
+        let name = self.scene(shown)?.name.clone();
+        if !self.can_show(scene, shown) {
+            return Err(ModelError::SceneInItself);
+        }
+        let source = match self.source_of_scene(shown) {
+            Some(source) => source,
+            None => {
+                let source = self.new_source(&name, Source::SCENE, Map::new())?;
+                self.source_mut(source)?.scene = Some(shown);
+                source
+            }
+        };
+        self.add_item(scene, layout, source)
+    }
+
+    /// Whether `scene` can show the scene `shown` without showing itself.
+    pub fn can_show(&self, scene: SceneId, shown: SceneId) -> bool {
+        let mut waiting = vec![shown];
+        let mut seen = BTreeSet::new();
+        while let Some(id) = waiting.pop() {
+            if id == scene {
+                return false;
+            }
+            let Ok(inner) = self.scene(id) else {
+                continue;
+            };
+            if seen.insert(id) {
+                let groups = Layout::ALL.map(|layout| &inner.group(layout).items);
+                let items = groups.into_iter().flatten();
+                waiting.extend(items.filter_map(|item| self.sources[&item.source].scene));
+            }
+        }
+        true
+    }
+
+    fn source_of_scene(&self, scene: SceneId) -> Option<SourceId> {
+        let mut sources = self.sources.iter();
+        sources
+            .find(|(_, source)| source.scene == Some(scene))
+            .map(|(&id, _)| id)
     }
 
     /// Removes an item from its layout only (ORI-05).
@@ -956,6 +1027,7 @@ pub enum ModelError {
     LastScene,
     NotEmpty,
     TooManyGlobalAudio,
+    SceneInItself,
     Locked,
     AlreadyLinked,
     NotLinked,
@@ -969,6 +1041,7 @@ impl fmt::Display for ModelError {
             Self::NoScene => "That scene no longer exists.",
             Self::NoSource | Self::NoItem => "That source no longer exists.",
             Self::TooManyGlobalAudio => "Up to 6 sounds can play in every scene.",
+            Self::SceneInItself => "A scene cannot show itself.",
             Self::NotEmpty => "The vertical layout already has sources.",
             Self::LastScene => "You need at least one scene.",
             Self::Locked => "This source is locked. Unlock it to change it.",
@@ -1207,6 +1280,27 @@ mod tests {
 
         collection.scenes.clear();
         assert!(!collection.repair());
+    }
+
+    #[test]
+    fn scenes_show_other_scenes_but_not_themselves() {
+        let (mut collection, inner, _) = with_camera();
+        let outer = collection.add_scene("Outer").unwrap();
+        let item = collection.add_scene_item(outer, Horizontal, inner).unwrap();
+        collection.link(outer, item).unwrap();
+        for (scene, shown) in [(outer, outer), (inner, outer)] {
+            let result = collection.add_scene_item(scene, Vertical, shown);
+            assert_eq!(result, Err(ModelError::SceneInItself));
+        }
+
+        collection.rename_scene(inner, "Camera only").unwrap();
+        let source = collection.item(outer, item).unwrap().1.source;
+        assert_eq!(collection.sources()[&source].name, "Camera only");
+
+        collection.remove_scene(inner).unwrap();
+        let outer = collection.scene(outer).unwrap();
+        assert!(outer.horizontal.items.is_empty() && outer.vertical.items.is_empty());
+        assert!(collection.sources().is_empty());
     }
 
     #[test]

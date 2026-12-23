@@ -13,6 +13,7 @@ QtObject {
     property var items: []
     property var selected: null
     property var existing: []
+    property var showableScenes: []
     property var mixer: []
     property bool verticalEmpty: true
     property bool horizontalEmpty: true

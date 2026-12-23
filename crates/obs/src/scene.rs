@@ -19,10 +19,25 @@ impl Scene {
 
     /// Adds a source in front of the others.
     pub fn add(&self, source: &Source) -> Option<Item> {
-        // SAFETY: the scene and source are alive. The scene owns the item, so
-        // `Item` takes its own reference.
+        // SAFETY: the source is alive.
+        unsafe { self.add_raw(source.as_ptr()) }
+    }
+
+    /// Shows another scene in front of the others. That scene must not show this
+    /// one.
+    pub fn add_scene(&self, scene: &Self) -> Option<Item> {
+        // SAFETY: the other scene is alive.
+        unsafe { self.add_raw(scene.source()) }
+    }
+
+    /// # Safety
+    ///
+    /// `source` must be alive.
+    unsafe fn add_raw(&self, source: *mut obs_sys::obs_source_t) -> Option<Item> {
+        // SAFETY: the scene is alive, and so is the source. The scene owns the
+        // item, so `Item` takes its own reference.
         unsafe {
-            let raw = NonNull::new(obs_sys::obs_scene_add(self.raw.as_ptr(), source.as_ptr()))?;
+            let raw = NonNull::new(obs_sys::obs_scene_add(self.raw.as_ptr(), source))?;
             obs_sys::obs_sceneitem_addref(raw.as_ptr());
             Some(Item { raw })
         }

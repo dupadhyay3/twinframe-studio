@@ -10,8 +10,8 @@ use obs::{CpuMeter, Display, Gpu, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId, Layout,
-    ModelError, Point, Preferences, Rect, Settings, Shortcut, SoundAction, SourceId, StoreError,
-    Stored, Transition, Unplaced, import_obs, load, named_file, picture_rect,
+    ModelError, Point, Preferences, Rect, SceneId, Settings, Shortcut, SoundAction, SourceId,
+    StoreError, Stored, Transition, Unplaced, import_obs, load, named_file, picture_rect,
 };
 use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
 
@@ -82,6 +82,19 @@ pub struct Form {
 }
 
 /// What a settings form is about.
+/// The size of an item's picture; zero while there is none.
+fn picture_size(
+    engine: &Engine,
+    item: &Item,
+    source: &twinframe_core::Source,
+    layout: Layout,
+) -> (u32, u32) {
+    match source.scene {
+        Some(_) => layout.canvas_size(),
+        None => engine.source(item.source).map_or((0, 0), obs::Source::size),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Source(SourceId),
@@ -282,6 +295,7 @@ impl App {
                 Ok(())
             }
             Command::AddSource { kind, label, link } => self.add_source(&kind, &label, link),
+            Command::ShowScene { scene, link } => self.show_scene(scene, link),
             Command::AddExisting { source } => {
                 let layout = self.editing;
                 let mut added = None;
@@ -720,6 +734,21 @@ impl App {
         Ok(())
     }
 
+    fn show_scene(&mut self, shown: SceneId, link: bool) -> Outcome {
+        let (scene, layout) = (self.model.current().id, self.editing);
+        let mut added = None;
+        self.edit(None, |model| {
+            let item = model.add_scene_item(scene, layout, shown)?;
+            if link {
+                model.link(scene, item)?;
+            }
+            added = Some(item);
+            Ok(())
+        })?;
+        self.select(added);
+        Ok(())
+    }
+
     fn create_vertical(&mut self, replace: bool) -> Outcome {
         let scene = self.model.current().id;
         let engine = &self.engine;
@@ -728,8 +757,8 @@ impl App {
             let still = ["image_source", "slideshow", "color_source"]
                 .iter()
                 .any(|kind| source.kind.starts_with(kind));
-            let size = engine.source(item.source).map(obs::Source::size);
-            let picture = picture_rect(item.rect, size.unwrap_or_default(), item.crop);
+            let size = picture_size(engine, item, source, Layout::Horizontal);
+            let picture = picture_rect(item.rect, size, item.crop);
             still && picture.width >= full.width * 0.95 && picture.height >= full.height * 0.95
         };
         let is_camera = |source: &twinframe_core::Source| {
@@ -819,14 +848,15 @@ impl App {
     fn boxes(&self, layout: Layout, wanted: impl Fn(&Item) -> bool) -> Vec<ItemBox> {
         let items = &self.model.current().group(layout).items;
         let shown = items.iter().filter(|item| wanted(item));
-        shown.map(|item| self.item_box(item)).collect()
+        shown.map(|item| self.item_box(layout, item)).collect()
     }
 
-    fn item_box(&self, item: &Item) -> ItemBox {
-        let size = self.engine.source(item.source).map(obs::Source::size);
+    fn item_box(&self, layout: Layout, item: &Item) -> ItemBox {
+        let source = &self.model.sources()[&item.source];
+        let size = picture_size(&self.engine, item, source, layout);
         ItemBox {
             id: item.id,
-            rect: picture_rect(item.rect, size.unwrap_or_default(), item.crop),
+            rect: picture_rect(item.rect, size, item.crop),
             rotation: item.rotation,
         }
     }
@@ -1159,15 +1189,15 @@ impl App {
             .model
             .sources()
             .iter()
-            .filter(|(id, _)| self.engine.source(**id).is_none())
+            .filter(|(id, source)| source.scene.is_none() && self.engine.source(**id).is_none())
             .map(|(_, source)| source.name.clone());
-        let left_out: Vec<_> = import.left_out.into_iter().chain(missing).collect();
+        let missing: Vec<_> = missing.collect();
         let mut message = format!("Imported \"{name}\" into the horizontal layout.");
-        if !left_out.is_empty() {
-            message += "\nNot shown, because the plugin or feature is missing: ";
-            message += &left_out.join(", ");
+        if !missing.is_empty() {
+            message += "\nNot shown, because the plugin is missing: ";
+            message += &missing.join(", ");
         }
-        self.tell(message, !left_out.is_empty());
+        self.tell(message, !missing.is_empty());
         Ok(())
     }
 
