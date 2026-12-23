@@ -64,7 +64,7 @@ The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xc
 ## Run instructions
 
 - `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, `--safe-mode` to load no installed plugins, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
-- `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, that a Lua script runs, and the picture and the scene switch in the files. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows and macOS.
+- `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, that a Lua script runs, the picture and the scene switch in the files, and that the app notices a crash. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows and macOS.
 - `ui/Backend.qml`, `crates/app/src/command.rs` and `crates/app/src/state.rs` describe the same messages between QML and Rust. Change them together.
 - Qt draws the interface in software (decision 35). With Direct3D the window stayed blank, and with OpenGL Qt crashes, because `libobs` changes its context.
 - Run the app after every change that affects behaviour, and check the log for errors.

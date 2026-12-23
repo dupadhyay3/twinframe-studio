@@ -61,6 +61,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Lua and Python scripts of OBS Studio, in Tools, Scripts. Windows and macOS need an installed Python for the Python ones (UX-09, PLG-12).
 - Plugins and scripts keep their settings: with each scene collection, with each profile and for the app. An imported OBS scene collection brings its scripts and plugin settings (PLG-02, UX-04).
 - Plugins can read and change the transition, and find the last recording and replay (PLG-02).
+- After a crash, the next start says so and names the log. On Windows, a crash also leaves a report in the log folder (UX-11).
+- A second copy of the app no longer starts with the same settings, because it could overwrite the scenes of the first (UX-04).
 
 ### Changed
 

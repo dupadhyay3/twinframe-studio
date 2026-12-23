@@ -17,7 +17,33 @@ const SHOWN_BYTES: u64 = 100_000;
 /// Starts a new log file in this folder and removes the oldest ones.
 pub fn open(folder: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(folder)?;
-    let mut old: Vec<_> = fs::read_dir(folder)?
+    let old = files(folder)?;
+    let surplus = (old.len() + 1).saturating_sub(KEPT);
+    for path in &old[..surplus] {
+        // Another copy of the app can have it open.
+        let _ = fs::remove_file(path);
+    }
+    bridge::open_log(folder).ok_or(io::ErrorKind::PermissionDenied.into())
+}
+
+/// The newest file in this folder. After a crash on Windows, this is the report
+/// of `libobs`.
+pub fn last(folder: &Path) -> Option<PathBuf> {
+    files(folder).ok()?.pop()
+}
+
+/// Puts the reason of a Rust panic in the log file.
+pub fn catch_panics() {
+    let print = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        error(&panic.to_string());
+        print(panic);
+    }));
+}
+
+/// From old to new.
+fn files(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut files: Vec<_> = fs::read_dir(folder)?
         .filter_map(|entry| Some(entry.ok()?.path()))
         .filter(|path| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -25,13 +51,8 @@ pub fn open(folder: &Path) -> io::Result<PathBuf> {
         })
         .collect();
     // The names start with the date.
-    old.sort();
-    let surplus = (old.len() + 1).saturating_sub(KEPT);
-    for path in &old[..surplus] {
-        // Another copy of the app can have it open.
-        let _ = fs::remove_file(path);
-    }
-    bridge::open_log(folder).ok_or(io::ErrorKind::PermissionDenied.into())
+    files.sort();
+    Ok(files)
 }
 
 /// The last lines of a log file.

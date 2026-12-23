@@ -14,6 +14,7 @@ mod hotkeys;
 mod keys;
 mod log;
 mod plugins;
+mod running;
 mod saver;
 mod session;
 mod state;
@@ -34,6 +35,7 @@ use crate::{
     args::{Args, USAGE},
     bridge::QtApp,
     plugins::Plugins,
+    running::Running,
     session::Session,
 };
 
@@ -71,12 +73,21 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
             .join("twinframe-studio"),
     };
 
+    let Ok(running) = Running::start(&user_folder) else {
+        let error = "TwinFrame Studio is already running.";
+        if args.smoke_test_ms.is_none() {
+            QtApp::new().show_error(error);
+        }
+        return Err(error.into());
+    };
     // Without a log file the messages still go to the terminal.
     let log_folder = user_folder.join("logs");
+    let last_log = log::last(&log_folder).filter(|_| running.crashed_before);
     let log_file = log::open(&log_folder).ok();
+    log::catch_panics();
 
     let qt = QtApp::new();
-    let result = start(args, &qt, &folder, user_folder, log_file);
+    let result = start(args, &qt, &folder, user_folder, log_file, last_log);
     // Nobody can close the message of a test.
     if let Err(error) = &result
         && args.smoke_test_ms.is_none()
@@ -95,6 +106,8 @@ fn start(
     folder: &Path,
     user_folder: PathBuf,
     log_file: Option<PathBuf>,
+    // Of a run that crashed.
+    last_log: Option<PathBuf>,
 ) -> Result<(), Box<dyn Error>> {
     let core = Obs::startup("en-US", &user_folder.join("plugin_config"))?;
     log::info(&format!(
@@ -106,6 +119,15 @@ fn start(
     #[cfg(target_os = "macos")]
     core.set_program_name(c"twinframe-studio");
     let mut saved = Saved::load(&user_folder);
+    if let Some(log) = last_log {
+        saved.problem.get_or_insert_with(|| {
+            format!(
+                "TwinFrame Studio did not close properly last time. If this happens again, turn \
+                 on safe mode in Settings, Plugins. The reason can be in {}.",
+                log.display()
+            )
+        });
+    }
     let gpu = saved.preferences.gpu;
     let engine = Engine::new(&core, &saved.settings, gpu).or_else(|error| {
         if gpu == 0 {

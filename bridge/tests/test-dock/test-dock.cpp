@@ -30,6 +30,9 @@ void showScene()
 void onEvent(obs_frontend_event event, void *)
 {
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
+		if (qEnvironmentVariableIsSet("TEST_DOCK_CRASH")) {
+			*static_cast<volatile int *>(nullptr) = 0;
+		}
 		obs_frontend_start_virtualcam();
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED) {
 		blog(LOG_INFO, "[test-dock] camera started");

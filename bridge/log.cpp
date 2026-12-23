@@ -7,11 +7,17 @@
 #include <QMutex>
 
 #include <cstdio>
+#include <cstdlib>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 namespace {
 
 QMutex mutex;
 QFile file;
+QString crashPath;
 
 const char *levelName(int level)
 {
@@ -50,13 +56,32 @@ void writeQt(QtMsgType type, const QMessageLogContext &, const QString &message)
 	blog(level, "[interface] %s", message.toUtf8().constData());
 }
 
+// libobs calls this when it cannot go on. On Windows, that includes every crash,
+// with a list of what each thread was doing.
+void writeCrash(const char *format, va_list args, void *)
+{
+	QFile report(crashPath);
+	if (report.open(QIODevice::WriteOnly)) {
+		report.write(QString::vasprintf(format, args).toUtf8());
+		report.close();
+	}
+#if defined(_WIN32)
+	// The usual end waits for threads that the crash can have stopped.
+	TerminateProcess(GetCurrentProcess(), 3);
+#endif
+	std::_Exit(3);
+}
+
 } // namespace
 
 const char *tf_log_open(const char *folder)
 {
 	static QByteArray path;
-	const QString name = QDateTime::currentDateTime().toString(QStringLiteral("'log 'yyyy-MM-dd hh-mm-ss'.txt'"));
-	path = folder + QByteArrayLiteral("/") + name.toUtf8();
+	const QString name = QDateTime::currentDateTime().toString(QStringLiteral("'/log 'yyyy-MM-dd hh-mm-ss"));
+	path = folder + name.toUtf8() + ".txt";
+	// Comes after the log when sorted.
+	crashPath = QString::fromUtf8(folder) + name + QStringLiteral("_crash.txt");
+	base_set_crash_handler(writeCrash, nullptr);
 	file.setFileName(QString::fromUtf8(path));
 	const bool opened = file.open(QIODevice::WriteOnly | QIODevice::Append);
 	base_set_log_handler(write, nullptr);

@@ -164,3 +164,21 @@ for file in "${horizontal[0]}" "${vertical[0]}"; do
   check "$file" 18 "iw:ih:0:0" 0 0 0
 done
 echo "The recordings are right."
+
+# A crash must be in a report, and the next start must say so.
+if [[ $# -gt 1 ]]; then
+  if TEST_DOCK_CRASH=1 "$app" --settings-folder "$folder" --smoke-test 3000 \
+    "${arguments[@]}"; then
+    echo "error: the plugin did not crash the app" >&2
+    exit 1
+  fi
+  if [[ $(uname -s) == MINGW* ]]; then
+    grep -q test-dock "$folder"/logs/*_crash.txt
+  fi
+  "$app" --settings-folder "$folder" --smoke-test 3000 "${arguments[@]}"
+  grep -q "did not close properly" "$folder"/logs/* || {
+    echo "error: the app did not notice the crash" >&2
+    exit 1
+  }
+  echo "The app noticed the crash."
+fi
