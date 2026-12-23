@@ -91,3 +91,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The window is no longer blank on Windows computers where Direct3D fails (UI-01).
 - Tooltips have the colours of the window (UI-09).
 - The Windows installer and uninstaller remove all files of the earlier version (PLT-05).
+- A compressor that makes one sound quieter while another plays keeps working when you rename the other source (AUD-09).

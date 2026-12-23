@@ -1078,7 +1078,15 @@ impl Collection {
 
     pub fn rename_source(&mut self, id: SourceId, name: &str) -> Result<(), ModelError> {
         let name = self.free_source_name(clean_name(name)?, Some(id));
-        self.source_mut(id)?.name = name;
+        let old = std::mem::replace(&mut self.source_mut(id)?.name, name.clone());
+        // A compressor that listens to another source knows it by name (AUD-09).
+        for filter in self.sources.values_mut().flat_map(|s| &mut s.filters) {
+            if let Some(Value::String(source)) = filter.settings.get_mut("sidechain_source")
+                && *source == old
+            {
+                source.clone_from(&name);
+            }
+        }
         Ok(())
     }
 
