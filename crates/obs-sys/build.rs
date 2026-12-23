@@ -73,8 +73,9 @@ fn generate(source: &Path, header: &Path, config_dir: &Path) {
     }
     builder
         .allowlist_function("obs_.*|bnum_allocs")
+        .allowlist_function("gs_(viewport|projection)_(push|pop)|gs_ortho|gs_set_viewport")
         .allowlist_type("obs_.*")
-        .allowlist_var("OBS_.*|LIBOBS_.*")
+        .allowlist_var("OBS_.*|LIBOBS_.*|MODULE_.*")
         .default_enum_style(bindgen::EnumVariation::ModuleConsts)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .generate()

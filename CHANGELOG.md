@@ -13,6 +13,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Project name: TwinFrame Studio.
 - README with project overview, planned features and documentation links.
 - `LICENSE` file with the GPL version 2 text.
+- Early prototype: one window with a live preview, a Qt Quick panel and docks from OBS plugins. Checked on Linux only so far (PLG-00, PLG-02, PLG-10).
 
 ### Changed
 

@@ -48,11 +48,11 @@ jobs:
         run: cargo fmt --check
 
       - name: Lint
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Test
         run: |
           if [[ $RUNNER_OS == Windows ]]; then
             export PATH="$PWD/build/obs/rundir/RelWithDebInfo/bin/64bit:$PATH"
           fi
-          cargo test --workspace --locked
+          cargo test --locked

@@ -1,4 +1,4 @@
-use std::{ffi::CString, fmt, marker::PhantomData, ptr};
+use std::{ffi::CString, fmt, marker::PhantomData, path::Path, ptr};
 
 /// The running `libobs` core. Dropping it shuts the core down.
 ///
@@ -12,12 +12,18 @@ pub struct Obs {
 
 impl Obs {
     /// Starts the core. `locale` is the language for modules, such as `en-US`.
-    pub fn startup(locale: &str) -> Result<Self, StartupError> {
+    /// Modules keep their settings in `module_config`.
+    pub fn startup(locale: &str, module_config: &Path) -> Result<Self, StartupError> {
         let locale = CString::new(locale).map_err(|_| StartupError::InvalidLocale)?;
-        // SAFETY: `locale` is a valid C string that `libobs` copies. The module
-        // config path and the profiler name store may both be null.
-        let started =
-            unsafe { obs_sys::obs_startup(locale.as_ptr(), ptr::null(), ptr::null_mut()) };
+        let module_config = module_config
+            .to_str()
+            .and_then(|path| CString::new(path).ok())
+            .ok_or(StartupError::InvalidConfigPath)?;
+        // SAFETY: both strings are valid and `libobs` copies them. The profiler
+        // name store may be null.
+        let started = unsafe {
+            obs_sys::obs_startup(locale.as_ptr(), module_config.as_ptr(), ptr::null_mut())
+        };
         if started {
             Ok(Self {
                 _not_send: PhantomData,
@@ -73,6 +79,8 @@ impl fmt::Display for Version {
 pub enum StartupError {
     /// The locale contains a null character.
     InvalidLocale,
+    /// The config path is not valid UTF-8 or contains a null character.
+    InvalidConfigPath,
     /// `libobs` refused to start: it is already running, or its log says why.
     Failed,
 }
@@ -81,6 +89,7 @@ impl fmt::Display for StartupError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::InvalidLocale => "the locale contains a null character",
+            Self::InvalidConfigPath => "the plugin settings path is not valid text",
             Self::Failed => "libobs did not start; it may already be running",
         })
     }

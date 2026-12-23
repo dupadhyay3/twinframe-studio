@@ -52,12 +52,16 @@ Working steps, from the repository root (Git Bash on Windows):
 
 1. `scripts/fetch-obs.sh`: fetches OBS Studio 33.0.3 into `vendor/obs-studio` and checks the commit. It is not a submodule because this repository uses SHA-256 objects and OBS uses SHA-1.
 2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window or `obs-browser`.
-3. `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. On Linux without a display, use `xvfb-run -a cargo test --workspace`.
+3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. On Linux without a display, use `xvfb-run -a cargo test`.
+4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`). Checked on Linux only; the Windows and macOS parts are not tested yet.
+5. `clang-format -i` for `bridge/`, `qmlformat -i` and `qmllint` for `ui/`.
 
 The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Linux is only for quick development checks. It needs the Ubuntu 26.04 packages listed in `vendor/obs-studio/.github/scripts/utils.zsh/setup_ubuntu`.
 
 ## Run instructions
 
+- M0 prototype: `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to switch scene, close by itself and fail if the plugin added no dock. `bridge/tests/test-dock` is a plugin for this.
+- Do not let Qt and `libobs` both use OpenGL on the main thread: each changes the other's context and Qt crashes.
 - Run the app after every change that affects behaviour, and check the log for errors.
 - Make sure the app can find the `libobs` libraries, modules and data files.
 - On macOS, check the screen recording, camera and microphone permissions.

@@ -1,0 +1,90 @@
+use std::{ffi::OsString, path::PathBuf};
+
+pub const USAGE: &str = "\
+Usage: twinframe-studio [options]
+
+  --plugin FILE       Load an OBS plugin binary
+  --plugin-data DIR   Folder with the plugin's data files (default: next to FILE)
+  --smoke-test MS     Switch scene, close after MS milliseconds and fail if the
+                      plugin added no dock";
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Args {
+    pub plugin: Option<Plugin>,
+    pub smoke_test_ms: Option<u16>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Plugin {
+    pub binary: PathBuf,
+    pub data: PathBuf,
+}
+
+impl Args {
+    pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, String> {
+        let mut args = args.into_iter();
+        let mut binary = None::<PathBuf>;
+        let mut data = None::<PathBuf>;
+        let mut smoke_test_ms = None;
+        while let Some(arg) = args.next() {
+            let mut value = || {
+                args.next()
+                    .ok_or_else(|| format!("{} needs a value", arg.display()))
+            };
+            match arg.to_str() {
+                Some("--plugin") => binary = Some(value()?.into()),
+                Some("--plugin-data") => data = Some(value()?.into()),
+                Some("--smoke-test") => {
+                    let ms = value()?;
+                    let ms = ms.to_str().and_then(|ms| ms.parse().ok());
+                    smoke_test_ms = Some(ms.ok_or("--smoke-test needs a number up to 65535")?);
+                }
+                _ => return Err(format!("unknown option {}", arg.display())),
+            }
+        }
+        let plugin = match (binary, data) {
+            (Some(binary), data) => Some(Plugin {
+                data: data.unwrap_or_else(|| binary.with_file_name("data")),
+                binary,
+            }),
+            (None, Some(_)) => return Err("--plugin-data needs --plugin".into()),
+            (None, None) => None,
+        };
+        Ok(Self {
+            plugin,
+            smoke_test_ms,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Args, String> {
+        Args::parse(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn reads_options() {
+        assert_eq!(parse(&[]), Ok(Args::default()));
+        assert_eq!(
+            parse(&["--plugin", "a/b.so", "--smoke-test", "500"]),
+            Ok(Args {
+                plugin: Some(Plugin {
+                    binary: "a/b.so".into(),
+                    data: "a/data".into(),
+                }),
+                smoke_test_ms: Some(500),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_mistakes() {
+        assert!(parse(&["--plugin"]).is_err());
+        assert!(parse(&["--plugin-data", "x"]).is_err());
+        assert!(parse(&["--smoke-test", "soon"]).is_err());
+        assert!(parse(&["--other"]).is_err());
+    }
+}

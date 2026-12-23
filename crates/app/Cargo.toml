@@ -1,0 +1,15 @@
+[package]
+name = "twinframe-studio"
+description = "Streaming and recording app for horizontal and vertical layouts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+obs = { path = "../obs" }
+obs-sys = { path = "../obs-sys" }
+
+[lints]
+workspace = true
