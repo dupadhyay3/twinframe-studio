@@ -73,7 +73,16 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
         core.version()
     ));
     let mut saved = Saved::load(&user_folder);
-    let engine = Engine::new(&core, &saved.settings)?;
+    let gpu = saved.preferences.gpu;
+    let engine = Engine::new(&core, &saved.settings, gpu).or_else(|error| {
+        if gpu == 0 {
+            return Err(error);
+        }
+        // The chosen graphics card can be gone.
+        log::error(&format!("graphics card {gpu}: {error}"));
+        saved.preferences.gpu = 0;
+        Engine::new(&core, &saved.settings, 0)
+    })?;
 
     let window = qt
         .create_window(&folder.join("ui/Main.qml"))

@@ -206,6 +206,10 @@ pub enum Command {
         name: String,
         on: bool,
     },
+    /// Uses another graphics card from the next start on (LOW-03).
+    SetGpu {
+        number: u32,
+    },
     SetSafeMode {
         on: bool,
     },

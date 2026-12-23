@@ -32,6 +32,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Plugins that are installed for OBS Studio load by themselves, from the new and the older plugin folders. A page in the settings lists them, turns them on and off and shows why one does not run (PLG-03, PLG-04, PLG-13).
 - A plugin that makes the app close at the start is turned off the next time, and the app can start without any plugins (PLG-05).
 - A page that starts and stops each stream and recording on its own (ORI-10, ORI-12).
+- A choice of graphics card in the advanced settings, for laptops with two (LOW-03).
 
 ### Changed
 

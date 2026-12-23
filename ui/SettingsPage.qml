@@ -393,6 +393,28 @@ Sheet {
                         }
                     }
 
+                    Row2 {
+                        visible: Backend.gpus.length > 1
+                        label: "Graphics card"
+
+                        Choice {
+                            Layout.preferredWidth: 320
+                            options: Backend.gpus
+                            value: Backend.gpu
+                            Accessible.name: "Graphics card"
+                            onChosen: value => Backend.run("setGpu", {
+                                    number: value
+                                })
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "If the screen capture is black, choose the other one."
+                            quiet: true
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
                     Check {
                         text: "Weak computer: less work for each frame, with a slightly softer picture"
                         checked: root.draft.low_end

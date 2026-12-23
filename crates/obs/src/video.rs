@@ -1,6 +1,9 @@
-use std::{ffi::CStr, fmt, ptr};
+use std::{
+    ffi::{CStr, c_char, c_void},
+    fmt, ptr,
+};
 
-use crate::Obs;
+use crate::{Obs, from_c};
 
 const GRAPHICS_MODULE: &CStr = if cfg!(target_os = "windows") {
     c"libobs-d3d11"
@@ -23,6 +26,15 @@ pub struct VideoSettings {
     pub fps: u32,
     /// Scales faster, with a slightly softer picture.
     pub fast_scaling: bool,
+    /// The number of a [`Gpu`]. Only counts when video starts.
+    pub gpu: u32,
+}
+
+/// A graphics card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gpu {
+    pub number: u32,
+    pub name: String,
 }
 
 impl VideoSettings {
@@ -36,6 +48,7 @@ impl VideoSettings {
             output_width: self.output_width,
             output_height: self.output_height,
             output_format: obs_sys::video_format::VIDEO_FORMAT_NV12,
+            adapter: self.gpu,
             gpu_conversion: true,
             colorspace: obs_sys::video_colorspace::VIDEO_CS_709,
             range: obs_sys::video_range_type::VIDEO_RANGE_PARTIAL,
@@ -44,7 +57,6 @@ impl VideoSettings {
             } else {
                 obs_sys::obs_scale_type::OBS_SCALE_BICUBIC
             },
-            ..empty_info()
         }
     }
 }
@@ -59,6 +71,29 @@ impl Obs {
             0 => Ok(()),
             code => Err(VideoError(code)),
         }
+    }
+
+    /// The graphics cards that video can use. One with a general name where
+    /// `libobs` cannot choose.
+    pub fn gpus(&self) -> Vec<Gpu> {
+        extern "C" fn add(gpus: *mut c_void, name: *const c_char, number: u32) -> bool {
+            // SAFETY: `gpus` is the vector below, which nothing else uses now,
+            // and `libobs` passes a valid name.
+            unsafe {
+                let name = from_c(name);
+                (*gpus.cast::<Vec<Gpu>>()).push(Gpu { number, name });
+            }
+            true
+        }
+        let mut gpus = Vec::new();
+        // SAFETY: the core is running, and leaving matches entering. `add` is
+        // only called before `gs_enum_adapters` returns.
+        unsafe {
+            obs_sys::obs_enter_graphics();
+            obs_sys::gs_enum_adapters(Some(add), ptr::from_mut(&mut gpus).cast());
+            obs_sys::obs_leave_graphics();
+        }
+        gpus
     }
 
     /// Starts or restarts audio at 48 kHz stereo.

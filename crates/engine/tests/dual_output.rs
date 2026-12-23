@@ -44,7 +44,7 @@ fn records_and_streams_both_layouts() {
     let core = Obs::startup("en-US", &folder).unwrap();
     core.add_data_folder(&build_folder().join("share/obs/libobs"))
         .unwrap();
-    let mut engine = Engine::new(&core, &Settings::default()).unwrap();
+    let mut engine = Engine::new(&core, &Settings::default(), 0).unwrap();
     load_modules(&core);
     assert!(source_choices(&core).iter().any(|c| c.label == "Image"));
 

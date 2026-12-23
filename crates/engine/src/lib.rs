@@ -27,13 +27,14 @@ pub struct Engine {
     scenes: Scenes,
     canvases: [Canvas; 2],
     video: [VideoSettings; 2],
+    gpu: u32,
     core: Obs,
 }
 
 impl Engine {
-    /// Starts video for both layouts, and audio. Load the modules afterwards.
-    pub fn new(core: &Obs, settings: &Settings) -> Result<Self, EngineError> {
-        let video = video(settings);
+    /// Starts video for both layouts on a graphics card, and audio. Load the modules afterwards.
+    pub fn new(core: &Obs, settings: &Settings, gpu: u32) -> Result<Self, EngineError> {
+        let video = video(settings, gpu);
         core.reset_video(video[0]).map_err(EngineError::Video)?;
         if !core.reset_audio() {
             return Err(EngineError::Audio);
@@ -46,6 +47,7 @@ impl Engine {
             scenes: Scenes::default(),
             canvases: [core.main_canvas(), vertical],
             video,
+            gpu,
             core: core.clone(),
         })
     }
@@ -75,7 +77,7 @@ impl Engine {
     /// Each canvas scales its own picture. Scaling per encoder would add a canvas
     /// each time, and `libobs` holds back the audio while it draws them.
     pub fn configure(&mut self, settings: &Settings) -> Result<(), EngineError> {
-        let video = video(settings);
+        let video = video(settings, self.gpu);
         if self.video == video || self.outputs.any_running() {
             return Ok(());
         }
@@ -224,7 +226,7 @@ impl Drop for Engine {
     }
 }
 
-fn video(settings: &Settings) -> [VideoSettings; 2] {
+fn video(settings: &Settings, gpu: u32) -> [VideoSettings; 2] {
     Layout::ALL.map(|layout| {
         let (width, height) = layout.canvas_size();
         let (output_width, output_height) = settings.output(layout).size(layout);
@@ -235,6 +237,7 @@ fn video(settings: &Settings) -> [VideoSettings; 2] {
             output_height,
             fps: settings.fps,
             fast_scaling: settings.low_end,
+            gpu,
         }
     })
 }

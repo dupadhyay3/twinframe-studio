@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use obs::{CpuMeter, Display, Kind, Obs, Outline, Properties, fit};
+use obs::{CpuMeter, Display, Gpu, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId, Layout,
@@ -36,6 +36,7 @@ pub struct App {
     // Fields drop in this order: forms and displays use the engine.
     form: Option<Form>,
     pub hotkeys: Hotkeys,
+    pub gpus: Vec<Gpu>,
     pub plugins: Plugins,
     pub hardware_test: Option<HardwareTest>,
     computer_watch: FrameWatch,
@@ -169,6 +170,7 @@ impl App {
         let mut app = Self {
             form: None,
             hotkeys: Hotkeys::new(),
+            gpus: engine.core().gpus(),
             plugins,
             hardware_test: None,
             computer_watch: FrameWatch::default(),
@@ -495,6 +497,15 @@ impl App {
                     self.preferences.plugins_off.insert(name);
                 }
                 self.save_preferences();
+                Ok(())
+            }
+            Command::SetGpu { number } => {
+                self.preferences.gpu = number;
+                self.save_preferences();
+                self.tell(
+                    "The other graphics card is used from the next start.",
+                    false,
+                );
                 Ok(())
             }
             Command::SetSafeMode { on } => {

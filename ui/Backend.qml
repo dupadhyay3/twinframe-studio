@@ -48,6 +48,8 @@ QtObject {
     property var plugins: []
     // Where new plugins belong, or null.
     property var pluginFolder: null
+    property var gpus: []
+    property int gpu: 0
     property bool safeMode: false
     // The test of the computer, or null.
     property var hardwareTest: null

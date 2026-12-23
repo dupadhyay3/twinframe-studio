@@ -5,7 +5,7 @@ use std::{
     time::Instant,
 };
 
-use obs::{Field, FieldKind, ListValue, PathKind, TextKind};
+use obs::{Field, FieldKind, Gpu, ListValue, PathKind, TextKind};
 use serde_json::{Map, Value, json};
 use twinframe_core::{AppAction, Collection, Layout, Shortcut, SoundAction, SourceId};
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
@@ -262,6 +262,11 @@ impl App {
         })
     }
 
+    fn gpu_list(&self) -> Vec<Value> {
+        let row = |gpu: &Gpu| json!({"label": gpu.name, "value": gpu.number});
+        self.gpus.iter().map(row).collect()
+    }
+
     fn settings_values(&mut self) -> Vec<(&'static str, Value)> {
         let destinations = &self.settings.destinations;
         let keys = self.state.keys.get_or_insert_with(|| {
@@ -306,6 +311,8 @@ impl App {
             ),
             ("plugins", self.plugins.state(&self.preferences)),
             ("pluginFolder", json!(plugins::folder())),
+            ("gpus", json!(self.gpu_list())),
+            ("gpu", json!(self.preferences.gpu)),
             ("safeMode", json!(self.preferences.safe_mode)),
             ("previewsPaused", json!(self.preferences.previews_paused)),
             ("setupDone", json!(self.preferences.setup_done)),

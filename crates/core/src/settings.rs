@@ -217,6 +217,8 @@ pub struct Preferences {
     pub plugins_off: BTreeSet<String>,
     /// Whether to load no plugins at all (PLG-05).
     pub safe_mode: bool,
+    /// The number of the graphics card that draws and captures (LOW-03).
+    pub gpu: u32,
 }
 
 impl Default for Preferences {
@@ -229,6 +231,7 @@ impl Default for Preferences {
             previews_paused: false,
             plugins_off: BTreeSet::new(),
             safe_mode: false,
+            gpu: 0,
         }
     }
 }
