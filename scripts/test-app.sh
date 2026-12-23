@@ -72,7 +72,15 @@ take_picture() {
     *) "$ffmpeg" -v error -f gdigrab -i desktop -frames:v 1 "$picture" ;;
   esac
 }
-(sleep 9 && take_picture) &
+# What keeps the computer from sleeping now.
+list_wakers() {
+  case $(uname -s) in
+    Linux) ;;
+    Darwin) pmset -g assertions ;;
+    *) MSYS2_ARG_CONV_EXCL='*' powercfg /requests ;;
+  esac > "$folder/wakers.txt"
+}
+(sleep 9 && take_picture && list_wakers) &
 camera=$!
 
 # Adds an empty scene after half of the time, and shows it.
@@ -106,6 +114,13 @@ if [[ $# -gt 1 && $(uname -s) != Darwin ]]; then
   echo "The virtual camera started and stopped."
 fi
 
+wait "$camera"
+if [[ $(uname -s) != Linux ]] && ! grep -qi twinframe "$folder/wakers.txt"; then
+  echo "error: the computer can sleep during a recording" >&2
+  cat "$folder/wakers.txt" >&2
+  exit 1
+fi
+
 # Counts the pixels of the screen that have about this colour.
 count() { # RED GREEN BLUE
   "$ffmpeg" -v error -i "$picture" -vf scale=640:-2:flags=neighbor -f rawvideo \
@@ -116,7 +131,6 @@ count() { # RED GREEN BLUE
       NR % 3 == 0 && near(part[1], r) && near(part[2], g) && near(part[0], b) { found++ }
       END { print found + 0 }'
 }
-wait "$camera"
 buttons=$(count 108 99 255)
 preview=$(count 255 0 0)
 page=$(count 0 200 0)

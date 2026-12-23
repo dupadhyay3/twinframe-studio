@@ -89,6 +89,7 @@ impl App {
             "drawn": drawn,
             "skipped": skipped,
             "encoded": encoded,
+            "diskFreeGb": self.disk.free.map(|bytes| bytes >> 30),
         });
         let outputs = self.outputs();
         let costs = if self.measures_costs {
@@ -201,6 +202,7 @@ impl App {
                     "visible": item.visible,
                     "locked": item.locked,
                     "linked": current.is_linked(item.source),
+                    "lacksFile": self.lacking_files.contains(&item.source),
                     "available": source.scene.is_some() || self.engine.source(item.source).is_some(),
             }));
         }

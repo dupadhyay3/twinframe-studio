@@ -153,6 +153,18 @@ impl Source {
         flags & obs_sys::OBS_SOURCE_AUDIO != 0
     }
 
+    /// Whether a file that it shows or plays is gone. Looks on the disk.
+    pub fn lacks_file(&self) -> bool {
+        // SAFETY: the source is alive. The call returns a new list, which is freed
+        // once.
+        unsafe {
+            let files = obs_sys::obs_source_get_missing_files(self.as_ptr());
+            let count = obs_sys::obs_missing_files_count(files);
+            obs_sys::obs_missing_files_destroy(files);
+            count > 0
+        }
+    }
+
     /// Whether the user can click in it, as in a web page.
     pub fn can_interact(&self) -> bool {
         // SAFETY: the source is alive.

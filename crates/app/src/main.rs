@@ -9,6 +9,7 @@ mod args;
 mod benchmark;
 mod bridge;
 mod command;
+mod disk;
 mod hardware_test;
 mod hotkeys;
 mod keys;

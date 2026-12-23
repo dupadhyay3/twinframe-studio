@@ -61,6 +61,14 @@ AbstractButton {
         }
 
         Caption {
+            visible: (root.numbers.diskFreeGb ?? null) !== null
+            text: root.numbers.diskFreeGb + " GB free"
+            color: root.numbers.diskFreeGb < 3 ? Theme.warning : Theme.quiet
+            font.pixelSize: Theme.small
+            Accessible.name: text + " on the disk with the recordings"
+        }
+
+        Caption {
             visible: root.width >= Theme.size(640)
             text: "Processor " + (root.numbers.cpu ?? 0).toFixed(0) + "%"
             quiet: true

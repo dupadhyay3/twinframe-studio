@@ -156,7 +156,7 @@ Section {
 
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
-                        name: row.item.name + (row.item.available ? "" : " (missing plugin)")
+                        name: row.item.name + (row.item.available ? row.item.lacksFile ? " (missing file)" : "" : " (missing plugin)")
                         opacity: row.item.shown && row.item.available ? 1 : 0.55
                         onRenamed: text => {
                             if (row.isGroup) {

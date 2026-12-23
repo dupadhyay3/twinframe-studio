@@ -98,7 +98,7 @@ fn generate(source: &Path, config_dir: &Path) {
             "signal_handler_(dis)?connect|calldata_get_data|proc_handler_call|video_output_get_.*",
         )
         .allowlist_function(
-            "source_profiler_.*|os_generate_formatted_filename|os_cpu_usage_info_.*|os_get_proc_resident_size",
+            "source_profiler_.*|os_generate_formatted_filename|os_cpu_usage_info_.*|os_get_proc_resident_size|os_inhibit_sleep_.*|os_get_free_disk_space",
         )
         .allowlist_type("obs_.*")
         .allowlist_var("OBS_.*|GS_CLEAR_COLOR|LIBOBS_.*|MODULE_.*|MAX_AUDIO_CHANNELS")

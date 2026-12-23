@@ -67,6 +67,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - View, Show Horizontal or Show Vertical: a layout on all of a screen or in its own window. Esc closes it.
 - "Click in the page" for web page sources: a window where you can click and type, for example to sign in (SRC-05).
 - Plugins can take screenshots, open these windows and use both canvases (PLG-02, PLG-10).
+- The computer stays awake while you stream or record.
+- While you record, the free space on that disk is shown. The app warns when little is left, and completes the recording before the disk is full.
+- Sources whose picture, video or font file was moved or deleted are marked, and the app names them when it starts (UI-04).
 
 ### Changed
 
@@ -104,3 +107,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A compressor that makes one sound quieter while another plays keeps working when you rename the other source (AUD-09).
 - Windows of plugins, such as WebSocket Server Settings, show their texts and the icons of their buttons (PLG-10).
 - Tooltips have the colours of the theme on Windows (UI-07).
+- A note such as "Recording saved" no longer replaces a problem that appeared a moment before (UI-04).

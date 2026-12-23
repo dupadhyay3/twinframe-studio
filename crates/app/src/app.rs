@@ -1,6 +1,7 @@
 //! The state behind the main window, and what each command does to it.
 
 use std::{
+    collections::BTreeSet,
     env,
     ffi::c_void,
     fs,
@@ -9,7 +10,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use obs::{CpuMeter, Display, Gpu, Kind, Obs, Outline, Properties, fit};
+use obs::{CpuMeter, Display, Gpu, KeepAwake, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
@@ -25,6 +26,7 @@ use crate::{
     benchmark::Benchmark,
     bridge::save_picture,
     command::Command,
+    disk::{DiskWatch, Shortage},
     hardware_test::{self, HardwareTest},
     hotkeys::{Action, Hotkeys},
     keys, log,
@@ -38,6 +40,8 @@ const SAME_EDIT: Duration = Duration::from_secs(1);
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 /// How often to look for source settings that plugins changed.
 const SETTINGS_CHECK: Duration = Duration::from_secs(1);
+/// How long a problem stays before a note can replace it.
+const ERROR_TIME: Duration = Duration::from_secs(15);
 /// In window pixels.
 const HANDLE_REACH: f32 = 10.0;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -56,6 +60,10 @@ pub struct App {
     /// Whether each problem was told since everything last stopped.
     told_slow: [bool; 2],
     pub displays: Option<[Display; 2]>,
+    keep_awake: Option<KeepAwake>,
+    pub disk: DiskWatch,
+    /// Sources with a file that is gone.
+    pub lacking_files: BTreeSet<SourceId>,
     /// Threads that save a picture and return its file.
     pictures: Vec<JoinHandle<Result<PathBuf, String>>>,
     /// Empty at first.
@@ -232,6 +240,7 @@ pub struct Message {
     pub is_error: bool,
     /// The lighter settings that would help.
     pub suggestion: Option<String>,
+    since: Instant,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,6 +272,9 @@ impl App {
             network_watch: FrameWatch::default(),
             told_slow: [false; 2],
             displays: None,
+            keep_awake: KeepAwake::new("TwinFrame Studio streams or records"),
+            disk: DiskWatch::default(),
+            lacking_files: BTreeSet::new(),
             pictures: Vec::new(),
             last_picture: PathBuf::new(),
             interacting: None,
@@ -312,6 +324,9 @@ impl App {
             app.save_preferences();
         }
         app.apply();
+        if app.message.is_none() {
+            app.tell_lacking_files();
+        }
         app
     }
 
@@ -327,6 +342,12 @@ impl App {
         let text = text.into();
         if is_error {
             log::error(&text);
+        } else if let Some(shown) = &self.message
+            && shown.is_error
+            && shown.since.elapsed() < ERROR_TIME
+        {
+            log::info(&text);
+            return;
         }
         self.message_count += 1;
         self.message = Some(Message {
@@ -334,6 +355,7 @@ impl App {
             text,
             is_error,
             suggestion: None,
+            since: Instant::now(),
         });
     }
 
@@ -956,6 +978,7 @@ impl App {
         let _ = self.model.select(shown);
         self.last_edit = None;
         self.model_changed();
+        self.find_lacking_files();
         if let Some(form) = &self.form {
             self.open_form(form.target);
         }
@@ -1152,6 +1175,7 @@ impl App {
             target.set_settings(model, settings)
         })?;
         self.form_reacts(|form, source| form.changed(name, &source.settings()));
+        self.find_lacking_files();
         Ok(())
     }
 
@@ -1687,6 +1711,7 @@ impl App {
         self.preferences.collection = name;
         self.save_preferences();
         self.replace_model(model);
+        self.tell_lacking_files();
         Ok(())
     }
 
@@ -1717,7 +1742,11 @@ impl App {
             message += "\nNot shown, because the plugin is missing: ";
             message += &missing.join(", ");
         }
-        self.tell(message, !missing.is_empty());
+        if let Some(lacking) = self.lacking_files_text() {
+            message = format!("{message}\n{lacking}");
+        }
+        let is_problem = !missing.is_empty() || !self.lacking_files.is_empty();
+        self.tell(message, is_problem);
         Ok(())
     }
 
@@ -1742,6 +1771,41 @@ impl App {
         });
         if placed {
             self.model_changed();
+        }
+    }
+
+    /// Looks for the files of all sources and their filters.
+    fn find_lacking_files(&mut self) {
+        let lacks = |id: SourceId, source: &twinframe_core::Source| {
+            let filters = source.filters.iter();
+            let filters = filters.filter_map(|filter| self.engine.filter(id, filter.id));
+            let mut all = self.engine.source(id).into_iter().chain(filters);
+            all.any(obs::Source::lacks_file)
+        };
+        let sources = self.model.sources().iter();
+        let lacking = sources.filter(|(id, source)| lacks(**id, source));
+        self.lacking_files = lacking.map(|(&id, _)| id).collect();
+    }
+
+    fn lacking_files_text(&mut self) -> Option<String> {
+        self.find_lacking_files();
+        let sources = self.model.sources();
+        let names: Vec<_> = self
+            .lacking_files
+            .iter()
+            .map(|id| &sources[id].name[..])
+            .collect();
+        (!names.is_empty()).then(|| {
+            format!(
+                "A file was moved or deleted. Choose it again in the settings of: {}",
+                names.join(", ")
+            )
+        })
+    }
+
+    fn tell_lacking_files(&mut self) {
+        if let Some(text) = self.lacking_files_text() {
+            self.tell(text, true);
         }
     }
 
@@ -1887,7 +1951,15 @@ impl App {
                 }
                 OutputState::Stopped(None) if matches!(status.id, OutputId::Recording(_)) => {
                     let folder = self.recording_folder();
-                    self.tell(format!("Recording saved in {}.", folder.display()), false);
+                    let is_full = self.disk.is_full();
+                    let reason = if is_full {
+                        " It ended because the disk is full. Delete files, or choose another folder \
+                         in Settings."
+                    } else {
+                        ""
+                    };
+                    let text = format!("Recording saved in {}.{reason}", folder.display());
+                    self.tell(text, is_full);
                 }
                 _ => {}
             }
@@ -1903,6 +1975,7 @@ impl App {
             self.save_model();
         }
         self.keep_pictures();
+        self.watch_computer();
         if let Some(error) = self.saver.error() {
             self.tell(error.to_string(), true);
         }
@@ -1912,6 +1985,35 @@ impl App {
         self.keep_outside_changes();
         self.keep_outside_settings();
         self.update_outlines();
+    }
+
+    /// Keeps the computer awake while something runs, and stops recordings before
+    /// the disk is full.
+    fn watch_computer(&mut self) {
+        let is_running = self.engine.any_running();
+        if let Some(keep_awake) = &mut self.keep_awake {
+            keep_awake.set(is_running);
+        }
+        let is_recording = |id| matches!(id, OutputId::Recording(_));
+        let folder = self
+            .is_running(is_recording)
+            .then(|| self.recording_folder());
+        match self.disk.tick(folder) {
+            Some(Shortage::Low) => {
+                let free = self.disk.free.unwrap_or(0) as f64 / f64::from(1 << 30);
+                self.tell(
+                    format!(
+                        "Only {free:.1} GB are free on the disk with your recordings. Recording \
+                         stops when it is full."
+                    ),
+                    true,
+                );
+            }
+            // The user hears of it once the file is complete.
+            Some(Shortage::Full) => self.stop_all(is_recording),
+            None => return,
+        }
+        self.state_changed = true;
     }
 
     /// Takes over what a remote control changed directly in `libobs` (UX-08).

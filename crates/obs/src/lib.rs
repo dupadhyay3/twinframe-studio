@@ -1,6 +1,7 @@
 //! Safe wrapper around `libobs` (TEC-02, TEC-04).
 
 mod canvas;
+mod computer;
 mod context;
 mod data;
 mod display;
@@ -17,6 +18,7 @@ mod stats;
 mod video;
 
 pub use canvas::{Canvas, Show};
+pub use computer::{KeepAwake, free_disk_space};
 pub use context::{Obs, StartupError, Version};
 pub use data::Data;
 pub use display::{Display, NativeWindow, Outline, Viewport, fit};

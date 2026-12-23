@@ -16,6 +16,10 @@ Rectangle {
     property var before: []
     readonly property bool showInspector: Backend.selected !== null || Backend.form !== null
     readonly property bool isNarrow: width < Theme.size(1100)
+    // The tooltip can need a window, which is not there at first.
+    property var tooltipColours: null
+
+    Window.onWindowChanged: tooltipColours = ToolTip.toolTip?.palette ?? null
 
     function ask(title: string, text: string, action: string, then: var): void {
         question = {
@@ -222,15 +226,15 @@ Rectangle {
         }
     }
 
-    // All controls share one tooltip, which can need the window.
+    // All controls share one tooltip.
     Binding {
-        target: root.Window.window ? root.ToolTip.toolTip.palette : null
+        target: root.tooltipColours
         property: "toolTipBase"
         value: Theme.control
     }
 
     Binding {
-        target: root.Window.window ? root.ToolTip.toolTip.palette : null
+        target: root.tooltipColours
         property: "toolTipText"
         value: Theme.text
     }
