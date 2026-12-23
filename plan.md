@@ -84,7 +84,7 @@ Work through them in order. A milestone is done when its exit test passes on bot
 - Matching Qt version, OBS plugin folders, plugin manager, safe mode.
 - Include `obs-websocket` and `obs-browser`.
 
-**Covers:** PLG-01 to PLG-05, PLG-08 to PLG-11, PLG-13.
+**Covers:** PLG-01 to PLG-05, PLG-08 to PLG-11, PLG-13, UX-08.
 **Exit test:** a plugin with a dock installs, loads and works unchanged.
 
 ### M6. User interface
@@ -111,7 +111,7 @@ The UI is built during M2 to M5. This milestone completes and polishes it.
 
 1. Test popular plugins on both platforms; publish pass or fail (PLG-06).
 2. Fix failures and follow new OBS releases (PLG-14).
-3. Add Lua and Python scripting for plugins (PLG-12).
+3. Add Lua and Python scripting for plugins (PLG-12, UX-09).
 4. Add the remaining P1 features.
 
 ## 4. Phase 3

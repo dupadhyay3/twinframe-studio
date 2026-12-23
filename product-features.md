@@ -50,7 +50,7 @@ A desktop app for live streaming and recording with OBS Studio's core features, 
 | VLC playlist source | P2 |
 | Blackmagic DeckLink input and output | P2 |
 | Show and hide transitions per source | P1 |
-| Multiple canvases (for example 16:9 and 9:16) | P1 |
+| Multiple canvases (for example 16:9 and 9:16) | P0 |
 
 ### 3.2 Video
 
@@ -94,7 +94,7 @@ Note: the Metal renderer arrived in OBS 32.0 as experimental. Test it before mak
 | Replay buffer | P0 |
 | Auto reconnect and dynamic bitrate | P0 |
 | SRT and WHIP (WebRTC) | P1 |
-| Stream to several services at once (new; not built into the OBS code reviewed) | P1 |
+| Stream to several services at once (new; not built into the OBS code reviewed) | P0 |
 | Automatic remux to MP4 and recording file splitting | P1 |
 | Chapter markers in recordings | P2 |
 | Multitrack video streaming | P2 |
@@ -111,8 +111,8 @@ Note: the Metal renderer arrived in OBS 32.0 as experimental. Test it before mak
 | Dockable layout, light and dark themes | P1 |
 | Command palette and source search | P1 |
 | Live performance panel showing cost per source and plugin | P1 |
-| WebSocket remote control, compatible with obs-websocket | P1 |
-| Lua and Python scripting | P2 |
+| WebSocket remote control, compatible with obs-websocket | P0 |
+| Lua and Python scripting | P1 |
 | Stats panel: CPU, memory, skipped and lagged frames | P0 |
 | Log files and log viewer | P0 |
 | Update checker | P1 |
@@ -247,13 +247,13 @@ Read from `obsproject/obs-studio` at commit `8057a2e` (18 December 2026, develop
 | Outputs | RTMP, FLV, MP4, MOV, FFmpeg, HLS, MPEG-TS, replay buffer, WHIP, virtual camera | `obs-outputs`, `obs-ffmpeg`, `obs-webrtc` | P0/P1 |
 | Accounts and docks | YouTube, Twitch and Restream sign-in; YouTube chat and control docks; custom browser docks | `frontend/oauth`, `frontend/docks` | P1 |
 | Import | Classic OBS, OBS Studio, Streamlabs, XSplit | `frontend/importers` | P0 OBS, P2 others |
-| Tools | Auto scene switcher, automatic captions, output timer, Lua and Python scripts | `plugins/frontend-tools` | P2 |
-| Screens and views | Studio Mode, projectors, multiview, system tray, multiple canvases | `frontend/widgets` | P1/P2 |
+| Tools | Auto scene switcher, automatic captions, output timer, Lua and Python scripts | `plugins/frontend-tools` | P2 (scripts P1) |
+| Screens and views | Studio Mode, projectors, multiview, system tray, multiple canvases | `frontend/widgets` | P1/P2 (canvases P0) |
 | Editing | Undo/redo, copy and paste transform, flip, rotate, centre, fit, lock preview, snapping, zoom | `frontend` | P0 |
 | Recording controls | Pause, split file, chapter marker, screenshot (program or source), remux | `frontend` | P0/P1 |
 | Help and recovery | Auto-configuration wizard, stats, log viewer, log upload, crash handling, safe mode, repair, missing files, updater | `frontend` | P0/P1 |
 | Accessibility and look | Colour overrides, font size, density, languages | `frontend/settings` | P1 |
-| Remote control | WebSocket server with about 150 request types | `obs-websocket` | P1 |
+| Remote control | WebSocket server with about 150 request types | `obs-websocket` | P0 |
 | Browser scripting | `window.obsstudio` API with permission levels | `obs-browser` | P0 |
 | Plugin API | Frontend API of about 100 functions | `frontend/api` | P0 |
 

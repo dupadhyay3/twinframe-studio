@@ -206,8 +206,8 @@ Linked sources share settings and filters. Unlinked copies are independent, whil
 | UX-05 | Dockable layout, light and dark themes | P1 |
 | UX-06 | Command palette and source search | P1 |
 | UX-07 | Live performance panel showing cost per source and plugin | P1 |
-| UX-08 | WebSocket remote control, compatible with obs-websocket | P1 |
-| UX-09 | Lua and Python scripting | P2 |
+| UX-08 | WebSocket remote control, compatible with obs-websocket | P0 |
+| UX-09 | Lua and Python scripting | P1 |
 | UX-10 | Stats panel: CPU, memory, skipped and lagged frames | P0 |
 | UX-11 | Log files and log viewer | P0 |
 | UX-12 | Update checker | P1 |
@@ -335,13 +335,13 @@ Read from `obsproject/obs-studio` at commit `8057a2e` (18 December 2026, develop
 | Outputs | RTMP, FLV, MP4, MOV, FFmpeg, HLS, MPEG-TS, replay buffer, WHIP, virtual camera | `obs-outputs`, `obs-ffmpeg`, `obs-webrtc` | P0/P1 |
 | Accounts and docks | YouTube, Twitch and Restream sign-in; YouTube chat and control docks; custom browser docks | `frontend/oauth`, `frontend/docks` | P1 |
 | Import | Classic OBS, OBS Studio, Streamlabs, XSplit | `frontend/importers` | P0 OBS, P2 others |
-| Tools | Auto scene switcher, automatic captions, output timer, Lua and Python scripts | `plugins/frontend-tools` | P2 |
-| Screens and views | Studio Mode, projectors, multiview, system tray, multiple canvases | `frontend/widgets` | P1/P2 |
+| Tools | Auto scene switcher, automatic captions, output timer, Lua and Python scripts | `plugins/frontend-tools` | P2 (scripts P1) |
+| Screens and views | Studio Mode, projectors, multiview, system tray, multiple canvases | `frontend/widgets` | P1/P2 (canvases P0) |
 | Editing | Undo/redo, copy and paste transform, flip, rotate, centre, fit, lock preview, snapping, zoom | `frontend` | P0 |
 | Recording controls | Pause, split file, chapter marker, screenshot (program or source), remux | `frontend` | P0/P1 |
 | Help and recovery | Auto-configuration wizard, stats, log viewer, log upload, crash handling, safe mode, repair, missing files, updater | `frontend` | P0/P1 |
 | Accessibility and look | Colour overrides, font size, density, languages | `frontend/settings` | P1 |
-| Remote control | WebSocket server with about 150 request types | `obs-websocket` | P1 |
+| Remote control | WebSocket server with about 150 request types | `obs-websocket` | P0 |
 | Browser scripting | `window.obsstudio` API with permission levels | `obs-browser` | P0 |
 | Plugin API | Frontend API of about 100 functions | `frontend/api` | P0 |
 

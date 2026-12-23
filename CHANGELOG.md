@@ -13,3 +13,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Project name: TwinFrame Studio.
 - README with project overview, planned features and documentation links.
 - `LICENSE` file with the GPL version 2 text.
+
+### Changed
+
+- Planned priorities now agree across the documents: scripting is P1 (UX-09, PLG-12), and WebSocket control (UX-08, PLG-11), multiple canvases (SRC-13) and streaming to several services (OUT-08) are P0.
