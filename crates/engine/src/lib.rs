@@ -12,12 +12,11 @@ use std::{
 
 use obs::{Canvas, Obs, VideoError, VideoSettings};
 use obs_sys::obs_output_t;
-use serde_json::{Map, Value};
 use twinframe_core::{Collection, FilterId, Layout, Scene, SceneId, Settings, SourceId};
 
 pub use kinds::{Category, SourceChoice, source_choices};
 pub use outputs::{OutputError, OutputId, OutputState, OutputStatus};
-pub use scenes::OutsideChange;
+pub use scenes::{OutsideChange, OutsideSettings};
 
 use outputs::Outputs;
 use scenes::Scenes;
@@ -266,9 +265,16 @@ impl Engine {
         self.scenes.take_outside_changes()
     }
 
-    /// Source settings that plugins changed, each once. Slower than
+    /// Changes the model to what plugins added, removed, renamed or sorted in
+    /// `libobs`. It must be the model of the last [`Self::apply`]. Returns whether
+    /// to apply it again. As slow as [`Self::take_outside_settings`].
+    pub fn adopt(&mut self, model: &mut Collection) -> bool {
+        self.scenes.adopt(&self.core, &self.canvases, model)
+    }
+
+    /// Settings of sources and filters that plugins changed, each once. Slower than
     /// [`Self::take_outside_changes`], so call it about once a second.
-    pub fn take_outside_settings(&mut self) -> Vec<(SourceId, Map<String, Value>)> {
+    pub fn take_outside_settings(&mut self) -> Vec<OutsideSettings> {
         self.scenes.take_outside_settings()
     }
 

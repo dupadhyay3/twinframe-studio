@@ -1733,11 +1733,29 @@ impl App {
         }
     }
 
+    /// Writes the open scene collection and profile, also if nobody changed them
+    /// yet: they would vanish from the lists when another one opens.
+    fn write_open_files(&mut self) -> Outcome {
+        self.save_model();
+        let collection = file(&self.folder, COLLECTIONS, &self.preferences.collection)?;
+        let profile = file(&self.folder, PROFILES, &self.preferences.profile)?;
+        self.saver.flush();
+        if !collection.exists() {
+            let model = self.model.clone();
+            self.saver.save(collection, File::Collection(model));
+        }
+        if !profile.exists() {
+            let settings = self.settings.clone();
+            self.saver.save(profile, File::Settings(settings));
+        }
+        self.saver.flush();
+        Ok(())
+    }
+
     /// Opens a scene collection, or creates it (SRC-01).
     fn open_collection(&mut self, name: String) -> Outcome {
         let path = file(&self.folder, COLLECTIONS, &name)?;
-        self.save_model();
-        self.saver.flush();
+        self.write_open_files()?;
         let model: Collection = load_and_back_up(&path).map_err(text)?;
         self.preferences.collection = name;
         self.save_preferences();
@@ -1758,12 +1776,8 @@ impl App {
         if !is_same && self.names(kind).contains(&name) {
             return Err(format!("There is already one with the name \"{name}\"."));
         }
-        self.save_model();
-        self.saver.flush();
-        // A new one has no file yet.
-        if from.exists() {
-            fs::rename(&from, &to).map_err(text)?;
-        }
+        self.write_open_files()?;
+        fs::rename(&from, &to).map_err(text)?;
         // There may be none.
         let _ = fs::rename(backup(&from), backup(&to));
         if kind == PROFILES {
@@ -1827,7 +1841,7 @@ impl App {
         let name = self.free_name(COLLECTIONS, &wanted);
         // Checks the name before anything changes.
         file(&self.folder, COLLECTIONS, &name)?;
-        self.save_model();
+        self.write_open_files()?;
         self.preferences.collection.clone_from(&name);
         self.save_preferences();
         self.replace_model(model);
@@ -1849,7 +1863,7 @@ impl App {
         let name = self.free_name(COLLECTIONS, &format!("{wanted} (from OBS)"));
         // Checks the name before anything changes.
         file(&self.folder, COLLECTIONS, &name)?;
-        self.save_model();
+        self.write_open_files()?;
         self.preferences.collection.clone_from(&name);
         self.save_preferences();
         self.replace_model(import.collection);
@@ -1956,7 +1970,7 @@ impl App {
             return Err(STILL_RUNNING.into());
         }
         let path = file(&self.folder, PROFILES, &name)?;
-        self.saver.flush();
+        self.write_open_files()?;
         if path.exists() {
             self.settings = load_and_back_up(&path).map_err(text)?;
         } else {
@@ -2008,7 +2022,7 @@ impl App {
                 .push(format!("{error} Enter it in the settings."));
         }
 
-        self.saver.flush();
+        self.write_open_files()?;
         self.settings = import.settings;
         self.saver.save(file, File::Settings(self.settings.clone()));
         self.preferences.profile.clone_from(&name);
@@ -2152,7 +2166,7 @@ impl App {
         let is_gradual = |change: &OutsideChange| {
             matches!(
                 change,
-                OutsideChange::Volume(..) | OutsideChange::Placed(..)
+                OutsideChange::Volume(..) | OutsideChange::Placed(..) | OutsideChange::Offset(..)
             )
         };
         let key = changes.iter().all(is_gradual).then(|| "outside".into());
@@ -2168,6 +2182,12 @@ impl App {
                     OutsideChange::Placed(scene, item, place) => {
                         model.set_place_locked(scene, item, &place)
                     }
+                    OutsideChange::Offset(source, ms) => {
+                        model.set_sync_offset(source, ms.clamp(-950, 20_000))
+                    }
+                    OutsideChange::FilterEnabled(source, filter, on) => {
+                        model.set_filter_enabled(source, filter, on)
+                    }
                 }?;
             }
             Ok(())
@@ -2180,18 +2200,42 @@ impl App {
         self.state_changed = true;
     }
 
+    /// Takes over sources, scenes and filters that a plugin added or removed.
+    fn adopt_outside_objects(&mut self) {
+        let mut adopted = self.model.clone();
+        if !self.engine.adopt(&mut adopted) {
+            return;
+        }
+        let result = self.edit(None, |model| {
+            *model = adopted;
+            Ok(())
+        });
+        if let Err(problem) = result {
+            log::error(&problem);
+        }
+        // Also when only `libobs` has to change, such as for the last scene.
+        self.apply();
+        self.state_changed = true;
+    }
+
     fn keep_outside_settings(&mut self) {
         if self.settings_checked.elapsed() < SETTINGS_CHECK {
             return;
         }
         self.settings_checked = Instant::now();
+        self.adopt_outside_objects();
         let changes = self.engine.take_outside_settings();
         if changes.is_empty() {
             return;
         }
         let result = self.edit(Some("outside settings".into()), |model| {
-            for (source, settings) in changes {
-                model.set_source_settings(source, settings)?;
+            for change in changes {
+                match change.filter {
+                    Some(filter) => {
+                        model.set_filter_settings(change.source, filter, change.settings)
+                    }
+                    None => model.set_source_settings(change.source, change.settings),
+                }?;
             }
             Ok(())
         });

@@ -1,5 +1,5 @@
 use std::{
-    ffi::c_char,
+    ffi::{c_char, c_void},
     mem::ManuallyDrop,
     ptr::{self, NonNull},
 };
@@ -45,6 +45,16 @@ impl Source {
         })
     }
 
+    /// # Safety
+    ///
+    /// `raw` must be null or carry a reference that nobody else releases.
+    pub(crate) unsafe fn from_raw(raw: *mut obs_sys::obs_source_t, core: &Obs) -> Option<Self> {
+        Some(Self {
+            raw: NonNull::new(raw)?,
+            core: core.clone(),
+        })
+    }
+
     /// Creates a filter or transition, which plugins do not see in their lists.
     pub fn new_private(core: &Obs, kind: &str, name: &str, settings: &Data) -> Option<Self> {
         if !core.has_source_kind(kind) {
@@ -78,10 +88,22 @@ impl Source {
         unsafe { obs_sys::obs_source_set_enabled(self.as_ptr(), enabled) }
     }
 
+    pub fn is_enabled(&self) -> bool {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_enabled(self.as_ptr()) }
+    }
+
     /// Plays the sound later, or earlier if negative.
     pub fn set_sync_offset(&self, ms: i32) {
         // SAFETY: the source is alive.
         unsafe { obs_sys::obs_source_set_sync_offset(self.as_ptr(), i64::from(ms) * 1_000_000) }
+    }
+
+    /// In milliseconds.
+    pub fn sync_offset(&self) -> i32 {
+        // SAFETY: the source is alive.
+        let nanoseconds = unsafe { obs_sys::obs_source_get_sync_offset(self.as_ptr()) };
+        i32::try_from(nanoseconds / 1_000_000).unwrap_or(0)
     }
 
     /// Also plays the sound on this computer.
@@ -118,6 +140,73 @@ impl Source {
     pub fn settings(&self) -> Data {
         // SAFETY: the source is alive and the call returns a new reference.
         unsafe { Data::from_raw(obs_sys::obs_source_get_settings(self.as_ptr())) }
+    }
+
+    /// All filters in the order in which they are applied, also those that a
+    /// plugin added. The caller takes them over: use [`Self::release`] for those
+    /// that must stay.
+    pub fn filters(&self) -> Vec<Self> {
+        extern "C" fn found(
+            _source: *mut obs_sys::obs_source_t,
+            filter: *mut obs_sys::obs_source_t,
+            filters: *mut c_void,
+        ) {
+            // SAFETY: `filters` is the list below, and the filter is alive during
+            // this call. It gets a reference of its own.
+            unsafe {
+                let filter = obs_sys::obs_source_get_ref(filter);
+                (*filters.cast::<Vec<_>>()).push(filter);
+            }
+        }
+        let mut filters: Vec<*mut obs_sys::obs_source_t> = Vec::new();
+        // SAFETY: the source is alive, and the list outlives the call.
+        unsafe {
+            obs_sys::obs_source_enum_filters(
+                self.as_ptr(),
+                Some(found),
+                ptr::from_mut(&mut filters).cast(),
+            );
+        }
+        let filters = filters.into_iter();
+        // SAFETY: `found` took these references.
+        filters
+            .filter_map(|raw| unsafe { Self::from_raw(raw, &self.core) })
+            .collect()
+    }
+
+    /// Deletes the source: scenes and all other holders let go.
+    pub fn remove(&self) {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_remove(self.as_ptr()) }
+    }
+
+    /// Whether it was deleted.
+    pub fn is_removed(&self) -> bool {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_removed(self.as_ptr()) }
+    }
+
+    /// The type, such as `image_source`.
+    pub fn kind(&self) -> String {
+        // SAFETY: the source is alive and the text is copied.
+        unsafe { from_c(obs_sys::obs_source_get_id(self.as_ptr())) }
+    }
+
+    pub fn name(&self) -> String {
+        // SAFETY: the source is alive and the text is copied.
+        unsafe { from_c(obs_sys::obs_source_get_name(self.as_ptr())) }
+    }
+
+    pub fn is_monitored(&self) -> bool {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_get_monitoring_enabled(self.as_ptr()) }
+    }
+
+    /// The audio tracks that get the sound, one bit each.
+    pub fn tracks(&self) -> u8 {
+        // SAFETY: the source is alive.
+        let tracks = unsafe { obs_sys::obs_source_get_audio_mixers(self.as_ptr()) };
+        (tracks & 0x3f) as u8
     }
 
     pub fn set_name(&self, name: &str) {
@@ -208,12 +297,9 @@ impl Source {
 
 impl Drop for Source {
     fn drop(&mut self) {
-        // SAFETY: the source is alive. `obs_source_remove` makes other holders
-        // let go; the release matches `new`.
-        unsafe {
-            obs_sys::obs_source_remove(self.as_ptr());
-            obs_sys::obs_source_release(self.as_ptr());
-        }
+        self.remove();
+        // SAFETY: the source is alive, and this matches `new`.
+        unsafe { obs_sys::obs_source_release(self.as_ptr()) }
     }
 }
 

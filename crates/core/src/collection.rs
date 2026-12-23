@@ -556,7 +556,8 @@ impl Collection {
         id
     }
 
-    pub(crate) fn push_source(&mut self, mut source: Source) -> SourceId {
+    /// Adds a source that no scene shows yet: add an item for it next.
+    pub fn push_source(&mut self, mut source: Source) -> SourceId {
         let name = clean_name(&source.name).unwrap_or_else(|_| "Source".into());
         source.name = self.free_source_name(name, None);
         let id = SourceId(self.new_id());
@@ -571,7 +572,7 @@ impl Collection {
         }
     }
 
-    pub(crate) fn new_filter_id(&mut self) -> FilterId {
+    pub fn new_filter_id(&mut self) -> FilterId {
         FilterId(self.new_id())
     }
 
@@ -706,6 +707,34 @@ impl Collection {
         let (layout, range) = self.find_range(scene, item)?;
         self.scene_mut(scene)?.group_mut(layout).items.drain(range);
         self.drop_unused_sources();
+        Ok(())
+    }
+
+    /// Removes a source from all scenes and from the global audio.
+    pub fn remove_source(&mut self, id: SourceId) {
+        self.global_audio.retain(|&source| source != id);
+        for scene in &mut self.scenes {
+            for layout in Layout::ALL {
+                let items = &mut scene.group_mut(layout).items;
+                items.retain(|item| item.source != id);
+            }
+        }
+        self.drop_unused_sources();
+    }
+
+    /// Sorts the items of a layout from back to front. The items of a bundle stay
+    /// together, and items that are not in the list go to the front.
+    pub fn set_order(
+        &mut self,
+        scene: SceneId,
+        layout: Layout,
+        order: &[ItemId],
+    ) -> Result<(), ModelError> {
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        let place = |item: &Item| order.iter().position(|id| *id == item.id);
+        let last = order.len();
+        group.items.sort_by_key(|item| place(item).unwrap_or(last));
+        group.tidy();
         Ok(())
     }
 
@@ -1190,6 +1219,12 @@ impl Collection {
             enabled: true,
         });
         Ok(id)
+    }
+
+    /// Replaces all filters of a source.
+    pub fn set_filters(&mut self, id: SourceId, filters: Vec<Filter>) -> Result<(), ModelError> {
+        self.source_mut(id)?.filters = filters;
+        Ok(())
     }
 
     pub fn remove_filter(&mut self, source: SourceId, filter: FilterId) -> Result<(), ModelError> {

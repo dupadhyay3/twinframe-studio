@@ -1,6 +1,9 @@
-use std::ptr::{self, NonNull};
+use std::{
+    ffi::c_void,
+    ptr::{self, NonNull},
+};
 
-use crate::{Obs, Source, c_text};
+use crate::{Obs, Source, c_text, from_c};
 
 /// A scene on one canvas. Dropping it removes it from the canvas.
 #[derive(Debug)]
@@ -43,6 +46,52 @@ impl Scene {
         }
     }
 
+    /// All items from back to front, also those that a plugin added.
+    pub fn items(&self) -> Vec<FoundItem> {
+        extern "C" fn found(
+            _scene: *mut obs_sys::obs_scene_t,
+            item: *mut obs_sys::obs_sceneitem_t,
+            items: *mut c_void,
+        ) -> bool {
+            // SAFETY: `items` is the list below, and the item is alive during
+            // this call. It gets a reference of its own.
+            unsafe {
+                obs_sys::obs_sceneitem_addref(item);
+                if let Some(raw) = NonNull::new(item) {
+                    (*items.cast::<Vec<FoundItem>>()).push(FoundItem { raw });
+                }
+            }
+            true
+        }
+        let mut items = Vec::new();
+        // SAFETY: the scene is alive, and the list outlives the call.
+        unsafe {
+            obs_sys::obs_scene_enum_items(
+                self.raw.as_ptr(),
+                Some(found),
+                ptr::from_mut(&mut items).cast(),
+            );
+        }
+        items
+    }
+
+    /// Deletes the scene. Only this makes its canvas let go.
+    pub fn remove(&self) {
+        // SAFETY: the scene is alive.
+        unsafe { obs_sys::obs_source_remove(self.source()) }
+    }
+
+    /// Whether it was deleted.
+    pub fn is_removed(&self) -> bool {
+        // SAFETY: the scene is alive.
+        unsafe { obs_sys::obs_source_removed(self.source()) }
+    }
+
+    pub fn name(&self) -> String {
+        // SAFETY: the scene is alive and the text is copied.
+        unsafe { from_c(obs_sys::obs_source_get_name(self.source())) }
+    }
+
     pub fn set_name(&self, name: &str) {
         let name = c_text(name);
         // SAFETY: the scene is alive and `libobs` copies the name.
@@ -58,12 +107,9 @@ impl Scene {
 
 impl Drop for Scene {
     fn drop(&mut self) {
-        // SAFETY: the scene is alive. The canvas holds its own reference, which
-        // only `obs_source_remove` gives up; the release matches `from_raw`.
-        unsafe {
-            obs_sys::obs_source_remove(self.source());
-            obs_sys::obs_scene_release(self.raw.as_ptr());
-        }
+        self.remove();
+        // SAFETY: the scene is alive, and this matches `from_raw`.
+        unsafe { obs_sys::obs_scene_release(self.raw.as_ptr()) }
     }
 }
 
@@ -100,7 +146,60 @@ pub struct Item {
     raw: NonNull<obs_sys::obs_sceneitem_t>,
 }
 
+/// An item that may belong to a plugin. Dropping it changes nothing.
+#[derive(Debug)]
+pub struct FoundItem {
+    raw: NonNull<obs_sys::obs_sceneitem_t>,
+}
+
+impl FoundItem {
+    pub fn is(&self, item: &Item) -> bool {
+        self.raw == item.raw
+    }
+
+    /// The source that it shows, borrowed for as long as the item lives.
+    pub fn source(&self) -> *mut obs_sys::obs_source_t {
+        // SAFETY: the item is alive and holds its source.
+        unsafe { obs_sys::obs_sceneitem_get_source(self.raw.as_ptr()) }
+    }
+
+    /// The source as an input, or `None` for a scene or a group.
+    pub fn input(&self, core: &Obs) -> Option<Source> {
+        // SAFETY: the item holds its source, and `get_ref` adds a reference.
+        unsafe {
+            let source = self.source();
+            let is_input = obs_sys::obs_source_get_type(source)
+                == obs_sys::obs_source_type::OBS_SOURCE_TYPE_INPUT;
+            if !is_input {
+                return None;
+            }
+            Source::from_raw(obs_sys::obs_source_get_ref(source), core)
+        }
+    }
+
+    /// Takes it over: from now on, dropping it removes it from the scene.
+    pub fn take(self) -> Item {
+        let raw = self.raw;
+        // The reference moves along.
+        std::mem::forget(self);
+        Item { raw }
+    }
+}
+
+impl Drop for FoundItem {
+    fn drop(&mut self) {
+        // SAFETY: `self` owns this reference.
+        unsafe { obs_sys::obs_sceneitem_release(self.raw.as_ptr()) }
+    }
+}
+
 impl Item {
+    /// Whether nobody removed it from its scene.
+    pub fn is_in_scene(&self) -> bool {
+        // SAFETY: the item is alive.
+        !unsafe { obs_sys::obs_sceneitem_get_scene(self.raw.as_ptr()) }.is_null()
+    }
+
     pub fn place(&self, placement: &Placement) {
         let [x, y, width, height] = placement.rect;
         let [left, top, right, bottom] = placement.crop.map(|side| side as i32);

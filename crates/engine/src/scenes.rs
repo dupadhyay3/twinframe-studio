@@ -1,3 +1,5 @@
+mod outside;
+
 use std::{
     collections::{BTreeMap, BTreeSet, btree_map::Entry},
     time::{Duration, Instant},
@@ -19,6 +21,17 @@ pub enum OutsideChange {
     Muted(SourceId, bool),
     Volume(SourceId, f32),
     Placed(SceneId, ItemId, Place),
+    /// How many milliseconds later a sound plays.
+    Offset(SourceId, i32),
+    FilterEnabled(SourceId, FilterId, bool),
+}
+
+/// Settings that a plugin gave to a source, or to one of its filters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutsideSettings {
+    pub source: SourceId,
+    pub filter: Option<FilterId>,
+    pub settings: Map<String, Value>,
 }
 
 /// The `libobs` objects for a scene collection, with the values they were given.
@@ -63,6 +76,7 @@ struct LiveTransition {
 
 #[derive(Debug)]
 struct LiveScene {
+    /// As in the model.
     name: String,
     groups: [LiveGroup; 2],
 }
@@ -71,6 +85,8 @@ struct LiveScene {
 struct LiveGroup {
     /// From back to front, like the model.
     items: Vec<LiveItem>,
+    /// As in `libobs`, which adds a number to a name that is taken.
+    name: String,
     scene: obs::Scene,
 }
 
@@ -90,6 +106,8 @@ struct LiveItem {
 #[derive(Debug)]
 struct LiveSource {
     model: Source,
+    /// As in `libobs`, which adds a number to a name that is taken.
+    name: String,
     /// The settings after the last change of this app. Some plugins add their
     /// own to those of the model.
     settings: Map<String, Value>,
@@ -103,6 +121,8 @@ struct LiveSource {
 #[derive(Debug)]
 struct LiveFilter {
     model: Filter,
+    /// As in [`LiveSource`].
+    settings: Map<String, Value>,
     source: obs::Source,
 }
 
@@ -220,6 +240,10 @@ impl Scenes {
         let mut changes = Vec::new();
         for (&scene, live) in &mut self.scenes {
             for item in live.groups.iter_mut().flat_map(|group| &mut group.items) {
+                if !item.item.is_in_scene() {
+                    // `adopt` finds out.
+                    continue;
+                }
                 let visible = item.item.is_visible();
                 if item.visible != visible {
                     item.visible = visible;
@@ -248,20 +272,49 @@ impl Scenes {
                 live.model.volume = volume;
                 changes.push(OutsideChange::Volume(id, volume));
             }
+            let offset = live.source.sync_offset();
+            if live.model.sync_offset_ms != offset {
+                live.model.sync_offset_ms = offset;
+                changes.push(OutsideChange::Offset(id, offset));
+            }
+            for filter in &mut live.filters {
+                let enabled = filter.source.is_enabled();
+                if filter.model.enabled != enabled {
+                    filter.model.enabled = enabled;
+                    let filter = filter.model.id;
+                    changes.push(OutsideChange::FilterEnabled(id, filter, enabled));
+                }
+            }
         }
         changes
     }
 
     /// Settings that plugins changed. Reading them all takes longer than
     /// [`Self::take_outside_changes`], so call this less often.
-    pub(crate) fn take_outside_settings(&mut self) -> Vec<(SourceId, Map<String, Value>)> {
+    pub(crate) fn take_outside_settings(&mut self) -> Vec<OutsideSettings> {
         let mut changes = Vec::new();
         for (&id, live) in &mut self.sources {
             let settings = settings(&live.source);
             if live.settings != settings {
                 live.settings.clone_from(&settings);
                 live.model.settings.clone_from(&settings);
-                changes.push((id, settings));
+                changes.push(OutsideSettings {
+                    source: id,
+                    filter: None,
+                    settings,
+                });
+            }
+            for filter in &mut live.filters {
+                let settings = self::settings(&filter.source);
+                if filter.settings != settings {
+                    filter.settings.clone_from(&settings);
+                    filter.model.settings.clone_from(&settings);
+                    changes.push(OutsideSettings {
+                        source: id,
+                        filter: Some(filter.model.id),
+                        settings,
+                    });
+                }
             }
         }
         changes
@@ -367,6 +420,7 @@ impl LiveSource {
         source.set_tracks(model.tracks);
         Some(Self {
             model: model.clone(),
+            name: source.name(),
             settings: settings(&source),
             silent,
             filters: live_filters(core, &source, &model.filters),
@@ -384,6 +438,7 @@ impl LiveSource {
         }
         if self.model.name != model.name {
             self.source.set_name(&model.name);
+            self.name = self.source.name();
         }
         if self.model.settings != model.settings {
             self.source.reset(&data(&model.settings));
@@ -438,6 +493,7 @@ impl LiveSource {
         for (live, model) in self.filters.iter_mut().zip(model) {
             if live.model.settings != model.settings {
                 live.source.reset(&data(&model.settings));
+                live.settings = settings(&live.source);
             }
             if live.model.enabled != model.enabled {
                 live.source.set_enabled(model.enabled);
@@ -458,6 +514,7 @@ fn live_filters(core: &Obs, source: &obs::Source, model: &[Filter]) -> Vec<LiveF
             source.add_filter(&filter);
             Some(LiveFilter {
                 model: model.clone(),
+                settings: settings(&filter),
                 source: filter,
             })
         })
@@ -467,10 +524,8 @@ fn live_filters(core: &Obs, source: &obs::Source, model: &[Filter]) -> Vec<LiveF
 impl LiveScene {
     fn new(canvases: &[Canvas; 2], model: &Scene) -> Option<Self> {
         let group = |layout: Layout| {
-            Some(LiveGroup {
-                items: Vec::new(),
-                scene: canvases[layout as usize].new_scene(&model.name)?,
-            })
+            let scene = canvases[layout as usize].new_scene(&model.name)?;
+            Some(LiveGroup::new(scene))
         };
         Some(Self {
             name: model.name.clone(),
@@ -483,6 +538,7 @@ impl LiveScene {
             let group = &mut self.groups[layout as usize];
             if self.name != model.name {
                 group.scene.set_name(&model.name);
+                group.name = group.scene.name();
             }
             group.apply(core, model.group(layout), |scene, item| {
                 match collection.sources().get(&item.source)?.scene {
@@ -496,6 +552,14 @@ impl LiveScene {
 }
 
 impl LiveGroup {
+    fn new(scene: obs::Scene) -> Self {
+        Self {
+            items: Vec::new(),
+            name: scene.name(),
+            scene,
+        }
+    }
+
     /// `add` puts the source of a new item into the scene.
     fn apply(
         &mut self,

@@ -138,6 +138,41 @@ impl Canvas {
         Some(unsafe { Scene::from_raw(NonNull::new(raw)?, self.core.clone()) })
     }
 
+    /// All scenes, except those that are known already. The caller takes them
+    /// over: dropping one removes it.
+    pub fn other_scenes(&self, known: &[*mut obs_sys::obs_source_t]) -> Vec<Scene> {
+        type Found<'a> = (
+            &'a [*mut obs_sys::obs_source_t],
+            Vec<NonNull<obs_sys::obs_scene_t>>,
+        );
+        extern "C" fn found(list: *mut c_void, source: *mut obs_sys::obs_source_t) -> bool {
+            // SAFETY: `list` is the one below, and the source is alive during
+            // this call. The scene gets a reference of its own.
+            unsafe {
+                let (known, scenes) = &mut *list.cast::<Found>();
+                if !known.contains(&source) && !obs_sys::obs_source_is_group(source) {
+                    let scene = obs_sys::obs_scene_from_source(source);
+                    scenes.extend(NonNull::new(obs_sys::obs_scene_get_ref(scene)));
+                }
+            }
+            true
+        }
+        let mut list: Found = (known, Vec::new());
+        // SAFETY: the canvas is alive, and the list outlives the call.
+        unsafe {
+            obs_sys::obs_canvas_enum_scenes(
+                self.as_ptr(),
+                Some(found),
+                ptr::from_mut(&mut list).cast(),
+            );
+        }
+        let scenes = list.1.into_iter();
+        // SAFETY: `found` took these references.
+        scenes
+            .map(|raw| unsafe { Scene::from_raw(raw, self.core.clone()) })
+            .collect()
+    }
+
     /// The video that encoders read.
     pub(crate) fn video(&self) -> *mut obs_sys::video_t {
         // SAFETY: the canvas is alive.

@@ -118,3 +118,5 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Streams from NVIDIA cards carry the timing data that some servers expect of a constant bitrate (OUT-01).
 - Long replays at a high bitrate keep their full length (OUT-05).
 - If the recording or replay of one layout cannot start, the other one still does (ORI-11).
+- What a remote control or plugin changes in the scenes now shows up in the app and is saved: scenes, sources and filters that it adds, deletes, renames or sorts, filters that it turns on, off or changes, and the audio delay (UX-08, PLG-02).
+- A scene collection or profile that was never changed no longer disappears when you open another one (SRC-01, UX-03).

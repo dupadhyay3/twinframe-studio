@@ -29,7 +29,7 @@ pub use module::PluginError;
 pub use output::{Output, OutputEvent, StopReason};
 pub use picture::{PendingPicture, Picture};
 pub use properties::{Field, FieldKind, ListValue, PathKind, Properties, TextKind};
-pub use scene::{Item, Placement, Scene, Transform};
+pub use scene::{FoundItem, Item, Placement, Scene, Transform};
 pub use source::{Kind, Source};
 pub use stats::{Cost, CpuMeter, memory_use};
 pub use video::{Gpu, VideoError, VideoSettings};
