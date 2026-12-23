@@ -19,7 +19,7 @@ If they disagree, `requirements.md` wins. Report the conflict.
 
 ## Current state
 
-The app runs on Linux: main window, both layouts, recording and streaming. It has never been built or run on Windows or macOS, so no milestone in `plan.md` is complete. Build phases A to C are done on Linux; the packages of phase D are written but were never built. The phase table in `plan.md` shows the order of work. Update this section when a phase or milestone is completed.
+The app runs on Linux: main window, both layouts, recording and streaming. It has never been built or run on Windows or macOS, so no milestone in `plan.md` is complete. Build phases A to C and E are done on Linux; the packages of phase D are written but were never built. The phase table in `plan.md` shows the order of work. Update this section when a phase or milestone is completed.
 
 ## Code layout (planned)
 

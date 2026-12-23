@@ -117,14 +117,15 @@ Work order towards the first version that can be installed and tried. Each phase
 | B | Engine: two canvases, shared sources, one audio mix, recording and streaming | M0, M3, M4 | Done on Linux |
 | C | Interface: scenes, sources, previews, mixer, settings, Go Live and Record, first setup, shortcuts, log, plugins | M2, M6 | Done on Linux |
 | D | Installable builds for Windows and macOS | M7 | Scripts written; they need a first run on GitHub Actions |
-| E | The other P0 features: groups and nested scenes (SRC-06), several recording tracks (AUD-05), browser source (SRC-05), remote control (UX-08), import of OBS profiles (UX-04), searchable settings (UI-04) | M2, M5, M6 | |
+| E | The other P0 features: groups and nested scenes (SRC-06), several recording tracks (AUD-05), browser source (SRC-05), remote control (UX-08), import of OBS profiles (UX-04), searchable settings (UI-04) | M2, M5, M6 | Done on Linux, except the browser source, which Linux builds do not have |
 
 ## 3. Phase 2
 
 1. Test popular plugins on both platforms; publish pass or fail (PLG-06).
 2. Fix failures and follow new OBS releases (PLG-14).
 3. Add Lua and Python scripting for plugins (PLG-12, UX-09).
-4. Add the remaining P1 features.
+4. Pause a recording. It shares its encoders with the stream, so a pause would also stop the picture for viewers; it needs encoders of its own.
+5. Add the remaining P1 features.
 
 ## 4. Phase 3
 
