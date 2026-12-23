@@ -43,6 +43,23 @@ AbstractButton {
             font.pixelSize: Theme.small
         }
 
+        AbstractButton {
+            id: update
+
+            visible: Backend.updates.newVersion !== null
+            text: "Version " + Backend.updates.newVersion + " is available"
+            Accessible.name: text
+            Keys.onReturnPressed: clicked()
+            onClicked: Backend.openDownloads()
+
+            contentItem: Caption {
+                text: update.text
+                color: Theme.accent
+                font.pixelSize: Theme.small
+                font.underline: update.hovered || update.visualFocus
+            }
+        }
+
         Caption {
             visible: root.width >= Theme.size(640)
             text: "Processor " + (root.numbers.cpu ?? 0).toFixed(0) + "%"

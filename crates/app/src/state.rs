@@ -14,7 +14,7 @@ use twinframe_core::{
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
-    app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_folder},
+    app::{App, COLLECTIONS, PROFILES, Target, VERSION, form_values, obs_folder},
     benchmark::Benchmark,
     hardware_test::HardwareTest,
     hotkeys::Action,
@@ -471,6 +471,14 @@ impl App {
             ("gpus", json!(self.gpu_list())),
             ("gpu", json!(self.preferences.gpu)),
             ("safeMode", json!(self.preferences.safe_mode)),
+            (
+                "updates",
+                json!({
+                    "on": self.preferences.look_for_updates,
+                    "version": VERSION,
+                    "newVersion": self.new_version,
+                }),
+            ),
             ("compact", json!(self.preferences.compact)),
             ("panels", json!(self.preferences.panels)),
             ("look", json!(self.preferences.look.checked())),

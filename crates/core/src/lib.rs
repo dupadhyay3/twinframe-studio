@@ -10,6 +10,7 @@ mod performance;
 mod settings;
 mod shortcut;
 mod store;
+mod version;
 
 pub use collection::{
     Bundle, Collection, Crop, Filter, FilterId, Flip, Group, Item, ItemId, Layout, ModelError,
@@ -26,3 +27,4 @@ pub use settings::{
 };
 pub use shortcut::{AppAction, Shortcut, SoundAction};
 pub use store::{StoreError, Stored, file_names, load, named_file, save};
+pub use version::is_newer;

@@ -87,6 +87,9 @@ Sheet {
         }));
         addPage("Streams and recordings", "outputs start stop one", "outputs");
         addPage("Settings", "options preferences quality channel key", "settings");
+        if (Backend.updates.newVersion) {
+            add("Get version " + Backend.updates.newVersion, "Opens the browser", "update download", () => Backend.openDownloads());
+        }
         addPage("Keyboard shortcuts", "hotkeys push to talk", "hotkeys");
         addPage("Plugins", "obs safe mode", "plugins");
         addPage("Performance", "slow lag processor graphics cost statistics", "performance");

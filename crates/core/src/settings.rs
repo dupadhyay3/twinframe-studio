@@ -259,6 +259,8 @@ pub struct Preferences {
     pub profile: String,
     /// Whether the first-run setup was finished or skipped (UX-01).
     pub setup_done: bool,
+    /// Whether to look for a new version at each start (UX-12).
+    pub look_for_updates: bool,
     pub hotkeys: BTreeMap<AppAction, Shortcut>,
     /// Whether the previews are off, to save work (LOW-05).
     pub previews_paused: bool,
@@ -330,6 +332,7 @@ impl Default for Preferences {
             collection: "Default".into(),
             profile: "Default".into(),
             setup_done: false,
+            look_for_updates: true,
             hotkeys: BTreeMap::new(),
             previews_paused: false,
             plugins_off: BTreeSet::new(),

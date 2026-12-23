@@ -112,6 +112,15 @@ QtObject {
             fields: []
         })
 
+    property var updates: ({
+            on: false,
+            version: "",
+            newVersion: null
+        })
+    // What came of the last look for updates.
+    property string updateCheck
+    readonly property string repository: "dupadhyay3/twinframe-studio"
+
     property var whenPicked: null
 
     signal command(string json)
@@ -137,6 +146,34 @@ QtObject {
         Qt.openUrlExternally("file://" + (path.startsWith("/") ? "" : "/") + encodeURI(path.replace(/\\/g, "/")));
     }
 
+    // Asks GitHub for the newest release (UX-12). Sends nothing about the user.
+    function lookForUpdates(): void {
+        updateCheck = "Looking";
+        const request = new XMLHttpRequest();
+        request.onreadystatechange = () => {
+            if (request.readyState !== XMLHttpRequest.DONE) {
+                return;
+            }
+            // Without any release, the answer is 404.
+            if (request.status !== 200 && request.status !== 404) {
+                updateCheck = "Could not look for updates. Check your internet.";
+                return;
+            }
+            const name = request.status === 200 ? JSON.parse(request.responseText).tag_name : "";
+            run("foundRelease", {
+                name: name
+            });
+            updateCheck = updates.newVersion ? "" : "This is the newest version.";
+        };
+        request.open("GET", "https://api.github.com/repos/" + repository + "/releases/latest");
+        request.setRequestHeader("Accept", "application/vnd.github+json");
+        request.send();
+    }
+
+    function openDownloads(): void {
+        Qt.openUrlExternally("https://github.com/" + repository + "/releases/latest");
+    }
+
     function importFromObs(then: var): void {
         pick("open", "OBS Studio scene collection (*.json)", obsFolder ?? "", file => {
             run("importCollection", {
@@ -159,6 +196,9 @@ QtObject {
 
     function start(): void {
         started = true;
+        if (updates.on) {
+            lookForUpdates();
+        }
     }
 
     function openPalette(): void {

@@ -152,6 +152,8 @@ Sheet {
             Layout.fillWidth: true
             placeholderText: "Search the settings"
             Accessible.name: placeholderText
+            // What was found starts at the top.
+            onTextChanged: scroll.contentItem.contentY = 0
         }
 
         ScrollView {
@@ -634,6 +636,39 @@ Sheet {
                         // The draft belongs to the profile that was open.
                         onOpened: root.draft = JSON.parse(JSON.stringify(Backend.settings))
                     }
+                }
+
+                Heading {
+                    text: "Updates"
+                }
+
+                Row2 {
+                    label: "Version " + Backend.updates.version
+                    words: "updates new download"
+
+                    TextButton {
+                        text: Backend.updates.newVersion ? "Get version " + Backend.updates.newVersion : "Look for updates"
+                        help: "On GitHub"
+                        colour: Backend.updates.newVersion ? Theme.accent : Theme.control
+                        onClicked: Backend.updates.newVersion ? Backend.openDownloads() : Backend.lookForUpdates()
+                    }
+
+                    Caption {
+                        visible: text !== ""
+                        Layout.fillWidth: true
+                        text: Backend.updateCheck
+                        quiet: true
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                Check {
+                    visible: root.shows(text + " version download internet privacy")
+                    text: "Look for updates at each start"
+                    checked: Backend.updates.on
+                    onToggled: Backend.run("lookForUpdates", {
+                        on: checked
+                    })
                 }
 
                 RowLayout {

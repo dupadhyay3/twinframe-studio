@@ -14,7 +14,7 @@ use twinframe_core::{
     AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
     Layout, ModelError, Place, Point, Preferences, Rect, Scene, SceneId, Settings, Shortcut,
     SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, import_obs,
-    import_obs_profile, load, named_file, picture_rect,
+    import_obs_profile, is_newer, load, named_file, picture_rect,
 };
 use twinframe_engine::{
     Engine, OutputError, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
@@ -38,6 +38,7 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 const SETTINGS_CHECK: Duration = Duration::from_secs(1);
 /// In window pixels.
 const HANDLE_REACH: f32 = 10.0;
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SNAP_DISTANCE: f32 = 8.0;
 
 pub struct App {
@@ -89,6 +90,8 @@ pub struct App {
     pub state_changed: bool,
     pub cpu: Option<CpuMeter>,
     pub measures_costs: bool,
+    /// A release that is newer than this app.
+    pub new_version: Option<String>,
 }
 
 /// What viewers see in Studio Mode.
@@ -278,6 +281,7 @@ impl App {
             state_changed: false,
             cpu: CpuMeter::new(),
             measures_costs: false,
+            new_version: None,
         };
         if app.settings.mode == twinframe_core::OutputMode::Vertical {
             app.editing = Layout::Vertical;
@@ -717,6 +721,19 @@ impl App {
             Command::SetSafeMode { on } => {
                 self.preferences.safe_mode = on;
                 self.save_preferences();
+                Ok(())
+            }
+            Command::LookForUpdates { on } => {
+                self.preferences.look_for_updates = on;
+                self.save_preferences();
+                Ok(())
+            }
+            Command::FoundRelease { name } => {
+                self.new_version =
+                    is_newer(&name, VERSION).then(|| name.trim_start_matches('v').to_owned());
+                if let Some(version) = &self.new_version {
+                    log::info(&format!("version {version} is available"));
+                }
                 Ok(())
             }
             Command::SetLook(look) => {

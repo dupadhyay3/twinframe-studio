@@ -314,6 +314,14 @@ pub enum Command {
     SetSafeMode {
         on: bool,
     },
+    /// Looks for a new version at each start, or not (UX-12).
+    LookForUpdates {
+        on: bool,
+    },
+    /// The newest release that the interface found, such as `v1.2.3`.
+    FoundRelease {
+        name: String,
+    },
     /// Changes the colours and the text size (UI-07).
     SetLook(Look),
     /// Shows only the most important parts, in a small window (UI-15).
