@@ -97,7 +97,7 @@ impl Drop for Saver {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            eprintln!("error: saving stopped unexpectedly");
+            crate::log::error("saving stopped unexpectedly");
         }
     }
 }

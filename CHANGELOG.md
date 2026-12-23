@@ -24,6 +24,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A short setup when the app first starts (UI-02).
 - Processor, memory and late frames in the status bar (UX-10).
 - Docks from OBS plugins, beside the main screen. Plugins can switch scenes and start or stop outputs (PLG-00, PLG-02, PLG-10).
+- Log files of the last 10 starts, and a page in the settings that shows the newest one (UX-11).
 
 ### Changed
 

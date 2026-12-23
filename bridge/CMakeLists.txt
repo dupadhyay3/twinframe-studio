@@ -54,6 +54,7 @@ add_library(twinframe-bridge SHARED
   bridge.h
   frontend-api.cpp
   frontend-api.hpp
+  log.cpp
   main-window.cpp
   main-window.hpp
 )

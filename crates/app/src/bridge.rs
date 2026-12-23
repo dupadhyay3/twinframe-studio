@@ -6,7 +6,7 @@ use std::{
     cell::Cell,
     ffi::{CStr, CString, c_char, c_int, c_void},
     marker::PhantomData,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use obs::NativeWindow;
@@ -38,6 +38,8 @@ struct RawFrontendState {
 
 // SAFETY: these match `bridge/bridge.h`.
 unsafe extern "C" {
+    fn tf_log_open(folder: *const c_char) -> *const c_char;
+    fn tf_log(is_error: bool, text: *const c_char);
     fn tf_app_create();
     fn tf_app_destroy();
     fn tf_window_create(qml_path: *const c_char) -> bool;
@@ -52,6 +54,23 @@ unsafe extern "C" {
     fn tf_preview_size(layout: c_int, width: *mut u32, height: *mut u32);
     fn tf_dock_count() -> c_int;
     fn tf_app_run(quit_after_ms: c_int) -> c_int;
+}
+
+/// Sends all messages to a new file in this folder, also those of `libobs` and
+/// Qt. Returns the file.
+pub fn open_log(folder: &Path) -> Option<PathBuf> {
+    let folder = CString::new(folder.to_str()?).ok()?;
+    // SAFETY: the folder outlives the call. The result is null or a valid text.
+    unsafe {
+        let path = tf_log_open(folder.as_ptr());
+        (!path.is_null()).then(|| CStr::from_ptr(path).to_string_lossy().as_ref().into())
+    }
+}
+
+pub fn log(is_error: bool, text: &str) {
+    let text = c_text(text);
+    // SAFETY: the text outlives the call, which any thread can make.
+    unsafe { tf_log(is_error, text.as_ptr()) }
 }
 
 /// What the window asks the application to do. Any of these can be called again
@@ -228,9 +247,9 @@ fn layout(index: c_int) -> Layout {
     }
 }
 
-/// JSON never contains a null character.
-fn c_text(json: &str) -> CString {
-    CString::new(json).unwrap_or_default()
+/// Empty if the text has a null character, which JSON never has.
+fn c_text(text: &str) -> CString {
+    CString::new(text).unwrap_or_default()
 }
 
 extern "C" fn command<H: Handlers>(user: *mut c_void, json: *const c_char) {

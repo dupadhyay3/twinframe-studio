@@ -180,6 +180,15 @@ Rectangle {
         SettingsPage {
             onClosed: root.page = null
             onSetupRequested: root.page = setupPage
+            onLogRequested: root.page = logPage
+        }
+    }
+
+    Component {
+        id: logPage
+
+        LogPage {
+            onClosed: root.page = null
         }
     }
 

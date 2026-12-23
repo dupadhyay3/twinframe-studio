@@ -45,6 +45,7 @@ Sheet {
             }))
 
     signal setupRequested
+    signal logRequested
 
     function change(values: var): void {
         draft = Object.assign({}, draft, values);
@@ -459,9 +460,19 @@ Sheet {
                     }
                 }
 
-                TextButton {
-                    text: "Run the first setup again"
-                    onClicked: root.setupRequested()
+                RowLayout {
+                    spacing: 8
+
+                    TextButton {
+                        text: "Run the first setup again"
+                        onClicked: root.setupRequested()
+                    }
+
+                    TextButton {
+                        text: "Show the log"
+                        help: "What the app did, to find or report a problem"
+                        onClicked: root.logRequested()
+                    }
                 }
             }
         }

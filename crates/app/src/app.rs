@@ -17,7 +17,7 @@ use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choic
 
 use crate::{
     command::Command,
-    keys,
+    keys, log,
     saver::{File, Saver},
     state::State,
 };
@@ -43,6 +43,9 @@ pub struct App {
     pub settings: Settings,
     pub preferences: Preferences,
     folder: PathBuf,
+    log_file: Option<PathBuf>,
+    /// What the log page shows.
+    pub log: String,
     saver: Saver,
 
     pub editing: Layout,
@@ -144,7 +147,7 @@ type Outcome = Result<(), String>;
 
 impl App {
     /// Loads what was saved. Call it after the video and modules are ready.
-    pub fn new(engine: Engine, folder: PathBuf, saved: Saved) -> Self {
+    pub fn new(engine: Engine, folder: PathBuf, log_file: Option<PathBuf>, saved: Saved) -> Self {
         let mut app = Self {
             form: None,
             displays: None,
@@ -159,6 +162,8 @@ impl App {
             settings: saved.settings,
             preferences: saved.preferences,
             folder,
+            log_file,
+            log: String::new(),
             saver: Saver::new(),
             editing: Layout::Horizontal,
             selected: None,
@@ -190,10 +195,14 @@ impl App {
     }
 
     pub fn tell(&mut self, text: impl Into<String>, is_error: bool) {
+        let text = text.into();
+        if is_error {
+            log::error(&text);
+        }
         self.message_count += 1;
         self.message = Some(Message {
             id: self.message_count,
-            text: text.into(),
+            text,
             is_error,
         });
     }
@@ -423,6 +432,13 @@ impl App {
             Command::OpenCollection { name } => self.open_collection(name),
             Command::ImportCollection { file } => self.import_collection(&file),
             Command::OpenProfile { name } => self.open_profile(name),
+            Command::ReadLog => {
+                self.log = match &self.log_file {
+                    Some(file) => log::read_end(file).map_err(text)?,
+                    None => "There is no log file, because its folder is not writable.".into(),
+                };
+                Ok(())
+            }
             Command::DismissMessage => {
                 self.message = None;
                 Ok(())
@@ -961,6 +977,10 @@ impl App {
         self.save_preferences();
         self.state.forget_keys();
         self.engine.configure(&self.settings).map_err(text)
+    }
+
+    pub fn log_folder(&self) -> PathBuf {
+        self.folder.join("logs")
     }
 
     pub fn names(&self, kind: &str) -> Vec<String> {

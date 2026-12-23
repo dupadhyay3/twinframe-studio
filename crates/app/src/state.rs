@@ -293,6 +293,8 @@ impl App {
             ("obsFolder", json!(obs_collections_folder())),
             ("profiles", json!(self.names(PROFILES))),
             ("profile", json!(self.preferences.profile)),
+            ("log", json!(self.log)),
+            ("logFolder", json!(self.log_folder())),
             ("setupDone", json!(self.preferences.setup_done)),
         ]
     }

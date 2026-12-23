@@ -46,4 +46,9 @@ QtObject {
             replay: "M5 12A7 7 0 1 0 8 6.3M8 2V7H13",
             edit: "M5 19L6 15L16 5L19 8L9 18Z"
         })
+
+    readonly property string fixedFont: ({
+            windows: "Consolas",
+            osx: "Menlo"
+        })[Qt.platform.os] ?? "monospace"
 }

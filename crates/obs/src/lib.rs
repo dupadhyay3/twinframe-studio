@@ -25,7 +25,7 @@ pub use output::{Output, OutputEvent, StopReason};
 pub use properties::{Field, FieldKind, ListValue, PathKind, Properties, TextKind};
 pub use scene::{Item, Placement, Scene};
 pub use source::{Kind, Source};
-pub use stats::{CpuMeter, dated_file_name, memory_use};
+pub use stats::{CpuMeter, memory_use};
 pub use video::{VideoError, VideoSettings};
 
 use std::ffi::{CStr, CString, c_char};

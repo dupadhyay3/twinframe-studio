@@ -11,6 +11,7 @@ use crate::{
     app::{App, Mouse},
     bridge::{Frontend, Handlers, Window},
     command::Command,
+    log,
 };
 
 /// Connects the app to its window.
@@ -98,7 +99,7 @@ impl Handlers for Session<'_> {
             Ok(command) => self.queue.borrow_mut().push_back(command),
             // The error can quote the command, which can hold a stream key.
             Err(_) => {
-                eprintln!("error: the interface sent an unknown command");
+                log::error("the interface sent an unknown command");
                 return;
             }
         }

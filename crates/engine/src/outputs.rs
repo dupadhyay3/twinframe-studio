@@ -5,9 +5,7 @@ use std::{
     sync::mpsc::{Receiver, Sender, channel},
 };
 
-use obs::{
-    AudioEncoder, Canvas, Data, Output, OutputEvent, StopReason, VideoEncoder, dated_file_name,
-};
+use obs::{AudioEncoder, Canvas, Data, Output, OutputEvent, StopReason, VideoEncoder};
 use twinframe_core::{Destination, Encoder, Layout, Settings};
 
 use crate::EngineError;
@@ -100,7 +98,9 @@ impl Outputs {
         folder: &Path,
     ) -> Result<PathBuf, OutputError> {
         fs::create_dir_all(folder).map_err(|_| OutputError::Folder)?;
-        let name = dated_file_name(&format!("{FILE_NAME} {}", label(layout)), "mp4");
+        let name = canvas
+            .core()
+            .dated_file_name(&format!("{FILE_NAME} {}", label(layout)), "mp4");
         let file = free_path(folder.join(name));
         let path = file.to_str().ok_or(OutputError::Folder)?;
         let request = Request {

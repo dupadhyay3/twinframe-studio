@@ -6,6 +6,7 @@ mod args;
 mod bridge;
 mod command;
 mod keys;
+mod log;
 mod saver;
 mod session;
 mod state;
@@ -34,7 +35,7 @@ fn main() -> ExitCode {
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("error: {error}");
+            log::error(&error.to_string());
             ExitCode::FAILURE
         }
     }
@@ -58,8 +59,15 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
     };
 
     let qt = QtApp::new();
+    // Without a log file the messages still go to the terminal.
+    let log_file = log::open(&user_folder.join("logs")).ok();
+
     let core = Obs::startup("en-US", &user_folder.join("plugin_config"))?;
-    println!("libobs {}", core.version());
+    log::info(&format!(
+        "TwinFrame Studio {}, libobs {}",
+        env!("CARGO_PKG_VERSION"),
+        core.version()
+    ));
     let saved = Saved::load(&user_folder);
     let engine = Engine::new(&core, &saved.settings)?;
 
@@ -74,9 +82,9 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
     }
     core.post_load_modules();
     let docks = window.dock_count();
-    println!("plugin docks: {docks}");
+    log::info(&format!("plugin docks: {docks}"));
 
-    let mut app = App::new(engine, user_folder, saved);
+    let mut app = App::new(engine, user_folder, log_file, saved);
     let display = |layout| {
         let (width, height) = window.preview_size(layout);
         let canvas = app.engine.canvas(layout);

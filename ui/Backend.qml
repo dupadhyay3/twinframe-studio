@@ -42,6 +42,8 @@ QtObject {
     property var obsFolder: null
     property var profiles: []
     property string profile: ""
+    property string log: ""
+    property string logFolder: ""
     property bool setupDone: true
     property var outputs: []
     property var statistics: ({})
@@ -85,6 +87,11 @@ QtObject {
     function pick(mode: string, filter: string, current: string, then: var): void {
         whenPicked = then;
         pickRequested(mode, filter, current);
+    }
+
+    function openFolder(path: string): void {
+        // Windows paths start with a letter instead of a slash.
+        Qt.openUrlExternally("file://" + (path.startsWith("/") ? "" : "/") + encodeURI(path.replace(/\\/g, "/")));
     }
 
     function importFromObs(then: var): void {

@@ -43,6 +43,13 @@ struct tf_frontend_state {
 	bool replay;
 };
 
+// Sends the messages of libobs, plugins and Qt to a new file in this folder and
+// to the terminal. Call this once, first. Returns the path of the file, which
+// stays valid, or null if it could not be opened.
+TF_EXPORT const char *tf_log_open(const char *folder);
+// Adds a message of the app. Can be called on any thread.
+TF_EXPORT void tf_log(bool is_error, const char *text);
+
 // Creates the Qt application. Call this before starting libobs.
 TF_EXPORT void tf_app_create(void);
 TF_EXPORT void tf_app_destroy(void);

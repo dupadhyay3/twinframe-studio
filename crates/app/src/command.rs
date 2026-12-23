@@ -198,6 +198,8 @@ pub enum Command {
         name: String,
     },
 
+    /// Reads the log file again (UX-11).
+    ReadLog,
     DismissMessage,
 }
 

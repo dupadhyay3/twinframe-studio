@@ -34,21 +34,22 @@ pub fn memory_use() -> u64 {
     unsafe { obs_sys::os_get_proc_resident_size() }
 }
 
-/// A file name with the local date and time, in the format of
-/// `os_generate_formatted_filename`, such as `%CCYY-%MM-%DD %hh-%mm-%ss`.
-pub fn dated_file_name(format: &str, extension: &str) -> String {
-    let (format, extension) = (c_text(format), c_text(extension));
-    // SAFETY: the strings are valid; the result is copied and then freed.
-    unsafe {
-        let name =
-            obs_sys::os_generate_formatted_filename(extension.as_ptr(), true, format.as_ptr());
-        let copy = from_c(name);
-        obs_sys::bfree(name.cast());
-        copy
-    }
-}
-
 impl Obs {
+    /// A file name with the local date and time, in the format of
+    /// `os_generate_formatted_filename`, such as `%CCYY-%MM-%DD %hh-%mm-%ss`.
+    pub fn dated_file_name(&self, format: &str, extension: &str) -> String {
+        let (format, extension) = (c_text(format), c_text(extension));
+        // SAFETY: the core is running, which the function needs. The strings are
+        // valid; the result is copied and then freed.
+        unsafe {
+            let name =
+                obs_sys::os_generate_formatted_filename(extension.as_ptr(), true, format.as_ptr());
+            let copy = from_c(name);
+            obs_sys::bfree(name.cast());
+            copy
+        }
+    }
+
     /// Frames that were drawn too late, and all frames.
     pub fn lagged_frames(&self) -> (u32, u32) {
         // SAFETY: the core is running.
