@@ -16,6 +16,7 @@ This app contains:
 - Chromium and the Chromium Embedded Framework, under BSD and other licences.
   https://bitbucket.org/chromiumembedded/cef
   https://chromium.googlesource.com/chromium/src
+  See CHROMIUM-LICENSE.txt and CHROMIUM-CREDITS.html, if they are here.
 - FFmpeg, x264 and the other libraries of OBS Studio, under their own licences.
   https://github.com/obsproject/obs-deps
 - Rust packages, listed in RUST-PACKAGES.txt.

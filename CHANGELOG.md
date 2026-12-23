@@ -37,7 +37,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A search field in the settings, which also finds advanced settings and common other names (UI-04).
 - Up to six audio tracks in recordings: choose the tracks of each sound in its settings (AUD-05).
 - Web pages as sources, such as alerts and chat boxes, with the browser module of OBS Studio. Not tested on a computer with a screen yet (SRC-05, PLG-11).
-- Flip a source, move it to the middle, and copy its place, size, crop and turn to another source, also between layouts (EDT-01, SRC-06).
+- Flip a source, move it to the middle, and copy its place, size, crop and turn to another source, also between layouts (EDT-01, EDT-07, SRC-06).
 - Put sources in a group to move, resize, hide, lock and reorder them together, separately in each layout. Imports from OBS keep their groups (SRC-06, EDT-05, UX-04).
 - Show a scene inside another scene, each layout with its own version of it. Imports from OBS keep these too (SRC-06, UX-04).
 - Import a profile from OBS Studio: channel, quality, encoder, recording folder and replay. The stream key goes to the system's password store (UX-04, OUT-04).
@@ -57,4 +57,5 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the automatic Windows build installs the ATL headers that OBS needs, and the code passes the checks of Rust 1.100 (PLT-01).
 - Development: the tests find `libobs` on macOS (PLT-02).
 - Development: the code builds for Windows, where C enums are signed, and the automatic builds reuse an earlier build of OBS (PLT-01, PLT-02).
+- Development: the packages include the licence of Chromium (SRC-05).
 - The README describes the current state.

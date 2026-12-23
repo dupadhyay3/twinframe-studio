@@ -18,6 +18,12 @@ add_licences() {
   sed "s/@COMMIT@/$(git rev-parse HEAD)/" packaging/NOTICE.txt > "$1/NOTICE.txt"
   cp LICENSE "$1/LICENSE.txt"
   cp vendor/obs-studio/COPYING "$1/OBS-COPYING.txt"
+  # OBS may leave these out of its copy of Chromium.
+  local file
+  for file in LICENSE.txt CREDITS.html; do
+    cp vendor/obs-studio/.deps/cef_binary_*/"$file" "$1/CHROMIUM-$file" ||
+      echo "warning: no $file of Chromium in the package" >&2
+  done
   cargo tree --locked -p twinframe-studio --edges normal --prefix none \
     --no-dedupe --format '{p}: {l}' | sed 's/^\([^ ]* [^ ]*\) ([^)]*):/\1:/' |
     sort -u > "$1/RUST-PACKAGES.txt"
