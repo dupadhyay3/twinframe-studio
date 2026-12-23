@@ -166,7 +166,7 @@ impl Outputs {
             .text("extension", "mp4")
             .flag("allow_spaces", true)
             .int("max_time_sec", i64::from(seconds))
-            .int("max_size_mb", 512);
+            .int("max_size_mb", replay_megabytes(settings, layout, seconds));
         let request = Request {
             id: OutputId::Replay(layout),
             layout,
@@ -593,6 +593,14 @@ fn label(layout: Layout) -> &'static str {
     }
 }
 
+/// Room for the whole replay in memory, with some to spare: the replay gets shorter
+/// where it does not fit.
+fn replay_megabytes(settings: &Settings, layout: Layout, seconds: u32) -> i64 {
+    let audio = settings.audio_bitrate_kbps * Source::TRACKS;
+    let kbps = i64::from(settings.output(layout).bitrate_kbps + audio);
+    (kbps * i64::from(seconds) / 8000 * 3 / 2).max(512)
+}
+
 /// Adds a number if the file exists.
 fn free_path(path: PathBuf) -> PathBuf {
     let numbered = |number: u32| {
@@ -812,6 +820,16 @@ mod tests {
         assert_eq!(order(Encoder::Qsv, &available), ["obs_qsv11_v2", X264]);
         assert_eq!(order(Encoder::X264, &available), [X264]);
         assert_eq!(order(Encoder::Amf, &available), [X264]);
+    }
+
+    #[test]
+    fn long_replays_get_enough_memory() {
+        let mut settings = Settings::default();
+        settings.horizontal.bitrate_kbps = 20_000;
+        let size = |seconds| replay_megabytes(&settings, Layout::Horizontal, seconds);
+        assert_eq!(size(30), 512);
+        // Ten minutes of 20 Mbps are 1500 MB.
+        assert!((1500..3000).contains(&size(600)));
     }
 
     #[test]

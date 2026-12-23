@@ -116,3 +116,5 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A note such as "Recording saved" no longer replaces a problem that appeared a moment before (UI-04).
 - Tooltips of the main screen no longer show through pages such as Settings (UI-09).
 - Streams from NVIDIA cards carry the timing data that some servers expect of a constant bitrate (OUT-01).
+- Long replays at a high bitrate keep their full length (OUT-05).
+- If the recording or replay of one layout cannot start, the other one still does (ORI-11).

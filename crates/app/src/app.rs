@@ -1537,13 +1537,29 @@ impl App {
     }
 
     fn start_recording(&mut self) -> Outcome {
+        self.start_layouts(OutputId::Recording, Self::record)
+    }
+
+    /// Starts something for each layout in use, except where it already runs. A
+    /// problem with one does not stop the other (ORI-11).
+    fn start_layouts(
+        &mut self,
+        id: fn(Layout) -> OutputId,
+        start: fn(&mut Self, Layout) -> Outcome,
+    ) -> Outcome {
+        let mut problems = Vec::new();
         for layout in self.settings.layouts() {
-            // It can have been started on its own.
-            if !self.is_running(|id| id == OutputId::Recording(layout)) {
-                self.record(layout)?;
+            if !self.is_running(|other| other == id(layout)) {
+                problems.extend(start(self, layout).err());
             }
         }
-        Ok(())
+        // Both often have the same one.
+        problems.dedup();
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(problems.join("\n"))
+        }
     }
 
     /// Records both layouts into the settings folder, for tests.
@@ -1572,18 +1588,14 @@ impl App {
         if self.settings.replay_seconds == 0 {
             return Err("Choose a replay length in Settings first.".into());
         }
-        let folder = self.recording_folder();
-        for layout in self.settings.layouts() {
-            self.engine
-                .start_replay(
-                    layout,
-                    &self.settings,
-                    &folder,
-                    self.settings.replay_seconds,
-                )
-                .map_err(text)?;
-        }
-        Ok(())
+        self.start_layouts(OutputId::Replay, |app, layout| {
+            let folder = app.recording_folder();
+            let seconds = app.settings.replay_seconds;
+            let started = app
+                .engine
+                .start_replay(layout, &app.settings, &folder, seconds);
+            started.map_err(text)
+        })
     }
 
     fn save_replay(&mut self) -> Outcome {
