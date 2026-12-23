@@ -16,6 +16,10 @@
 #include <qguiapplication_platform.h>
 #endif
 
+#if defined(__APPLE__)
+void createMacApplication(); // application.mm
+#endif
+
 namespace {
 
 QApplication *app = nullptr;
@@ -68,6 +72,9 @@ void tf_app_create(void)
 	// libobs and Qt would both change the OpenGL context of this thread, and Qt
 	// crashes. On Windows and macOS, Qt uses Direct3D and Metal instead.
 	QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+#endif
+#if defined(__APPLE__)
+	createMacApplication();
 #endif
 	app = new QApplication(argc, argv);
 	setColours();

@@ -101,6 +101,9 @@ fn start(
         env!("CARGO_PKG_VERSION"),
         core.version()
     ));
+    core.allow_browser_gpu();
+    #[cfg(target_os = "macos")]
+    core.set_program_name(c"twinframe-studio");
     let mut saved = Saved::load(&user_folder);
     let gpu = saved.preferences.gpu;
     let engine = Engine::new(&core, &saved.settings, gpu).or_else(|error| {

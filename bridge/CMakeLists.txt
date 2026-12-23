@@ -60,6 +60,12 @@ add_library(twinframe-bridge SHARED
 )
 target_link_libraries(twinframe-bridge PRIVATE obs-libs Qt6::Widgets Qt6::Quick Qt6::QuickWidgets)
 
+if(APPLE)
+  enable_language(OBJCXX)
+  target_sources(twinframe-bridge PRIVATE application.mm)
+  target_link_libraries(twinframe-bridge PRIVATE "-framework AppKit")
+endif()
+
 if(BUILD_TEST_PLUGIN)
   add_library(test-dock MODULE tests/test-dock/test-dock.cpp)
   target_link_libraries(test-dock PRIVATE obs-libs Qt6::Widgets)

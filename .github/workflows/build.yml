@@ -152,6 +152,9 @@ jobs:
           fi
           "$app" --settings-folder "$RUNNER_TEMP/settings" --smoke-test 5000 --plugin "$PWD/$plugin"
 
+      - name: Check that the browser module runs
+        run: grep -F '[obs-browser]: CEF Version' "$RUNNER_TEMP"/settings/logs/*
+
       - name: Show the log of the app
         if: ${{ !cancelled() }}
         run: cat "$RUNNER_TEMP"/settings/logs/* || true

@@ -2,7 +2,7 @@
 # Builds libobs and the OBS modules into build/obs, without the OBS window.
 #
 # Uses the configure presets of the pinned OBS release. The obs-browser module
-# is off for now because it downloads Chromium.
+# downloads Chromium on Windows and macOS; the Linux checks go without it.
 # On Windows, run this from Git Bash.
 set -euo pipefail
 
@@ -27,7 +27,6 @@ args=(
   -B "$PWD/build/obs"
   -DENABLE_FRONTEND=OFF
   -DENABLE_SCRIPTING=OFF
-  -DENABLE_BROWSER=OFF
 )
 if [[ $preset == macos ]]; then
   args+=(-DCMAKE_OSX_ARCHITECTURES="$(uname -m)")
@@ -35,5 +34,21 @@ elif [[ $preset == ubuntu ]]; then
   args+=(-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_VLC=OFF)
 fi
 
+if [[ $preset == ubuntu ]]; then
+  args+=(-DENABLE_BROWSER=OFF)
+else
+  args+=(-DENABLE_BROWSER=ON)
+fi
+
 (cd vendor/obs-studio && cmake "${args[@]}")
 cmake --build build/obs --config RelWithDebInfo --parallel
+
+# The programs that show the pages are normally built with the OBS window.
+case $preset in
+  windows-x64) helpers=obs-browser-helper ;;
+  macos) helpers="browser-helper browser-helper_gpu browser-helper_plugin browser-helper_renderer" ;;
+  *) helpers="" ;;
+esac
+for helper in $helpers; do
+  cmake --build build/obs --config RelWithDebInfo --parallel --target "$helper"
+done

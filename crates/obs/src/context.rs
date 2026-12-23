@@ -1,5 +1,7 @@
 use std::{ffi::CString, fmt, marker::PhantomData, path::Path, ptr, rc::Rc};
 
+use crate::Data;
+
 /// The running `libobs` core. Everything made from it holds a clone, so the
 /// core shuts down when the last user is dropped.
 ///
@@ -38,6 +40,22 @@ impl Obs {
         } else {
             Err(StartupError::Failed)
         }
+    }
+
+    /// Tells the browser module that it can use the graphics card, which it
+    /// still checks itself. Call this before loading modules.
+    pub fn allow_browser_gpu(&self) {
+        let settings = Data::new().flag("BrowserHWAccel", true);
+        // SAFETY: the core is running, and `libobs` copies the settings.
+        unsafe { obs_sys::obs_apply_private_data(settings.as_ptr()) }
+    }
+
+    /// Gives the program name to modules. On macOS, Chromium needs one. Call
+    /// this at most once per process.
+    #[cfg(target_os = "macos")]
+    pub fn set_program_name(&self, name: &std::ffi::CStr) {
+        // SAFETY: `libobs` copies the name.
+        unsafe { obs_sys::obs_set_cmdline_args(1, [name.as_ptr()].as_ptr()) }
     }
 
     /// The version of the loaded `libobs` library.

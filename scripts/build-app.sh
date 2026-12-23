@@ -69,6 +69,23 @@ PLIST
     cp -R vendor/obs-studio/.deps/obs-deps-*/lib/*.dylib "$contents/Frameworks/"
     find build/obs/plugins -path "*/$config/*.plugin" -prune -exec cp -R {} "$contents/PlugIns/" \;
     "$QT_DIR/bin/macdeployqt" "build/TwinFrame Studio.app" -qmldir=ui
+    # After macdeployqt, which does not know Chromium.
+    cp -R vendor/obs-studio/.deps/cef_binary_*/Release/"Chromium Embedded Framework.framework" \
+      "$contents/Frameworks/"
+    # Chromium looks for helpers with the name of the app's program.
+    for variant in ":" " (GPU):.gpu" " (Plugin):.plugin" " (Renderer):.renderer"; do
+      old="OBS Helper${variant%%:*}"
+      new="twinframe-studio Helper${variant%%:*}"
+      helper="$contents/Frameworks/$new.app"
+      cp -R "build/obs/plugins/obs-browser/$config/$old.app" "$helper"
+      mv "$helper/Contents/MacOS/$old" "$helper/Contents/MacOS/$new"
+      for key in CFBundleExecutable CFBundleName CFBundleDisplayName; do
+        plutil -replace "$key" -string "$new" "$helper/Contents/Info.plist"
+      done
+      plutil -replace CFBundleIdentifier \
+        -string "io.github.dupadhyay3.twinframe-studio.helper${variant#*:}" \
+        "$helper/Contents/Info.plist"
+    done
     codesign --force --deep --sign - "build/TwinFrame Studio.app"
     ui=$contents/MacOS/ui
     app=$contents/MacOS/twinframe-studio

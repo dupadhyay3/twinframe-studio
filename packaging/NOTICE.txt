@@ -13,6 +13,9 @@ This app contains:
   See OBS-COPYING.txt. TwinFrame Studio is not made or endorsed by the OBS
   Project.
 - Qt 6, by The Qt Company, LGPL-3.0. https://code.qt.io
+- Chromium and the Chromium Embedded Framework, under BSD and other licences.
+  https://bitbucket.org/chromiumembedded/cef
+  https://chromium.googlesource.com/chromium/src
 - FFmpeg, x264 and the other libraries of OBS Studio, under their own licences.
   https://github.com/obsproject/obs-deps
 - Rust packages, listed in RUST-PACKAGES.txt.
