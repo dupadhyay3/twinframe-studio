@@ -52,6 +52,7 @@ Working steps, from the repository root (Git Bash on Windows):
 
 1. `scripts/fetch-obs.sh`: fetches OBS Studio 33.0.3 into `vendor/obs-studio` and checks the commit. It is not a submodule because this repository uses SHA-256 objects and OBS uses SHA-1.
 2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window or `obs-browser`.
+3. `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. On Linux without a display, use `xvfb-run -a cargo test --workspace`.
 
 The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Linux is only for quick development checks. It needs the Ubuntu 26.04 packages listed in `vendor/obs-studio/.github/scripts/utils.zsh/setup_ubuntu`.
 
