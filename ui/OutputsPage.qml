@@ -40,6 +40,19 @@ Sheet {
                     }
                 ],
                 output: Backend.recordings.find(output => output.layout === layout)
+            }))).concat((Backend.hasCamera ? ["horizontal", "vertical"] : []).map(layout => ({
+                kind: "camera",
+                name: "Virtual camera",
+                layout: layout,
+                start: ["startCamera",
+                    {
+                        layout: layout
+                    }
+                ],
+                stop: ["stopCamera",
+                    {}
+                ],
+                output: Backend.cameras.find(output => output.layout === layout)
             })))
 
     function status(output: var): string {
@@ -128,6 +141,13 @@ Sheet {
                     }
                 }
             }
+        }
+
+        Caption {
+            Layout.fillWidth: true
+            text: Backend.hasCamera ? "To show your scenes in a call, choose \u201cOBS Virtual Camera\u201d as the camera in the other program." : Qt.platform.os === "windows" ? "The virtual camera comes with the installer. The ZIP file does not have it." : Qt.platform.os === "osx" ? "The virtual camera does not work on macOS yet." : "There is no virtual camera on this computer."
+            quiet: true
+            wrapMode: Text.WordWrap
         }
 
         RowLayout {

@@ -271,6 +271,12 @@ pub enum Command {
     StartReplay,
     StopReplay,
     SaveReplay,
+    /// Shows this layout in the virtual camera, or the edited one (VID-06).
+    StartCamera {
+        #[serde(default)]
+        layout: Option<Layout>,
+    },
+    StopCamera,
 
     SaveSettings {
         settings: Settings,

@@ -55,6 +55,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A compact view for a small screen or a second monitor: preview, scene, live status, Record and Go Live. The window can also stay on top (UI-15). Both are in the View menu.
 - Click the bar at the bottom to see how much time each source and plugin takes from every frame (UX-07).
 - A long test of 1, 10 or 60 minutes that shows whether the computer keeps up with your scene and settings, on the Performance page (LOW-06).
+- A virtual camera on Windows that shows either layout in calls and other programs, under Streams and recordings, by shortcut or by remote control (VID-06). The installer sets it up; other programs list it as "OBS Virtual Camera".
 
 ### Changed
 
@@ -87,3 +88,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The settings button beside the change between scenes only appears when there are settings (UI-01).
 - The window is no longer blank on Windows computers where Direct3D fails (UI-01).
 - Tooltips have the colours of the window (UI-09).
+- The Windows installer and uninstaller remove all files of the earlier version (PLT-05).

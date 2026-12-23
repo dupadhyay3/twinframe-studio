@@ -465,6 +465,7 @@ impl App {
                 "hardwareTest",
                 json!(self.hardware_test.as_ref().map(HardwareTest::state)),
             ),
+            ("hasCamera", json!(self.engine.has_camera())),
             ("plugins", self.plugins.state(&self.preferences)),
             ("pluginFolder", json!(plugins::folder())),
             ("gpus", json!(self.gpu_list())),
@@ -498,6 +499,7 @@ impl App {
                 AppAction::SplitRecording => "Continue recording in a new file",
                 AppAction::AddChapter => "Add a chapter to the recording",
                 AppAction::SaveReplay => "Save the replay",
+                AppAction::Camera => "Start or stop the virtual camera",
                 AppAction::Studio => "Start or end Studio Mode",
                 AppAction::PutOnAir => "Put the edited scene on air (Studio Mode)",
             };
@@ -567,6 +569,7 @@ impl App {
         let (kind, destination, layout) = match status.id {
             OutputId::Recording(layout) => ("recording", None, Some(layout)),
             OutputId::Replay(layout) => ("replay", None, Some(layout)),
+            OutputId::Camera(layout) => ("camera", None, Some(layout)),
             OutputId::Test(layout) => ("test", None, Some(layout)),
             OutputId::Stream(id) => ("stream", Some(id), None),
         };

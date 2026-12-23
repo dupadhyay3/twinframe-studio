@@ -162,6 +162,17 @@ impl Engine {
             .start_test(&self.canvases[layout as usize], layout, settings)
     }
 
+    /// Shows a layout in the virtual camera (VID-06).
+    pub fn start_camera(&mut self, layout: Layout, settings: &Settings) -> Result<(), OutputError> {
+        self.configure(settings).map_err(OutputError::Engine)?;
+        self.outputs
+            .start_camera(&self.canvases[layout as usize], layout)
+    }
+
+    pub fn has_camera(&self) -> bool {
+        outputs::has_camera(&self.core)
+    }
+
     /// What encodes this layout now, such as "NVIDIA graphics card".
     pub fn encoder_name(&self, layout: Layout) -> Option<&'static str> {
         self.outputs.encoder_name(layout)

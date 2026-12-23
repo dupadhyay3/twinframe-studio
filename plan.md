@@ -122,6 +122,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | G | Studio Mode (VID-04, EDT-09), a transition per scene (VID-10), show and hide transitions (SRC-12), undo per layout (EDT-06) | Phase 2 | Done on Linux |
 | H | Window: light theme and text size (UI-07), compact view (UI-15), panel sizes and layout reset (UI-08), command palette (UX-06) | Phase 2 | Done on Linux; the panels do not float (decision 36) |
 | I | Performance: cost per source and plugin (UX-07), long test (LOW-06) | Phase 2 | Done on Linux |
+| J | Virtual camera (VID-06), update checker (UX-12) | Phase 2 | In progress |
 
 ## 3. Phase 2
 

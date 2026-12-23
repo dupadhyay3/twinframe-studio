@@ -14,6 +14,8 @@ use crate::EngineError;
 const FILE_NAME: &str = "TwinFrame %CCYY-%MM-%DD %hh-%mm-%ss";
 const X264: &str = "obs_x264";
 const AAC: &str = "ffmpeg_aac";
+/// Exists only where a virtual camera is installed.
+const CAMERA: &str = "virtualcam_output";
 
 /// Identifies something that can be started and stopped on its own (ORI-10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -22,6 +24,8 @@ pub enum OutputId {
     Replay(Layout),
     /// Goes nowhere.
     Test(Layout),
+    /// A camera that other programs can use (VID-06).
+    Camera(Layout),
     /// A stream to the destination with this ID.
     Stream(u64),
 }
@@ -186,6 +190,47 @@ impl Outputs {
             stream: None,
         };
         self.start(canvas, settings, request)
+    }
+
+    /// There is only one virtual camera, so it shows one layout at a time.
+    pub(crate) fn start_camera(
+        &mut self,
+        canvas: &Canvas,
+        layout: Layout,
+    ) -> Result<(), OutputError> {
+        let core = canvas.core();
+        if !has_camera(core) {
+            return Err(OutputError::NoCamera);
+        }
+        let is_camera = |id: &OutputId| matches!(id, OutputId::Camera(_));
+        if self.running.keys().any(is_camera) {
+            return Err(OutputError::CameraInUse);
+        }
+        self.next_token += 1;
+        let output = Output::new(
+            core,
+            CAMERA,
+            "Virtual camera",
+            &Data::new(),
+            self.next_token,
+            self.sender.clone(),
+        )
+        .ok_or(OutputError::Unavailable)?;
+        output.set_pictures(canvas);
+        if !output.start() {
+            return Err(OutputError::Start(output.last_error()));
+        }
+        self.running.insert(
+            OutputId::Camera(layout),
+            Running {
+                token: self.next_token,
+                layout,
+                shares: false,
+                state: OutputState::Starting,
+                output,
+            },
+        );
+        Ok(())
     }
 
     pub(crate) fn encoder_name(&self, layout: Layout) -> Option<&'static str> {
@@ -514,6 +559,12 @@ impl Running {
     }
 }
 
+/// The one of macOS needs a signature that Apple only gives to paying developers,
+/// so it cannot start.
+pub(crate) fn has_camera(core: &Obs) -> bool {
+    cfg!(not(target_os = "macos")) && core.output_kinds().iter().any(|kind| kind == CAMERA)
+}
+
 fn audio_encoder(
     core: &Obs,
     settings: &Settings,
@@ -634,6 +685,8 @@ pub enum OutputError {
     PauseShared,
     /// A paused recording holds the encoder.
     Paused,
+    NoCamera,
+    CameraInUse,
     Engine(EngineError),
     /// Refused, with the details that `libobs` gave.
     Start(Option<String>),
@@ -655,6 +708,10 @@ impl fmt::Display for OutputError {
                  before the next recording."
             }
             Self::Paused => "Resume or stop the paused recording first.",
+            Self::NoCamera => "There is no virtual camera on this computer.",
+            Self::CameraInUse => {
+                "The virtual camera shows one layout at a time. Stop it first, then start the other."
+            }
             Self::Engine(error) => return error.fmt(f),
             Self::Start(Some(details)) => return write!(f, "Could not start. {details}"),
             Self::Start(None) => "Could not start. The log has details.",

@@ -135,10 +135,10 @@ public:
 	void obs_frontend_take_screenshot() override {}
 	void obs_frontend_take_source_screenshot(obs_source_t *) override {}
 
-	obs_output_t *obs_frontend_get_virtualcam_output() override { return nullptr; }
-	void obs_frontend_start_virtualcam() override {}
-	void obs_frontend_stop_virtualcam() override {}
-	bool obs_frontend_virtualcam_active() override { return false; }
+	obs_output_t *obs_frontend_get_virtualcam_output() override { return get(camera); }
+	void obs_frontend_start_virtualcam() override { send("startCamera"); }
+	void obs_frontend_stop_virtualcam() override { send("stopCamera"); }
+	bool obs_frontend_virtualcam_active() override { return camera.active; }
 
 	void obs_frontend_reset_video() override {}
 
@@ -201,6 +201,7 @@ private:
 	Running recording;
 	std::atomic_bool recordingPaused = false;
 	Running replay;
+	Running camera;
 	std::string recordingFolder;
 	std::vector<std::string> collections;
 	std::string collection;

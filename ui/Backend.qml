@@ -81,6 +81,8 @@ QtObject {
     property var studio: null
     property bool setupDone: true
     property var outputs: []
+    // Whether a virtual camera is installed.
+    property bool hasCamera: false
     property var statistics: ({})
     // What each source costs, or null when it is not measured.
     property var costs: null
@@ -92,6 +94,7 @@ QtObject {
 
     readonly property var streams: outputs.filter(output => output.kind === "stream")
     readonly property var recordings: outputs.filter(output => output.kind === "recording")
+    readonly property var cameras: outputs.filter(output => output.kind === "camera")
     readonly property var replays: outputs.filter(output => output.kind === "replay")
 
     // Stands in for a form row while the form changes.

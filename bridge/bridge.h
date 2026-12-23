@@ -47,6 +47,7 @@ struct tf_frontend_state {
 	obs_output_t *recording;
 	bool recording_paused;
 	obs_output_t *replay;
+	obs_output_t *camera;
 	const char *recording_folder;
 	// Lists of names that end with null.
 	const char *const *collections;

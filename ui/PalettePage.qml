@@ -58,6 +58,11 @@ Sheet {
         if (Backend.replays.length > 0) {
             add("Save the replay", "", "clip", send("saveReplay"));
         }
+        if (Backend.cameras.length > 0) {
+            add("Stop the virtual camera", "", "webcam call", send("stopCamera"));
+        } else if (Backend.hasCamera) {
+            add("Start the virtual camera", "With the " + Backend.layout + " layout", "webcam call zoom", send("startCamera"));
+        }
         add(Backend.studio ? "End Studio Mode" : "Start Studio Mode", "", "preview program", send("setStudio", {
             on: !Backend.studio
         }));

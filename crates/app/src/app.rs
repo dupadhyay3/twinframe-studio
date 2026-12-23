@@ -640,6 +640,11 @@ impl App {
                 Ok(())
             }
             Command::SaveReplay => self.save_replay(),
+            Command::StartCamera { layout } => self.start_camera(layout.unwrap_or(self.editing)),
+            Command::StopCamera => {
+                self.stop_all(|id| matches!(id, OutputId::Camera(_)));
+                Ok(())
+            }
 
             Command::SaveSettings { settings, keys } => self.save_settings(settings, &keys),
             Command::SetRecordingFolder { folder } => {
@@ -946,6 +951,13 @@ impl App {
                 Action::App(AppAction::AddChapter) => Command::AddChapter {
                     name: String::new(),
                 },
+                Action::App(AppAction::Camera) => {
+                    if self.is_running(|id| matches!(id, OutputId::Camera(_))) {
+                        Command::StopCamera
+                    } else {
+                        Command::StartCamera { layout: None }
+                    }
+                }
                 Action::App(AppAction::Studio) => Command::SetStudio {
                     on: self.studio.is_none(),
                 },
@@ -1453,6 +1465,12 @@ impl App {
         started.map(|_| ()).map_err(text)
     }
 
+    fn start_camera(&mut self, layout: Layout) -> Outcome {
+        self.require_no_test()?;
+        let started = self.engine.start_camera(layout, &self.settings);
+        started.map_err(text)
+    }
+
     fn start_replay(&mut self) -> Outcome {
         self.require_no_test()?;
         if self.settings.replay_seconds == 0 {
@@ -1850,6 +1868,7 @@ impl App {
         match id {
             OutputId::Recording(layout) => format!("Recording ({})", layout_name(layout)),
             OutputId::Replay(layout) => format!("Replay ({})", layout_name(layout)),
+            OutputId::Camera(layout) => format!("Virtual camera ({})", layout_name(layout)),
             OutputId::Test(layout) => format!("Test ({})", layout_name(layout)),
             OutputId::Stream(id) => {
                 let mut destinations = self.settings.destinations.iter();

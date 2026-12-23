@@ -104,6 +104,8 @@ void FrontendApi::update(const tf_frontend_state &state)
 		recordingPaused = state.recording_paused;
 		note(change(replay, state.replay), state.replay ? OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED
 								: OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED);
+		note(change(camera, state.camera),
+		     state.camera ? OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED : OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED);
 
 		recordingFolder = state.recording_folder;
 		// Nothing has changed the first time.
@@ -137,6 +139,7 @@ void FrontendApi::close()
 		change(streaming, nullptr);
 		change(recording, nullptr);
 		change(replay, nullptr);
+		change(camera, nullptr);
 		// Must be gone before libobs is.
 		service = nullptr;
 	}

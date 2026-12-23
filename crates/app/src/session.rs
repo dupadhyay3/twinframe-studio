@@ -105,6 +105,7 @@ fn frontend(app: &App) -> Frontend {
         recording: app.engine.output(|id| matches!(id, OutputId::Recording(_))),
         recording_paused: app.is_recording_paused(),
         replay: app.engine.output(|id| matches!(id, OutputId::Replay(_))),
+        camera: app.engine.output(|id| matches!(id, OutputId::Camera(_))),
         recording_folder: app.recording_folder().display().to_string(),
         collections: app.names(COLLECTIONS),
         collection: app.preferences.collection.clone(),

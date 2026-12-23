@@ -7,6 +7,8 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
+#include <atomic>
+#include <cstring>
 #include <thread>
 
 OBS_DECLARE_MODULE()
@@ -53,8 +55,74 @@ bool tasksWork()
 	return onWindowThread;
 }
 
+// Stands in for the virtual camera of a computer that has none.
+namespace test_camera {
+
+struct Camera {
+	obs_output_t *output;
+	std::atomic_int frames;
+};
+
+const char *getName(void *)
+{
+	return "Test camera";
+}
+
+void *create(obs_data_t *, obs_output_t *output)
+{
+	return new Camera{output, 0};
+}
+
+void destroy(void *data)
+{
+	delete static_cast<Camera *>(data);
+}
+
+bool start(void *data)
+{
+	auto *camera = static_cast<Camera *>(data);
+	return obs_output_can_begin_data_capture(camera->output, 0) &&
+	       obs_output_begin_data_capture(camera->output, 0);
+}
+
+void stop(void *data, uint64_t)
+{
+	auto *camera = static_cast<Camera *>(data);
+	obs_output_end_data_capture(camera->output);
+	blog(LOG_INFO, "[test-dock] camera: %d frames of %ux%u", camera->frames.load(),
+	     obs_output_get_width(camera->output), obs_output_get_height(camera->output));
+}
+
+void addPicture(void *data, video_data *)
+{
+	static_cast<Camera *>(data)->frames++;
+}
+
+void registerIfMissing()
+{
+	const char *id = nullptr;
+	for (size_t i = 0; obs_enum_output_types(i, &id); i++) {
+		if (strcmp(id, "virtualcam_output") == 0) {
+			return;
+		}
+	}
+	obs_output_info info = {};
+	info.id = "virtualcam_output";
+	info.flags = OBS_OUTPUT_VIDEO;
+	info.get_name = getName;
+	info.create = create;
+	info.destroy = destroy;
+	info.start = start;
+	info.stop = stop;
+	info.raw_video = addPicture;
+	obs_register_output(&info);
+}
+
+} // namespace test_camera
+
 bool obs_module_load(void)
 {
+	test_camera::registerIfMissing();
 	if (!tasksWork()) {
 		return false;
 	}

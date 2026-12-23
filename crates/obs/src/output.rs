@@ -1,11 +1,11 @@
 use std::{
-    ffi::{CStr, c_void},
+    ffi::{CStr, c_char, c_void},
     fmt,
     ptr::{self, NonNull},
     sync::mpsc::Sender,
 };
 
-use crate::{AudioEncoder, Data, Obs, VideoEncoder, c_text, from_c};
+use crate::{AudioEncoder, Canvas, Data, Obs, VideoEncoder, c_text, from_c};
 
 /// What happened to an output.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,6 +146,16 @@ impl Output {
         self.encoders = Some((video.clone(), audio));
     }
 
+    /// Gives the pictures of a canvas to an output that does not encode, such as
+    /// a virtual camera. It must stop before the canvas changes its size. Call
+    /// this before the output starts.
+    pub fn set_pictures(&self, canvas: &Canvas) {
+        // SAFETY: both are alive. Without sound, the last one may be null.
+        unsafe {
+            obs_sys::obs_output_set_media(self.raw.as_ptr(), canvas.video(), ptr::null_mut());
+        }
+    }
+
     /// Sends the stream to a server. `kind` is a `libobs` service type such as
     /// `rtmp_custom`. The key is in its settings and goes to `libobs` only. Call
     /// this before the output starts.
@@ -281,6 +291,21 @@ impl Drop for Output {
             }
             obs_sys::obs_output_release(self.raw.as_ptr());
         }
+    }
+}
+
+impl Obs {
+    /// The kinds of outputs that the loaded modules offer.
+    pub fn output_kinds(&self) -> Vec<String> {
+        let mut kinds = Vec::new();
+        let mut kind: *const c_char = ptr::null();
+        // SAFETY: the core is running, `kind` is writable, and the text is copied.
+        unsafe {
+            while obs_sys::obs_enum_output_types(kinds.len(), &mut kind) {
+                kinds.push(from_c(kind));
+            }
+        }
+        kinds
     }
 }
 

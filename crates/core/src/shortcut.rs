@@ -34,6 +34,8 @@ pub enum AppAction {
     SplitRecording,
     AddChapter,
     SaveReplay,
+    /// Starts or stops the virtual camera.
+    Camera,
     /// Starts or ends Studio Mode.
     Studio,
     /// Shows viewers the edited scene.
@@ -41,7 +43,7 @@ pub enum AppAction {
 }
 
 impl AppAction {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::GoLive,
         Self::EndLive,
         Self::Record,
@@ -49,6 +51,7 @@ impl AppAction {
         Self::SplitRecording,
         Self::AddChapter,
         Self::SaveReplay,
+        Self::Camera,
         Self::Studio,
         Self::PutOnAir,
     ];
