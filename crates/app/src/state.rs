@@ -301,6 +301,7 @@ impl App {
                     "text": message.text,
                     "isError": message.is_error,
                     "suggestion": message.suggestion,
+                    "page": message.page(),
                 }))),
             ),
         ]

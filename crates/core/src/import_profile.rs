@@ -140,7 +140,7 @@ pub fn import_obs_profile(
                 settings.destinations.push(destination);
                 key = file.settings.key + &file.settings.bearer_token;
             }
-            None => notes.push("Your channel could not come along. Add it in the settings.".into()),
+            None => notes.push("Your channel could not come along. Add it in Settings.".into()),
         }
     }
 

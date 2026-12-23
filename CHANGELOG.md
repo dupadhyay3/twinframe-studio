@@ -130,3 +130,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The level meters fall slowly, as in OBS. Before, they hardly showed the sound of videos and other files (AUD-01).
 - "Add a source" also lists the sources of plugins, and less common ones such as Syphon and VLC. Before, only the usual ones were there (PLG-01).
 - Plugins learn when a profile or scene collection gets another name, before a profile changes and when a replay is saved, and can pause the previews (PLG-02).
+- Messages appear at the bottom of the window, so the buttons above no longer move when one comes or goes. Those that ask for a change in the settings have a button that opens them (UI-04).

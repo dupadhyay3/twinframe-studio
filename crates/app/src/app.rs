@@ -253,6 +253,19 @@ pub struct Message {
     since: Instant,
 }
 
+impl Message {
+    /// The page with the fix, for a button. Texts name the page they mean.
+    pub fn page(&self) -> Option<&'static str> {
+        if self.text.contains("Settings, Plugins") {
+            Some("plugins")
+        } else if self.text.contains("Settings") {
+            Some("settings")
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mouse {
     Press,
@@ -2111,9 +2124,7 @@ impl App {
         if !import.key.is_empty()
             && let Err(error) = keys::save(id, &import.key)
         {
-            import
-                .notes
-                .push(format!("{error} Enter it in the settings."));
+            import.notes.push(format!("{error} Enter it in Settings."));
         }
 
         self.write_open_files()?;

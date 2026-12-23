@@ -766,14 +766,14 @@ impl fmt::Display for OutputError {
         f.write_str(match self {
             Self::AlreadyRunning => "This is already running.",
             Self::NoDestination => "This destination does not exist any more.",
-            Self::NoKey => "Enter the stream key first.",
-            Self::Folder => "The recording folder cannot be used. Choose another one.",
+            Self::NoKey => "Enter the stream key in Settings first.",
+            Self::Folder => "The recording folder cannot be used. Choose another one in Settings.",
             Self::Encoder => "No video encoder works on this computer.",
             Self::Unavailable => "A part of the app is missing. Install it again.",
             Self::NotRecording => "Start a recording first.",
             Self::PauseShared => {
                 "The recording shares its video encoder with a stream or replay, which would pause \
-                 too. Turn on \u{201c}Encode recordings separately\u{201d} in the advanced settings, \
+                 too. Turn on \u{201c}Encode recordings separately\u{201d} in Settings, under Advanced settings, \
                  before the next recording."
             }
             Self::Paused => "Resume or stop the paused recording first.",

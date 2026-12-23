@@ -100,50 +100,6 @@ Rectangle {
             onConfirmEndRequested: root.confirmEnd()
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            visible: Backend.message !== null
-            implicitHeight: message.implicitHeight + 16
-            color: Backend.message?.isError ? Theme.error : Theme.control
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 8
-
-                Caption {
-                    id: message
-
-                    Layout.fillWidth: true
-                    text: Backend.message?.text ?? ""
-                    wrapMode: Text.Wrap
-                    Accessible.role: Accessible.AlertMessage
-                    Accessible.name: text
-                }
-
-                TextButton {
-                    readonly property string suggestion: Backend.message?.suggestion ?? ""
-
-                    visible: suggestion !== ""
-                    text: "Use " + suggestion
-                    help: "Changes the settings when the stream and recording have ended"
-                    onClicked: Backend.run("useLighterSettings")
-                }
-
-                IconButton {
-                    iconName: "close"
-                    help: "Hide this message"
-                    onClicked: Backend.run("dismissMessage")
-                }
-            }
-
-            Timer {
-                running: Backend.message !== null && !Backend.message.isError
-                interval: 6000
-                onTriggered: Backend.run("dismissMessage")
-            }
-        }
-
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -216,6 +172,66 @@ Rectangle {
                 active: root.page !== null
                 sourceComponent: root.page
                 onLoaded: (item as FocusScope).forceActiveFocus()
+            }
+        }
+
+        // Below the rest, so that nothing moves away from under the mouse. The
+        // previews are windows of their own, so nothing can lie over them.
+        Rectangle {
+            Layout.fillWidth: true
+            visible: Backend.message !== null
+            implicitHeight: Math.max(message.implicitHeight + 16, messageRow.implicitHeight + 8)
+            color: Backend.message?.isError ? Theme.error : Theme.control
+
+            RowLayout {
+                id: messageRow
+
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 8
+
+                Caption {
+                    id: message
+
+                    Layout.fillWidth: true
+                    text: Backend.message?.text ?? ""
+                    wrapMode: Text.Wrap
+                    Accessible.role: Accessible.AlertMessage
+                    Accessible.name: text
+                }
+
+                TextButton {
+                    readonly property string suggestion: Backend.message?.suggestion ?? ""
+
+                    visible: suggestion !== ""
+                    text: "Use " + suggestion
+                    help: "Changes the settings when the stream and recording have ended"
+                    onClicked: Backend.run("useLighterSettings")
+                }
+
+                TextButton {
+                    readonly property string target: Backend.message?.page ?? ""
+
+                    // An open page can hold something that is not saved.
+                    visible: target !== "" && root.page === null
+                    text: target === "plugins" ? "Open Plugins" : "Open Settings"
+                    onClicked: {
+                        root.open(target);
+                        Backend.run("dismissMessage");
+                    }
+                }
+
+                IconButton {
+                    iconName: "close"
+                    help: "Hide this message"
+                    onClicked: Backend.run("dismissMessage")
+                }
+            }
+
+            Timer {
+                running: Backend.message !== null && !Backend.message.isError
+                interval: 6000
+                onTriggered: Backend.run("dismissMessage")
             }
         }
 
