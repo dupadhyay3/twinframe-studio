@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/app", "crates/obs", "crates/obs-sys"]
+members = ["crates/app", "crates/core", "crates/obs", "crates/obs-sys"]
 # The app also needs Qt and the bridge; scripts/build-app.sh builds it.
-default-members = ["crates/obs", "crates/obs-sys"]
+default-members = ["crates/core", "crates/obs", "crates/obs-sys"]
 
 [workspace.package]
 version = "0.1.0"

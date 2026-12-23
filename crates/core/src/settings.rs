@@ -1,0 +1,222 @@
+use std::{fmt, path::PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::Layout;
+
+/// Which layouts go out (ORI-01).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputMode {
+    #[default]
+    Horizontal,
+    Vertical,
+    Both,
+}
+
+impl OutputMode {
+    pub fn includes(self, layout: Layout) -> bool {
+        match self {
+            Self::Both => true,
+            Self::Horizontal => layout == Layout::Horizontal,
+            Self::Vertical => layout == Layout::Vertical,
+        }
+    }
+}
+
+/// How video is encoded.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Encoder {
+    /// The best hardware encoder found, otherwise x264 (LOW-01).
+    #[default]
+    Auto,
+    Nvenc,
+    Amf,
+    Qsv,
+    VideoToolbox,
+    X264,
+}
+
+/// Where a stream goes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Service {
+    #[default]
+    YouTube,
+    Twitch,
+    Facebook,
+    Custom,
+}
+
+impl Service {
+    /// The ingest server, unless the user has to enter it.
+    pub fn server(self) -> Option<&'static str> {
+        match self {
+            Self::YouTube => Some("rtmps://a.rtmps.youtube.com:443/live2"),
+            Self::Twitch => Some("rtmp://live.twitch.tv/app"),
+            Self::Facebook => Some("rtmps://rtmp-api.facebook.com:443/rtmp/"),
+            Self::Custom => None,
+        }
+    }
+}
+
+/// One output with its own destination and quality (ORI-09). The stream key is
+/// kept in the OS credential store and is never part of this.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OutputSettings {
+    pub service: Service,
+    /// Used when `service` is `Custom`.
+    pub custom_server: String,
+    /// Height of the horizontal output or width of the vertical one, such as
+    /// 1080 for both 1920x1080 and 1080x1920.
+    pub quality: u32,
+    pub bitrate_kbps: u32,
+}
+
+impl Default for OutputSettings {
+    fn default() -> Self {
+        Self {
+            service: Service::default(),
+            custom_server: String::new(),
+            quality: 1080,
+            bitrate_kbps: 6000,
+        }
+    }
+}
+
+impl OutputSettings {
+    pub const QUALITIES: [u32; 3] = [1080, 720, 480];
+
+    pub fn server(&self) -> &str {
+        self.service.server().unwrap_or(&self.custom_server)
+    }
+
+    /// The output size in pixels.
+    pub fn size(&self, layout: Layout) -> (u32, u32) {
+        // Encoders need even sides.
+        let long = (self.quality * 16 / 9).next_multiple_of(2);
+        match layout {
+            Layout::Horizontal => (long, self.quality),
+            Layout::Vertical => (self.quality, long),
+        }
+    }
+}
+
+/// A profile (UX-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub mode: OutputMode,
+    pub fps: u32,
+    pub encoder: Encoder,
+    pub audio_bitrate_kbps: u32,
+    pub horizontal: OutputSettings,
+    pub vertical: OutputSettings,
+    /// `None` means the user's video folder.
+    pub recording_folder: Option<PathBuf>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            mode: OutputMode::default(),
+            fps: 60,
+            encoder: Encoder::default(),
+            audio_bitrate_kbps: 160,
+            horizontal: OutputSettings::default(),
+            vertical: OutputSettings::default(),
+            recording_folder: None,
+        }
+    }
+}
+
+impl Settings {
+    pub const FRAME_RATES: [u32; 2] = [60, 30];
+
+    pub fn output(&self, layout: Layout) -> &OutputSettings {
+        match layout {
+            Layout::Horizontal => &self.horizontal,
+            Layout::Vertical => &self.vertical,
+        }
+    }
+
+    pub fn layouts(&self) -> impl Iterator<Item = Layout> + use<> {
+        let mode = self.mode;
+        Layout::ALL
+            .into_iter()
+            .filter(move |&layout| mode.includes(layout))
+    }
+
+    /// Checks values that the interface does not already limit.
+    pub fn validate(&self) -> Result<(), SettingsError> {
+        if !Self::FRAME_RATES.contains(&self.fps) {
+            return Err(SettingsError::FrameRate);
+        }
+        if !(64..=320).contains(&self.audio_bitrate_kbps) {
+            return Err(SettingsError::AudioBitrate);
+        }
+        for layout in Layout::ALL {
+            let output = self.output(layout);
+            if !OutputSettings::QUALITIES.contains(&output.quality) {
+                return Err(SettingsError::Quality);
+            }
+            if !(500..=51_000).contains(&output.bitrate_kbps) {
+                return Err(SettingsError::VideoBitrate);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsError {
+    FrameRate,
+    AudioBitrate,
+    Quality,
+    VideoBitrate,
+}
+
+impl fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::FrameRate => "Choose 30 or 60 frames per second.",
+            Self::AudioBitrate => "Choose an audio bitrate from 64 to 320 kbps.",
+            Self::Quality => "Choose 1080p, 720p or 480p.",
+            Self::VideoBitrate => "Choose a video bitrate from 500 to 51000 kbps.",
+        })
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_sizes_match_the_orientation() {
+        let mut output = OutputSettings::default();
+        assert_eq!(output.size(Layout::Horizontal), (1920, 1080));
+        assert_eq!(output.size(Layout::Vertical), (1080, 1920));
+        output.quality = 480;
+        assert_eq!(output.size(Layout::Horizontal), (854, 480));
+    }
+
+    #[test]
+    fn mode_selects_layouts() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.layouts().collect::<Vec<_>>(), [Layout::Horizontal]);
+        settings.mode = OutputMode::Both;
+        assert_eq!(settings.layouts().collect::<Vec<_>>(), Layout::ALL);
+    }
+
+    #[test]
+    fn rejects_out_of_range_values() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.validate(), Ok(()));
+        settings.vertical.bitrate_kbps = 1;
+        assert_eq!(settings.validate(), Err(SettingsError::VideoBitrate));
+    }
+}

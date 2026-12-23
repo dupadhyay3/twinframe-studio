@@ -107,6 +107,17 @@ The UI is built during M2 to M5. This milestone completes and polishes it.
 **Covers:** LOW-01 to LOW-05, PERF-01, PERF-02, UX-10, PLT-01, PLT-02, PLT-05.
 **Exit test:** the acceptance list in `requirements.md`, with benchmarks against OBS published.
 
+### Build phases
+
+Work order towards the first version that can be installed and tried. Each phase ends with a commit. Exit tests of M0 to M7 that need Windows, macOS or real hardware stay open until they are checked there.
+
+| Phase | Result | Milestones | Status |
+|---|---|---|---|
+| A | Scene model with two layouts, undo, settings, saving | M1, M4 | Done |
+| B | Engine: two canvases, shared sources, one audio mix, recording and streaming | M0, M3, M4 | Next |
+| C | Interface: scenes, sources, previews, mixer, settings, Go Live and Record | M2, M6 | |
+| D | Installable builds for Windows and macOS | M7 | |
+
 ## 3. Phase 2
 
 1. Test popular plugins on both platforms; publish pass or fail (PLG-06).

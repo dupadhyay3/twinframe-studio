@@ -12,7 +12,8 @@ Instructions for any AI coding agent or assistant working on this project.
 
 1. `requirements.md`: what to build. Requirement IDs such as `ORI-02` are the reference.
 2. `plan.md`: the order of work and each milestone's exit test.
-3. `product-features.md`: background and the features found in the OBS source.
+3. `decisions.md`: technical choices and their reasons. Add yours.
+4. `product-features.md`: background and the features found in the OBS source.
 
 If they disagree, `requirements.md` wins. Report the conflict.
 
@@ -26,7 +27,8 @@ If they disagree, `requirements.md` wins. Report the conflict.
 |---|---|
 | `crates/obs-sys` | Generated `libobs` bindings |
 | `crates/obs` | Safe Rust wrapper |
-| `crates/core` | Scenes, layouts, outputs, settings |
+| `crates/core` | Scene model, layouts, settings and saving; no `libobs` |
+| `crates/engine` | Applies the scene model to `libobs`: canvases, sources, outputs |
 | `crates/frontend-api` | OBS frontend API for plugins |
 | `crates/app` | Application and UI logic |
 | `ui/` | QML screens and components |

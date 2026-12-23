@@ -1,0 +1,775 @@
+use std::{collections::BTreeMap, fmt};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// One of the two layouts of a scene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    Horizontal,
+    Vertical,
+}
+
+impl Layout {
+    pub const ALL: [Self; 2] = [Self::Horizontal, Self::Vertical];
+
+    pub fn other(self) -> Self {
+        match self {
+            Self::Horizontal => Self::Vertical,
+            Self::Vertical => Self::Horizontal,
+        }
+    }
+
+    /// The size that item positions refer to. Outputs scale from it.
+    pub fn canvas_size(self) -> (u32, u32) {
+        match self {
+            Self::Horizontal => (1920, 1080),
+            Self::Vertical => (1080, 1920),
+        }
+    }
+}
+
+macro_rules! id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(pub u64);
+    };
+}
+
+id!(
+    /// Identifies a scene in its collection.
+    SceneId
+);
+id!(
+    /// Identifies a source. A source used by both layouts is linked.
+    SourceId
+);
+id!(
+    /// Identifies one use of a source in a layout.
+    ItemId
+);
+
+/// A rectangle in canvas pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Rect {
+    /// The smallest side that an item can have, so that it stays selectable.
+    pub const MIN_SIDE: f32 = 16.0;
+
+    /// The whole canvas of a layout.
+    pub fn full(layout: Layout) -> Self {
+        let (width, height) = layout.canvas_size();
+        Self {
+            x: 0.0,
+            y: 0.0,
+            width: width as f32,
+            height: height as f32,
+        }
+    }
+
+    fn is_valid(self) -> bool {
+        [self.x, self.y, self.width, self.height]
+            .iter()
+            .all(|value| value.is_finite())
+            && self.width >= Self::MIN_SIDE
+            && self.height >= Self::MIN_SIDE
+    }
+}
+
+/// Source pixels to cut from each side.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Crop {
+    pub left: u32,
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+}
+
+/// A camera, image or other input. Settings belong to the source, so linked
+/// items share them; placement belongs to the [`Item`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    pub name: String,
+    /// The `libobs` source type, such as `image_source`.
+    pub kind: String,
+    #[serde(default)]
+    pub settings: Map<String, Value>,
+    /// Linear volume, where 1.0 is unchanged.
+    #[serde(default = "full_volume")]
+    pub volume: f32,
+    #[serde(default)]
+    pub muted: bool,
+}
+
+fn full_volume() -> f32 {
+    1.0
+}
+
+/// One use of a source in a layout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    pub id: ItemId,
+    pub source: SourceId,
+    pub rect: Rect,
+    #[serde(default)]
+    pub crop: Crop,
+    /// Degrees clockwise.
+    #[serde(default)]
+    pub rotation: f32,
+    pub visible: bool,
+    pub locked: bool,
+}
+
+/// The sources of one layout, from back to front.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Group {
+    pub items: Vec<Item>,
+}
+
+/// One entry of the scene list, with a layout for each orientation (ORI-02).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Scene {
+    pub id: SceneId,
+    pub name: String,
+    pub horizontal: Group,
+    pub vertical: Group,
+}
+
+impl Scene {
+    pub fn group(&self, layout: Layout) -> &Group {
+        match layout {
+            Layout::Horizontal => &self.horizontal,
+            Layout::Vertical => &self.vertical,
+        }
+    }
+
+    fn group_mut(&mut self, layout: Layout) -> &mut Group {
+        match layout {
+            Layout::Horizontal => &mut self.horizontal,
+            Layout::Vertical => &mut self.vertical,
+        }
+    }
+
+    /// Whether both layouts use this source (EDT-11).
+    pub fn is_linked(&self, source: SourceId) -> bool {
+        Layout::ALL
+            .iter()
+            .all(|&layout| self.group(layout).items.iter().any(|i| i.source == source))
+    }
+}
+
+/// Where to move an item in the drawing order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Move {
+    Forward,
+    Backward,
+    Front,
+    Back,
+}
+
+/// A scene collection: every scene and the sources they use.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Collection {
+    scenes: Vec<Scene>,
+    sources: BTreeMap<SourceId, Source>,
+    current: SceneId,
+    next_id: u64,
+}
+
+impl Default for Collection {
+    fn default() -> Self {
+        let id = SceneId(1);
+        Self {
+            scenes: vec![Scene {
+                id,
+                name: "Scene 1".into(),
+                horizontal: Group::default(),
+                vertical: Group::default(),
+            }],
+            sources: BTreeMap::new(),
+            current: id,
+            next_id: 2,
+        }
+    }
+}
+
+impl Collection {
+    pub fn scenes(&self) -> &[Scene] {
+        &self.scenes
+    }
+
+    pub fn sources(&self) -> &BTreeMap<SourceId, Source> {
+        &self.sources
+    }
+
+    pub fn scene(&self, id: SceneId) -> Result<&Scene, ModelError> {
+        self.scenes
+            .iter()
+            .find(|scene| scene.id == id)
+            .ok_or(ModelError::NoScene)
+    }
+
+    /// The scene that both outputs show (ORI-07).
+    pub fn current(&self) -> &Scene {
+        self.scene(self.current)
+            .expect("the current scene always exists")
+    }
+
+    pub fn select(&mut self, id: SceneId) -> Result<(), ModelError> {
+        self.scene(id)?;
+        self.current = id;
+        Ok(())
+    }
+
+    /// Adds an empty scene. The name gets a number if it is already used.
+    pub fn add_scene(&mut self, name: &str) -> Result<SceneId, ModelError> {
+        let name = self.free_scene_name(clean_name(name)?, None);
+        let id = SceneId(self.new_id());
+        self.scenes.push(Scene {
+            id,
+            name,
+            horizontal: Group::default(),
+            vertical: Group::default(),
+        });
+        Ok(id)
+    }
+
+    pub fn rename_scene(&mut self, id: SceneId, name: &str) -> Result<(), ModelError> {
+        let name = self.free_scene_name(clean_name(name)?, Some(id));
+        self.scene_mut(id)?.name = name;
+        Ok(())
+    }
+
+    /// Deletes a scene with both layouts (EDT-04). The last scene must stay.
+    pub fn remove_scene(&mut self, id: SceneId) -> Result<(), ModelError> {
+        let index = self
+            .scenes
+            .iter()
+            .position(|scene| scene.id == id)
+            .ok_or(ModelError::NoScene)?;
+        if self.scenes.len() == 1 {
+            return Err(ModelError::LastScene);
+        }
+        self.scenes.remove(index);
+        if self.current == id {
+            self.current = self.scenes[index.min(self.scenes.len() - 1)].id;
+        }
+        self.drop_unused_sources();
+        Ok(())
+    }
+
+    /// Adds a new source in front of one layout (EDT-03). It fills the canvas.
+    pub fn add_source(
+        &mut self,
+        scene: SceneId,
+        layout: Layout,
+        name: &str,
+        kind: &str,
+        settings: Map<String, Value>,
+    ) -> Result<ItemId, ModelError> {
+        self.scene(scene)?;
+        let name = self.free_source_name(clean_name(name)?, None);
+        let source = SourceId(self.new_id());
+        self.sources.insert(
+            source,
+            Source {
+                name,
+                kind: kind.into(),
+                settings,
+                volume: full_volume(),
+                muted: false,
+            },
+        );
+        self.add_item(scene, layout, source)
+    }
+
+    /// Adds an existing source in front of a layout, for example to reuse a
+    /// camera in another scene.
+    pub fn add_item(
+        &mut self,
+        scene: SceneId,
+        layout: Layout,
+        source: SourceId,
+    ) -> Result<ItemId, ModelError> {
+        if !self.sources.contains_key(&source) {
+            return Err(ModelError::NoSource);
+        }
+        let id = ItemId(self.new_id());
+        self.scene_mut(scene)?.group_mut(layout).items.push(Item {
+            id,
+            source,
+            rect: Rect::full(layout),
+            crop: Crop::default(),
+            rotation: 0.0,
+            visible: true,
+            locked: false,
+        });
+        Ok(id)
+    }
+
+    /// Removes an item from its layout only (ORI-05).
+    pub fn remove_item(&mut self, scene: SceneId, item: ItemId) -> Result<(), ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        self.scene_mut(scene)?.group_mut(layout).items.remove(index);
+        self.drop_unused_sources();
+        Ok(())
+    }
+
+    /// Also uses an item's source in the other layout (EDT-10).
+    pub fn link(&mut self, scene: SceneId, item: ItemId) -> Result<ItemId, ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        let current = self.scene(scene)?;
+        let source = current.group(layout).items[index].source;
+        if current.is_linked(source) {
+            return Err(ModelError::AlreadyLinked);
+        }
+        self.add_item(scene, layout.other(), source)
+    }
+
+    /// Gives an item its own copy of the source, so that its settings no
+    /// longer follow the other layout (EDT-10).
+    pub fn unlink(&mut self, scene: SceneId, item: ItemId) -> Result<SourceId, ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        let old = self.scene(scene)?.group(layout).items[index].source;
+        if !self.scene(scene)?.is_linked(old) {
+            return Err(ModelError::NotLinked);
+        }
+        let mut copy = self.sources[&old].clone();
+        copy.name = self.free_source_name(copy.name, None);
+        let id = SourceId(self.new_id());
+        self.sources.insert(id, copy);
+        self.scene_mut(scene)?.group_mut(layout).items[index].source = id;
+        Ok(id)
+    }
+
+    /// The layout and item for an ID in a scene.
+    pub fn item(&self, scene: SceneId, item: ItemId) -> Result<(Layout, &Item), ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        Ok((layout, &self.scene(scene)?.group(layout).items[index]))
+    }
+
+    /// Moves or resizes an item. Locked items do not change (EDT-05).
+    pub fn set_rect(&mut self, scene: SceneId, item: ItemId, rect: Rect) -> Result<(), ModelError> {
+        if !rect.is_valid() {
+            return Err(ModelError::InvalidValue);
+        }
+        self.unlocked_item(scene, item)?.rect = rect;
+        Ok(())
+    }
+
+    pub fn set_crop(&mut self, scene: SceneId, item: ItemId, crop: Crop) -> Result<(), ModelError> {
+        self.unlocked_item(scene, item)?.crop = crop;
+        Ok(())
+    }
+
+    pub fn set_rotation(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        degrees: f32,
+    ) -> Result<(), ModelError> {
+        if !degrees.is_finite() {
+            return Err(ModelError::InvalidValue);
+        }
+        self.unlocked_item(scene, item)?.rotation = degrees.rem_euclid(360.0);
+        Ok(())
+    }
+
+    pub fn set_visible(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        visible: bool,
+    ) -> Result<(), ModelError> {
+        self.item_mut(scene, item)?.visible = visible;
+        Ok(())
+    }
+
+    pub fn set_locked(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        locked: bool,
+    ) -> Result<(), ModelError> {
+        self.item_mut(scene, item)?.locked = locked;
+        Ok(())
+    }
+
+    /// Changes the drawing order within the item's own layout.
+    pub fn reorder(&mut self, scene: SceneId, item: ItemId, to: Move) -> Result<(), ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        let items = &mut self.scene_mut(scene)?.group_mut(layout).items;
+        let last = items.len() - 1;
+        let target = match to {
+            Move::Forward => (index + 1).min(last),
+            Move::Backward => index.saturating_sub(1),
+            Move::Front => last,
+            Move::Back => 0,
+        };
+        let item = items.remove(index);
+        items.insert(target, item);
+        Ok(())
+    }
+
+    pub fn rename_source(&mut self, id: SourceId, name: &str) -> Result<(), ModelError> {
+        let name = self.free_source_name(clean_name(name)?, Some(id));
+        self.source_mut(id)?.name = name;
+        Ok(())
+    }
+
+    /// Replaces the settings of a source, in every layout that uses it.
+    pub fn set_source_settings(
+        &mut self,
+        id: SourceId,
+        settings: Map<String, Value>,
+    ) -> Result<(), ModelError> {
+        self.source_mut(id)?.settings = settings;
+        Ok(())
+    }
+
+    /// Sets the linear volume, from silent (0.0) to unchanged (1.0).
+    pub fn set_volume(&mut self, id: SourceId, volume: f32) -> Result<(), ModelError> {
+        if !(0.0..=1.0).contains(&volume) {
+            return Err(ModelError::InvalidValue);
+        }
+        self.source_mut(id)?.volume = volume;
+        Ok(())
+    }
+
+    pub fn set_muted(&mut self, id: SourceId, muted: bool) -> Result<(), ModelError> {
+        self.source_mut(id)?.muted = muted;
+        Ok(())
+    }
+
+    /// Repairs what a damaged or hand-edited file could break. Returns whether
+    /// the collection can be used.
+    pub(crate) fn repair(&mut self) -> bool {
+        let sources = &self.sources;
+        for scene in &mut self.scenes {
+            for layout in Layout::ALL {
+                scene
+                    .group_mut(layout)
+                    .items
+                    .retain(|item| sources.contains_key(&item.source) && item.rect.is_valid());
+            }
+        }
+        for source in self.sources.values_mut() {
+            if !(0.0..=1.0).contains(&source.volume) {
+                source.volume = full_volume();
+            }
+        }
+        let highest = self
+            .scenes
+            .iter()
+            .flat_map(|scene| {
+                let items = Layout::ALL
+                    .into_iter()
+                    .flat_map(|layout| scene.group(layout).items.iter().map(|item| item.id.0));
+                items.chain([scene.id.0])
+            })
+            .chain(self.sources.keys().map(|id| id.0))
+            .max()
+            .unwrap_or(0);
+        self.next_id = self.next_id.max(highest.saturating_add(1));
+        self.drop_unused_sources();
+        let Some(first) = self.scenes.first() else {
+            return false;
+        };
+        if self.scene(self.current).is_err() {
+            self.current = first.id;
+        }
+        true
+    }
+
+    fn new_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    fn scene_mut(&mut self, id: SceneId) -> Result<&mut Scene, ModelError> {
+        self.scenes
+            .iter_mut()
+            .find(|scene| scene.id == id)
+            .ok_or(ModelError::NoScene)
+    }
+
+    fn source_mut(&mut self, id: SourceId) -> Result<&mut Source, ModelError> {
+        self.sources.get_mut(&id).ok_or(ModelError::NoSource)
+    }
+
+    fn item_mut(&mut self, scene: SceneId, item: ItemId) -> Result<&mut Item, ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        Ok(&mut self.scene_mut(scene)?.group_mut(layout).items[index])
+    }
+
+    fn unlocked_item(&mut self, scene: SceneId, item: ItemId) -> Result<&mut Item, ModelError> {
+        let item = self.item_mut(scene, item)?;
+        if item.locked {
+            return Err(ModelError::Locked);
+        }
+        Ok(item)
+    }
+
+    fn find(&self, scene: SceneId, item: ItemId) -> Result<(Layout, usize), ModelError> {
+        let scene = self.scene(scene)?;
+        Layout::ALL
+            .into_iter()
+            .find_map(|layout| {
+                let items = &scene.group(layout).items;
+                Some((layout, items.iter().position(|i| i.id == item)?))
+            })
+            .ok_or(ModelError::NoItem)
+    }
+
+    fn drop_unused_sources(&mut self) {
+        let scenes = &self.scenes;
+        self.sources.retain(|id, _| {
+            scenes.iter().any(|scene| {
+                Layout::ALL
+                    .iter()
+                    .any(|&layout| scene.group(layout).items.iter().any(|i| i.source == *id))
+            })
+        });
+    }
+
+    fn free_scene_name(&self, name: String, except: Option<SceneId>) -> String {
+        free_name(name, |name| {
+            self.scenes
+                .iter()
+                .any(|scene| Some(scene.id) != except && scene.name == name)
+        })
+    }
+
+    fn free_source_name(&self, name: String, except: Option<SourceId>) -> String {
+        free_name(name, |name| {
+            self.sources
+                .iter()
+                .any(|(id, source)| Some(*id) != except && source.name == name)
+        })
+    }
+}
+
+fn clean_name(name: &str) -> Result<String, ModelError> {
+    let name = name.trim();
+    if name.is_empty() || name.contains('\0') {
+        return Err(ModelError::InvalidName);
+    }
+    Ok(name.into())
+}
+
+/// Adds the lowest free number to a name that is in use.
+fn free_name(name: String, used: impl Fn(&str) -> bool) -> String {
+    if !used(&name) {
+        return name;
+    }
+    (2..)
+        .map(|number| format!("{name} ({number})"))
+        .find(|name| !used(name))
+        .expect("there are more numbers than names")
+}
+
+/// Why a change was refused. Nothing changes when an error is returned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelError {
+    NoScene,
+    NoSource,
+    NoItem,
+    LastScene,
+    Locked,
+    AlreadyLinked,
+    NotLinked,
+    InvalidName,
+    InvalidValue,
+}
+
+impl fmt::Display for ModelError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoScene => "That scene no longer exists.",
+            Self::NoSource | Self::NoItem => "That source no longer exists.",
+            Self::LastScene => "You need at least one scene.",
+            Self::Locked => "This source is locked. Unlock it to change it.",
+            Self::AlreadyLinked => "This source is already in both layouts.",
+            Self::NotLinked => "This source is only in one layout.",
+            Self::InvalidName => "Enter a name.",
+            Self::InvalidValue => "That value is out of range.",
+        })
+    }
+}
+
+impl std::error::Error for ModelError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Layout::{Horizontal, Vertical};
+
+    fn with_camera() -> (Collection, SceneId, ItemId) {
+        let mut collection = Collection::default();
+        let scene = collection.current().id;
+        let item = collection
+            .add_source(scene, Horizontal, "Camera", "dshow_input", Map::new())
+            .unwrap();
+        (collection, scene, item)
+    }
+
+    #[test]
+    fn a_source_is_added_to_one_layout_only() {
+        let (collection, ..) = with_camera();
+        assert_eq!(collection.current().horizontal.items.len(), 1);
+        assert!(collection.current().vertical.items.is_empty());
+    }
+
+    #[test]
+    fn linked_items_share_the_source_but_not_the_placement() {
+        let (mut collection, scene, item) = with_camera();
+        let linked = collection.link(scene, item).unwrap();
+        assert_eq!(collection.link(scene, item), Err(ModelError::AlreadyLinked));
+
+        let rect = Rect {
+            x: 5.0,
+            y: 6.0,
+            width: 70.0,
+            height: 80.0,
+        };
+        collection.set_rect(scene, item, rect).unwrap();
+        collection.set_visible(scene, item, false).unwrap();
+
+        let (layout, other) = collection.item(scene, linked).unwrap();
+        assert_eq!(layout, Vertical);
+        assert_eq!(other.rect, Rect::full(Vertical));
+        assert!(other.visible);
+        assert_eq!(collection.sources().len(), 1);
+    }
+
+    #[test]
+    fn unlinking_makes_the_settings_independent() {
+        let (mut collection, scene, item) = with_camera();
+        let linked = collection.link(scene, item).unwrap();
+        let copy = collection.unlink(scene, linked).unwrap();
+        assert_eq!(collection.unlink(scene, item), Err(ModelError::NotLinked));
+
+        collection.set_muted(copy, true).unwrap();
+        let original = collection.item(scene, item).unwrap().1.source;
+        assert!(!collection.sources()[&original].muted);
+        assert_eq!(collection.sources()[&copy].name, "Camera (2)");
+    }
+
+    #[test]
+    fn removing_from_one_layout_keeps_the_other() {
+        let (mut collection, scene, item) = with_camera();
+        let linked = collection.link(scene, item).unwrap();
+        collection.remove_item(scene, item).unwrap();
+        assert!(collection.item(scene, linked).is_ok());
+        assert_eq!(collection.sources().len(), 1);
+
+        collection.remove_item(scene, linked).unwrap();
+        assert!(collection.sources().is_empty(), "nothing uses the camera");
+    }
+
+    #[test]
+    fn reordering_changes_one_layout_only() {
+        let (mut collection, scene, camera) = with_camera();
+        let logo = collection
+            .add_source(scene, Horizontal, "Logo", "image_source", Map::new())
+            .unwrap();
+        collection.link(scene, camera).unwrap();
+        collection.link(scene, logo).unwrap();
+        let before = collection.current().vertical.clone();
+
+        collection.reorder(scene, camera, Move::Front).unwrap();
+        let order: Vec<_> = collection
+            .current()
+            .horizontal
+            .items
+            .iter()
+            .map(|i| i.id)
+            .collect();
+        assert_eq!(order, [logo, camera]);
+        collection.reorder(scene, camera, Move::Forward).unwrap();
+        collection.reorder(scene, camera, Move::Back).unwrap();
+        let order: Vec<_> = collection
+            .current()
+            .horizontal
+            .items
+            .iter()
+            .map(|i| i.id)
+            .collect();
+        assert_eq!(order, [camera, logo]);
+        assert_eq!(collection.current().vertical, before);
+    }
+
+    #[test]
+    fn locked_items_cannot_move() {
+        let (mut collection, scene, item) = with_camera();
+        collection.set_locked(scene, item, true).unwrap();
+        let rect = Rect::full(Vertical);
+        assert_eq!(
+            collection.set_rect(scene, item, rect),
+            Err(ModelError::Locked)
+        );
+        collection.set_visible(scene, item, false).unwrap();
+        collection.set_locked(scene, item, false).unwrap();
+        collection.set_rect(scene, item, rect).unwrap();
+    }
+
+    #[test]
+    fn scenes_can_be_added_renamed_and_removed() {
+        let mut collection = Collection::default();
+        let first = collection.current().id;
+        assert_eq!(collection.remove_scene(first), Err(ModelError::LastScene));
+
+        let second = collection.add_scene(" Scene 1 ").unwrap();
+        assert_eq!(collection.scene(second).unwrap().name, "Scene 1 (2)");
+        assert_eq!(collection.add_scene("  "), Err(ModelError::InvalidName));
+        collection.rename_scene(second, "Scene 1 (2)").unwrap();
+        assert_eq!(collection.scene(second).unwrap().name, "Scene 1 (2)");
+
+        collection.select(second).unwrap();
+        collection.remove_scene(second).unwrap();
+        assert_eq!(collection.current().id, first);
+    }
+
+    #[test]
+    fn invalid_values_change_nothing() {
+        let (mut collection, scene, item) = with_camera();
+        let before = collection.clone();
+        let source = collection.item(scene, item).unwrap().1.source;
+        let rect = Rect {
+            width: f32::NAN,
+            ..Rect::full(Horizontal)
+        };
+        assert!(collection.set_rect(scene, item, rect).is_err());
+        assert!(collection.set_volume(source, 1.5).is_err());
+        assert!(collection.set_volume(source, f32::NAN).is_err());
+        assert!(collection.set_rotation(scene, item, f32::INFINITY).is_err());
+        assert!(collection.add_item(scene, Vertical, SourceId(99)).is_err());
+        assert_eq!(collection, before);
+    }
+
+    #[test]
+    fn repair_fixes_a_damaged_collection() {
+        let (mut collection, scene, _) = with_camera();
+        collection.sources.clear();
+        collection.current = SceneId(77);
+        collection.next_id = 0;
+        assert!(collection.repair());
+        assert_eq!(collection.current().id, scene);
+        assert!(collection.current().horizontal.items.is_empty());
+        assert_ne!(collection.add_scene("New").unwrap(), scene);
+
+        collection.scenes.clear();
+        assert!(!collection.repair());
+    }
+}

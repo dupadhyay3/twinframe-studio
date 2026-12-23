@@ -21,3 +21,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: scripts fetch the pinned OBS Studio 33.0.3 source and build `libobs` and its modules (TEC-02, PLG-08).
 - Development: Rust can start and stop `libobs` through generated bindings and a safe wrapper (TEC-01, TEC-02, TEC-04).
 - Development: Windows and macOS builds, lint and tests run automatically on every push (PLT-01, PLT-02).
+- Development: a tested scene model with separate horizontal and vertical layouts, linked sources, undo and safe saving (ORI-02 to ORI-05, EDT-03 to EDT-05, EDT-10, SRC-01, SRC-07, UX-03).
