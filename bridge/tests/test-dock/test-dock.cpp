@@ -7,6 +7,8 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
+#include <thread>
+
 OBS_DECLARE_MODULE()
 
 namespace {
@@ -33,8 +35,29 @@ void onEvent(obs_frontend_event event, void *)
 
 } // namespace
 
+// Plugins use this to change their widgets from another thread.
+bool tasksWork()
+{
+	bool onWindowThread = false;
+	const auto check = [](void *result) {
+		*static_cast<bool *>(result) = obs_in_task_thread(OBS_TASK_UI);
+	};
+	obs_queue_task(OBS_TASK_UI, check, &onWindowThread, true);
+	std::thread([] {
+		const auto log = [](void *) {
+			blog(LOG_INFO, "[test-dock] task on the window thread: %s",
+			     obs_in_task_thread(OBS_TASK_UI) ? "yes" : "no");
+		};
+		obs_queue_task(OBS_TASK_UI, log, nullptr, true);
+	}).detach();
+	return onWindowThread;
+}
+
 bool obs_module_load(void)
 {
+	if (!tasksWork()) {
+		return false;
+	}
 	auto *widget = new QWidget;
 	auto *layout = new QVBoxLayout(widget);
 	label = new QLabel(QStringLiteral("Current scene: none"));

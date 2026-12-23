@@ -23,7 +23,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Listen to a source yourself, and delay its sound to match the picture (AUD-04).
 - A short setup when the app first starts (UI-02).
 - Processor, memory and late frames in the status bar (UX-10).
-- Docks from OBS plugins, beside the main screen. Plugins can switch scenes and start or stop outputs (PLG-00, PLG-02, PLG-10).
+- Docks from OBS plugins, beside the main screen. Plugins can switch scenes, start or stop outputs, and update their docks from background work (PLG-00, PLG-02, PLG-10).
 - Keyboard shortcuts that also work while a game is in front: go live, end the stream, record, save the replay, show a scene, and mute, hold to talk or hold to mute for each sound (UX-02, AUD-08).
 - Log files of the last 10 starts, and a page in the settings that shows the newest one (UX-11).
 - A test of your computer in the first setup, which finds the best encoder and quality it can stream (UX-01, LOW-01, LOW-02).

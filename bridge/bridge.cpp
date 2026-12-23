@@ -1,10 +1,13 @@
 #include "bridge.h"
 #include "main-window.hpp"
 
+#include <obs.h>
+
 #include <QApplication>
 #include <QMessageBox>
 #include <QPalette>
 #include <QStyleFactory>
+#include <QThread>
 #include <QTimer>
 
 #if defined(__linux__)
@@ -42,6 +45,16 @@ void setColours()
 	QApplication::setPalette(palette);
 }
 
+// Runs a task of a plugin on the thread of the window.
+void runTask(obs_task_t task, void *param, bool wait)
+{
+	Qt::ConnectionType type = Qt::AutoConnection;
+	if (wait && QThread::currentThread() != app->thread()) {
+		type = Qt::BlockingQueuedConnection;
+	}
+	QMetaObject::invokeMethod(app, [task, param] { task(param); }, type);
+}
+
 } // namespace
 
 void tf_app_create(void)
@@ -77,6 +90,7 @@ void tf_app_destroy(void)
 
 bool tf_window_create(const char *qml_path, bool safe_mode)
 {
+	obs_set_ui_task_handler(runTask);
 	window = new MainWindow(QString::fromUtf8(qml_path), safe_mode);
 	return window->qmlLoaded();
 }
