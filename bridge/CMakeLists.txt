@@ -23,7 +23,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Quick QuickWidgets)
 if(WIN32 OR APPLE)
   set(config_dir "/${OBS_BUILD_CONFIG}")
 endif()
-file(GLOB prebuilt_includes "${OBS_SOURCE_DIR}/.deps/obs-deps-*/include")
+file(GLOB prebuilt_includes "${OBS_SOURCE_DIR}/.deps/obs-deps-[0-9]*/include")
 
 add_library(obs-libs INTERFACE)
 target_include_directories(

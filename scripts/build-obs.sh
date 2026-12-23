@@ -54,8 +54,8 @@ for helper in $helpers; do
 done
 
 # OBS copies these when it builds its window. `obs.dll` does not load without
-# them.
+# them. The digit leaves out the Qt of OBS, which would replace that of the app.
 if [[ $preset == windows-x64 ]]; then
-  cp vendor/obs-studio/.deps/obs-deps-*-x64/bin/*.dll \
+  cp vendor/obs-studio/.deps/obs-deps-[0-9]*-x64/bin/*.dll \
     build/obs/rundir/RelWithDebInfo/bin/64bit/
 fi

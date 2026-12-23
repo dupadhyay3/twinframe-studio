@@ -44,7 +44,15 @@ JSON
 
 # Adds an empty scene after half of the time, and shows it.
 "$app" --settings-folder "$folder" --smoke-test 24000 --record \
-  ${arguments[@]+"${arguments[@]}"}
+  ${arguments[@]+"${arguments[@]}"} || {
+  code=$?
+  echo "error: the app ended with code $code" >&2
+  # Windows does not say which library is missing.
+  if [[ $(uname -s) == MINGW* ]]; then
+    ldd "$app" | grep -vi ' => /c/windows/' >&2 || true
+  fi
+  exit 1
+}
 
 ffmpeg=${FFMPEG:-ffmpeg}
 # Checks the colour of a part of the picture at a time.
