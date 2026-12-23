@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the built app with a red source, records both layouts, and checks the
-# files. On Windows and macOS a blue web page covers the right half.
+# window and the files. On Windows and macOS a blue web page covers the right
+# half. Nothing may cover the window.
 #
 # Usage: scripts/test-app.sh APP [PLUGIN]
 # FFMPEG is the FFmpeg program to use. The app's files stay in build/test-app.
@@ -42,6 +43,20 @@ cat > "$folder/collections/Default.json" << 'JSON'
   "current": 5, "next_id": 20}}
 JSON
 
+echo '{"format": 1, "data": {"setup_done": true}}' > "$folder/preferences.json"
+
+ffmpeg=${FFMPEG:-ffmpeg}
+picture=$folder/window.png
+take_picture() {
+  case $(uname -s) in
+    Linux) "$ffmpeg" -v error -f x11grab -i "$DISPLAY" -frames:v 1 "$picture" ;;
+    Darwin) screencapture -x "$picture" ;;
+    *) "$ffmpeg" -v error -f gdigrab -i desktop -frames:v 1 "$picture" ;;
+  esac
+}
+(sleep 9 && take_picture) &
+camera=$!
+
 # Adds an empty scene after half of the time, and shows it.
 "$app" --settings-folder "$folder" --smoke-test 24000 --record \
   ${arguments[@]+"${arguments[@]}"} || {
@@ -54,7 +69,25 @@ JSON
   exit 1
 }
 
-ffmpeg=${FFMPEG:-ffmpeg}
+# Counts the pixels of the screen that have about this colour.
+count() { # RED GREEN BLUE
+  "$ffmpeg" -v error -i "$picture" -vf scale=640:-2:flags=neighbor -f rawvideo \
+    -pix_fmt rgb24 - | od -An -v -tu1 | tr -s ' \n' '\n\n' | grep . |
+    awk -v r="$1" -v g="$2" -v b="$3" '
+      function near(a, b) { return a - b < 40 && b - a < 40 }
+      { part[NR % 3] = $1 }
+      NR % 3 == 0 && near(part[1], r) && near(part[2], g) && near(part[0], b) { found++ }
+      END { print found + 0 }'
+}
+wait "$camera"
+buttons=$(count 108 99 255)
+preview=$(count 255 0 0)
+echo "The window: $buttons points of buttons, $preview points of the red source"
+if ((buttons < 300 || preview < 3000)); then
+  echo "error: the window is not drawn" >&2
+  exit 1
+fi
+
 # Checks the colour of a part of the picture at a time.
 check() { # FILE SECONDS CROP RED GREEN BLUE
   local colour wanted=("${@:4}") index

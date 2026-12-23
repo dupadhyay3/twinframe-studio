@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QMessageBox>
 #include <QPalette>
+#include <QQuickWindow>
 #include <QStyleFactory>
 #include <QStyleHints>
 #include <QThread>
@@ -13,7 +14,6 @@
 
 #if defined(__linux__)
 #include <obs-nix-platform.h>
-#include <QQuickWindow>
 #include <qguiapplication_platform.h>
 #endif
 
@@ -81,10 +81,11 @@ void tf_app_create(void)
 #if defined(__linux__)
 	// The preview only supports X11 on Linux.
 	qputenv("QT_QPA_PLATFORM", "xcb");
-	// libobs and Qt would both change the OpenGL context of this thread, and Qt
-	// crashes. On Windows and macOS, Qt uses Direct3D and Metal instead.
-	QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 #endif
+	// With Direct3D, the interface stays blank on some computers. With OpenGL,
+	// libobs and Qt both change the context of this thread, and Qt crashes. This
+	// also leaves the graphics card to the game and the stream.
+	QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 #if defined(__APPLE__)
 	createMacApplication();
 #endif
