@@ -32,6 +32,13 @@ pub use video::{Gpu, VideoError, VideoSettings};
 
 use std::ffi::{CStr, CString, c_char};
 
+/// The bits of C flags. The type of a C enum is signed on Windows only, so this
+/// cast looks unnecessary elsewhere.
+#[allow(clippy::unnecessary_cast)]
+fn flag_bits(flags: obs_sys::obs_canvas_flags::Type) -> u32 {
+    flags as u32
+}
+
 /// Text for `libobs`. Null characters cannot be passed on, so they are dropped.
 fn c_text(text: &str) -> CString {
     CString::new(text.replace('\0', "")).expect("nulls were removed")

@@ -64,8 +64,28 @@ jobs:
       - name: Fetch OBS Studio
         run: scripts/fetch-obs.sh
 
+      # OBS only changes with these scripts, and takes most of the time.
+      - name: Look for an earlier build of OBS
+        id: obs
+        uses: actions/cache/restore@v4
+        with:
+          path: &obs-files |
+            build/obs
+            vendor/obs-studio/.deps
+            !build/obs/**/*.obj
+            !build/obs/**/*.o
+          key: obs-${{ runner.os }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh') }}
+
       - name: Build libobs and modules
+        if: steps.obs.outputs.cache-hit != 'true'
         run: scripts/build-obs.sh
+
+      - name: Keep the build of OBS
+        if: steps.obs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *obs-files
+          key: ${{ steps.obs.outputs.cache-primary-key }}
 
       - name: Format
         run: cargo fmt --check

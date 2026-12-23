@@ -82,6 +82,11 @@ fn generate(source: &Path, header: &Path, config_dir: &Path) {
         )
         .clang_arg(format!("-I{}", source.join("libobs").display()))
         .clang_arg(format!("-I{}", config_dir.display()));
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+        // An inline function in `util_uint64.h` uses `_udiv128`, which only the
+        // Microsoft compiler knows. The bindings do not include it.
+        builder = builder.clang_arg("-Wno-error=implicit-function-declaration");
+    }
     // Headers such as SIMDe.
     for dir in prebuilt(source, "include") {
         builder = builder.clang_arg(format!("-I{}", dir.display()));

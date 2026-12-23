@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-use crate::{Obs, c_text};
+use crate::{Obs, c_text, flag_bits};
 
 /// A key with the modifier keys that must be held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +35,7 @@ impl KeyCombination {
         ]
         .into_iter()
         .filter(|(held, _)| *held)
-        .fold(0, |all, (_, flag)| all | flag);
+        .fold(0, |all, (_, flag)| all | flag_bits(flag));
         (key != obs_sys::obs_key::OBS_KEY_NONE).then_some(Self { key, modifiers })
     }
 }

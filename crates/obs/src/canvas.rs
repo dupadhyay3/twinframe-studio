@@ -1,6 +1,6 @@
 use std::{ffi::c_void, ptr, ptr::NonNull};
 
-use crate::{Obs, Scene, Source, VideoSettings, c_text};
+use crate::{Obs, Scene, Source, VideoSettings, c_text, flag_bits};
 
 /// A picture that scenes are drawn on. Every canvas adds to the same audio mix.
 #[derive(Debug)]
@@ -26,10 +26,9 @@ impl Obs {
 
         let name = c_text(name);
         let mut info = settings.info();
+        let flags = flag_bits(ACTIVATE | MIX_AUDIO | SCENE_REF);
         // SAFETY: the core is running and `libobs` copies the name and `info`.
-        let raw = unsafe {
-            obs_sys::obs_canvas_create(name.as_ptr(), &mut info, ACTIVATE | MIX_AUDIO | SCENE_REF)
-        };
+        let raw = unsafe { obs_sys::obs_canvas_create(name.as_ptr(), &mut info, flags) };
         let canvas = Canvas {
             raw: NonNull::new(raw)?,
             core: self.clone(),
