@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      # The same runners as the pinned OBS release.
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-2025-vs2026
+          - name: macOS arm64
+            os: macos-26
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select Xcode 26.5
+        if: runner.os == 'macOS'
+        run: sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer
+
+      - name: Fetch OBS Studio
+        run: scripts/fetch-obs.sh
+
+      - name: Build libobs and modules
+        run: scripts/build-obs.sh
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            export PATH="$PWD/build/obs/rundir/RelWithDebInfo/bin/64bit:$PATH"
+          fi
+          cargo test --workspace --locked
