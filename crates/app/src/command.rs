@@ -186,6 +186,10 @@ pub enum Command {
         filter: FilterId,
         on: bool,
     },
+    /// Whether the current scene has its own transition (VID-10).
+    SetOwnTransition {
+        on: bool,
+    },
     SetTransition {
         kind: String,
         duration_ms: u32,

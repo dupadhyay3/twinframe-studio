@@ -1,5 +1,6 @@
 use std::{
     ffi::c_char,
+    mem::ManuallyDrop,
     ptr::{self, NonNull},
 };
 
@@ -169,6 +170,20 @@ impl Source {
 
     pub fn as_ptr(&self) -> *mut obs_sys::obs_source_t {
         self.raw.as_ptr()
+    }
+}
+
+impl Source {
+    /// Lets go of the source, but not everyone else who holds it. A canvas keeps
+    /// showing it until it gets something else.
+    pub fn release(self) {
+        let this = ManuallyDrop::new(self);
+        // SAFETY: the source is alive, and this matches `new`. Nothing uses
+        // `this` again, so `core` is moved out only once.
+        unsafe {
+            obs_sys::obs_source_release(this.as_ptr());
+            drop(ptr::read(&this.core));
+        }
     }
 }
 

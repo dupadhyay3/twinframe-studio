@@ -22,7 +22,7 @@ Section {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: change.top
+        anchors.bottom: own.top
         anchors.bottomMargin: 6
         clip: true
         model: Backend.scenes.length
@@ -91,7 +91,24 @@ Section {
         }
     }
 
-    // How one scene becomes the next (VID-03).
+    // How one scene becomes the next (VID-03, VID-10).
+    Check {
+        id: own
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: change.top
+        anchors.bottomMargin: 4
+        text: "Own change for this scene"
+        checked: Backend.transition.own
+        onToggled: {
+            Backend.run("setOwnTransition", {
+                on: checked
+            });
+            checked = Qt.binding(() => Backend.transition.own);
+        }
+    }
+
     RowLayout {
         id: change
 
@@ -117,7 +134,7 @@ Section {
 
         NumberField {
             Layout.preferredWidth: 52
-            visible: Backend.transition.hasForm
+            visible: !Backend.transition.isCut
             number: Backend.transition.durationMs
             minimum: 50
             maximum: 20000

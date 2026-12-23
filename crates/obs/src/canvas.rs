@@ -101,7 +101,17 @@ extern "C" fn change(changes: *mut c_void) {
             } else {
                 let shown = obs_sys::obs_canvas_get_channel(change.canvas, 0);
                 if shown != change.transition {
-                    obs_sys::obs_transition_set(change.transition, shown);
+                    let is_transition = !shown.is_null()
+                        && obs_sys::obs_source_get_type(shown)
+                            == obs_sys::obs_source_type::OBS_SOURCE_TYPE_TRANSITION;
+                    if is_transition {
+                        // Takes over its scene, so that the old one can go.
+                        let scene = obs_sys::obs_transition_get_active_source(shown);
+                        obs_sys::obs_transition_set(change.transition, scene);
+                        obs_sys::obs_source_release(scene);
+                    } else {
+                        obs_sys::obs_transition_set(change.transition, shown);
+                    }
                     obs_sys::obs_canvas_set_channel(change.canvas, 0, change.transition);
                 }
                 obs_sys::obs_source_release(shown);

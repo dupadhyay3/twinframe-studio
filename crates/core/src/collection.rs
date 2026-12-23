@@ -179,6 +179,14 @@ pub struct Transition {
 impl Transition {
     /// Shows the next scene at once.
     pub const CUT: &'static str = "cut_transition";
+
+    fn checked(self) -> Result<Self, ModelError> {
+        if (50..=20_000).contains(&self.duration_ms) {
+            Ok(self)
+        } else {
+            Err(ModelError::InvalidValue)
+        }
+    }
 }
 
 impl Default for Transition {
@@ -339,6 +347,9 @@ pub struct Scene {
     /// Shows the scene (UX-02).
     #[serde(default)]
     pub hotkey: Option<Shortcut>,
+    /// How this scene appears, instead of like the others (VID-10).
+    #[serde(default)]
+    pub transition: Option<Transition>,
 }
 
 impl Scene {
@@ -398,6 +409,7 @@ impl Default for Collection {
                 horizontal: Group::default(),
                 vertical: Group::default(),
                 hotkey: None,
+                transition: None,
             }],
             sources: BTreeMap::new(),
             global_audio: Vec::new(),
@@ -453,6 +465,7 @@ impl Collection {
             horizontal: Group::default(),
             vertical: Group::default(),
             hotkey: None,
+            transition: None,
         });
         Ok(id)
     }
@@ -526,6 +539,7 @@ impl Collection {
             horizontal: Group::default(),
             vertical: Group::default(),
             hotkey: None,
+            transition: None,
         });
         id
     }
@@ -1190,10 +1204,23 @@ impl Collection {
     }
 
     pub fn set_transition(&mut self, transition: Transition) -> Result<(), ModelError> {
-        if !(50..=20_000).contains(&transition.duration_ms) {
-            return Err(ModelError::InvalidValue);
-        }
-        self.transition = transition;
+        self.transition = transition.checked()?;
+        Ok(())
+    }
+
+    /// How a scene appears.
+    pub fn transition_to<'a>(&'a self, scene: &'a Scene) -> &'a Transition {
+        scene.transition.as_ref().unwrap_or(&self.transition)
+    }
+
+    /// Gives a scene its own transition, or `None` for the one of all scenes.
+    pub fn set_scene_transition(
+        &mut self,
+        id: SceneId,
+        transition: Option<Transition>,
+    ) -> Result<(), ModelError> {
+        let transition = transition.map(Transition::checked).transpose()?;
+        self.scene_mut(id)?.transition = transition;
         Ok(())
     }
 
@@ -1728,5 +1755,30 @@ mod tests {
         assert_eq!(collection.sources()[&mic].tracks, 0b101);
         collection.set_track(mic, 0, false).unwrap();
         assert_eq!(collection.sources()[&mic].tracks, 0b100);
+    }
+
+    #[test]
+    fn a_scene_can_have_its_own_transition() {
+        let mut collection = Collection::default();
+        let scene = collection.current().id;
+        let cut = Transition {
+            kind: Transition::CUT.into(),
+            ..Transition::default()
+        };
+        collection
+            .set_scene_transition(scene, Some(cut.clone()))
+            .unwrap();
+        assert_eq!(*collection.transition_to(collection.current()), cut);
+        let endless = Transition {
+            duration_ms: 1_000_000,
+            ..cut
+        };
+        assert_eq!(
+            collection.set_scene_transition(scene, Some(endless)),
+            Err(ModelError::InvalidValue)
+        );
+        collection.set_scene_transition(scene, None).unwrap();
+        let shared = collection.transition().clone();
+        assert_eq!(*collection.transition_to(collection.current()), shared);
     }
 }

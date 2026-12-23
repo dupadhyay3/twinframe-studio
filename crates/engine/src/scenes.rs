@@ -145,7 +145,6 @@ impl Scenes {
             }
         }
 
-        self.apply_transition(core, model.transition());
         if let Some(mut held) = self.held.take() {
             if held.live.is_none() {
                 held.live = LiveScene::new(canvases, &held.model);
@@ -159,12 +158,18 @@ impl Scenes {
             Some(held) => Shown::Held(held.number),
             None => Shown::Scene(model.current().id),
         };
-        if self.shown != Some(current) {
+        let on_air = self
+            .held
+            .as_ref()
+            .map_or(model.current(), |held| &held.model);
+        let transition = model.transition_to(on_air).clone();
+        let is_replaced = self.apply_transition(core, &transition);
+        if self.shown != Some(current) || is_replaced {
             let scene = |layout: Layout| match &self.held {
                 Some(held) => Some(&held.live.as_ref()?.groups[layout as usize].scene),
                 None => self.scene(model.current().id, layout),
             };
-            let duration = model.transition().duration_ms;
+            let duration = transition.duration_ms;
             let show = Layout::ALL.map(|layout| Show {
                 canvas: &canvases[layout as usize],
                 scene: scene(layout),
@@ -279,34 +284,37 @@ impl Scenes {
             .map(|live| &live.source)
     }
 
-    fn apply_transition(&mut self, core: &Obs, model: &Transition) {
-        if model.kind == Transition::CUT {
-            self.transition = None;
-            return;
-        }
-        match &mut self.transition {
-            Some(live) if live.kind == model.kind => {
-                if live.settings != model.settings {
-                    for source in &live.sources {
-                        source.reset(&data(&model.settings));
-                    }
-                    live.settings.clone_from(&model.settings);
+    /// Returns whether the canvases need another transition from now on.
+    fn apply_transition(&mut self, core: &Obs, model: &Transition) -> bool {
+        if let Some(live) = &mut self.transition
+            && live.kind == model.kind
+        {
+            if live.settings != model.settings {
+                for source in &live.sources {
+                    source.reset(&data(&model.settings));
                 }
+                live.settings.clone_from(&model.settings);
             }
-            _ => {
-                let new = |name| {
-                    obs::Source::new_private(core, &model.kind, name, &data(&model.settings))
-                };
-                self.transition =
-                    new("Horizontal")
-                        .zip(new("Vertical"))
-                        .map(|(horizontal, vertical)| LiveTransition {
-                            kind: model.kind.clone(),
-                            settings: model.settings.clone(),
-                            sources: [horizontal, vertical],
-                        });
-            }
+            return false;
         }
+        let new = |name| {
+            let is_cut = model.kind == Transition::CUT;
+            (!is_cut)
+                .then(|| obs::Source::new_private(core, &model.kind, name, &data(&model.settings)))
+                .flatten()
+        };
+        let pair = new("Horizontal").zip(new("Vertical"));
+        let new = pair.map(|(horizontal, vertical)| LiveTransition {
+            kind: model.kind.clone(),
+            settings: model.settings.clone(),
+            sources: [horizontal, vertical],
+        });
+        let is_changed = self.transition.is_some() || new.is_some();
+        if let Some(old) = std::mem::replace(&mut self.transition, new) {
+            // The canvases show it until they get the new one.
+            old.sources.into_iter().for_each(obs::Source::release);
+        }
+        is_changed
     }
 
     pub(crate) fn clear(&mut self, core: &Obs, canvases: &[Canvas; 2]) {

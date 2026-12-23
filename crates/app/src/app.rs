@@ -1,7 +1,9 @@
 //! The state behind the main window, and what each command does to it.
 
 use std::{
-    env, fs,
+    env,
+    ffi::c_void,
+    fs,
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -96,6 +98,8 @@ pub struct Studio {
 pub struct Form {
     pub target: Target,
     pub properties: Properties,
+    /// What the properties belong to. They must not be used with another.
+    owner: *const c_void,
 }
 
 /// Applies a new width or height to both sides, because turned items of a group
@@ -158,7 +162,7 @@ impl Target {
                 let mut filters = model.sources().get(&source)?.filters.iter();
                 &filters.find(|f| f.id == filter)?.settings
             }
-            Self::Transition => &model.transition().settings,
+            Self::Transition => &model.transition_to(model.current()).settings,
         })
     }
 
@@ -170,11 +174,21 @@ impl Target {
         match self {
             Self::Source(source) => model.set_source_settings(source, settings),
             Self::Filter(source, filter) => model.set_filter_settings(source, filter, settings),
-            Self::Transition => model.set_transition(Transition {
-                settings,
-                ..model.transition().clone()
-            }),
+            Self::Transition => {
+                let old = model.transition_to(model.current()).clone();
+                set_transition(model, Transition { settings, ..old })
+            }
         }
+    }
+}
+
+/// Changes the transition of the current scene, or that of all scenes if it has
+/// none of its own.
+fn set_transition(model: &mut Collection, transition: Transition) -> Result<(), ModelError> {
+    if model.current().transition.is_some() {
+        model.set_scene_transition(model.current().id, Some(transition))
+    } else {
+        model.set_transition(transition)
     }
 }
 
@@ -507,19 +521,24 @@ impl App {
             Command::SetTransition { kind, duration_ms } => {
                 let kind = self.known_kind(&kind)?;
                 self.edit(None, |model| {
-                    let old = model.transition();
+                    let old = model.transition_to(model.current());
                     let settings = if old.kind == kind {
                         old.settings.clone()
                     } else {
                         Map::new()
                     };
-                    model.set_transition(Transition {
+                    let transition = Transition {
                         kind,
                         duration_ms,
                         settings,
-                    })
+                    };
+                    set_transition(model, transition)
                 })
             }
+            Command::SetOwnTransition { on } => self.edit(None, |model| {
+                let own = on.then(|| model.transition_to(model.current()).clone());
+                model.set_scene_transition(scene, own)
+            }),
 
             Command::AddGlobalAudio { kind, label } => {
                 let kind = self.known_kind(&kind)?;
@@ -726,6 +745,10 @@ impl App {
         // First, so that a push-to-talk microphone is never heard too early.
         self.engine.set_silent(self.hotkeys.silent(&self.model));
         self.engine.apply(&self.model);
+        self.form.take_if(|form| {
+            let live = form.target.live(&self.engine);
+            live.is_none_or(|live| live.as_ptr().cast_const().cast() != form.owner)
+        });
         self.update_previews();
     }
 
@@ -784,11 +807,6 @@ impl App {
             && self.model.layout_of(scene, item) != Ok(self.editing)
         {
             self.deselect();
-        }
-        if let Some(form) = &self.form
-            && form.target.live(&self.engine).is_none()
-        {
-            self.form = None;
         }
     }
 
@@ -870,6 +888,8 @@ impl App {
     fn select_scene(&mut self, scene: twinframe_core::SceneId) -> Outcome {
         self.model.select(scene).map_err(text)?;
         self.view_edited();
+        // Scenes can share a transition but not its settings.
+        self.form.take_if(|form| form.target == Target::Transition);
         self.model_changed();
         Ok(())
     }
@@ -966,10 +986,13 @@ impl App {
     }
 
     fn open_form(&mut self, target: Target) {
-        self.form = target
-            .live(&self.engine)
-            .and_then(obs::Source::properties)
-            .map(|properties| Form { target, properties });
+        self.form = target.live(&self.engine).and_then(|live| {
+            Some(Form {
+                target,
+                properties: live.properties()?,
+                owner: live.as_ptr().cast(),
+            })
+        });
     }
 
     fn set_field(&mut self, name: &str, value: Value) -> Outcome {

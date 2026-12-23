@@ -29,6 +29,8 @@ QtObject {
             kind: "",
             durationMs: 300,
             choices: [],
+            own: false,
+            isCut: false,
             hasForm: false
         })
     property var savedKeys: []

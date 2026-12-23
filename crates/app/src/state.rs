@@ -7,7 +7,9 @@ use std::{
 
 use obs::{Field, FieldKind, Gpu, ListValue, PathKind, TextKind};
 use serde_json::{Map, Value, json};
-use twinframe_core::{AppAction, Collection, Layout, Shortcut, SoundAction, Source, SourceId};
+use twinframe_core::{
+    AppAction, Collection, Layout, Shortcut, SoundAction, Source, SourceId, Transition,
+};
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
@@ -311,7 +313,12 @@ impl App {
     }
 
     fn transition(&self) -> Value {
-        let transition = self.model.transition();
+        let current = self.model.current();
+        let transition = self.model.transition_to(current);
+        // In Studio Mode, the one of the edited scene may not be in use yet.
+        let is_live = self.studio.as_ref().is_none_or(|studio| {
+            current.transition.is_none() && studio.on_air.transition.is_none()
+        });
         let choices: Vec<_> = self
             .transition_kinds
             .iter()
@@ -321,7 +328,10 @@ impl App {
             "kind": transition.kind,
             "durationMs": transition.duration_ms,
             "choices": choices,
-            "hasForm": self.engine.transition().is_some(),
+            "own": current.transition.is_some(),
+            "isCut": transition.kind == Transition::CUT,
+            "hasForm": is_live
+                && self.engine.transition().and_then(obs::Source::properties).is_some(),
         })
     }
 
