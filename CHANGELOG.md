@@ -53,4 +53,5 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: scripts and automatic builds that make a Windows installer, a ZIP and a macOS disk image. They have not run yet, and the files are not signed (PLT-01, PLT-02, PLT-05).
 - Development: the automatic builds can read this repository, which uses SHA-256 objects (PLT-01, PLT-02).
 - Development: the automatic Windows build installs the ATL headers that OBS needs, and the code passes the checks of Rust 1.100 (PLT-01).
+- Development: the tests find `libobs` on macOS (PLT-02).
 - The README describes the current state.

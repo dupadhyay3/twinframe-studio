@@ -31,7 +31,7 @@ fn main() {
         "build libobs first, see AGENTS.md",
     );
 
-    link(&build, &config);
+    link(&source, &build, &config);
     generate(&source, &header, &config_dir);
 }
 
@@ -45,8 +45,9 @@ fn require(path: &Path, hint: &str) {
     println!("cargo::rerun-if-changed={}", path.display());
 }
 
-/// Links `libobs` and passes its folder to dependent crates as `DEP_OBS_LIB_DIR`.
-fn link(build: &Path, config: &str) {
+/// Links `libobs`. Dependent crates get the folders that their tests need at run
+/// time as `DEP_OBS_LIB_DIRS`.
+fn link(source: &Path, build: &Path, config: &str) {
     let os = env::var("CARGO_CFG_TARGET_OS").expect("set by Cargo");
     let dir = match os.as_str() {
         // Xcode and Visual Studio add a folder per configuration; Ninja does not.
@@ -60,7 +61,16 @@ fn link(build: &Path, config: &str) {
         println!("cargo::rustc-link-search=native={}", dir.display());
         println!("cargo::rustc-link-lib=dylib=obs");
     }
-    println!("cargo::metadata=lib_dir={}", dir.display());
+    let mut dirs = vec![dir];
+    // The FFmpeg that `libobs` uses. On Linux it is a system library.
+    dirs.extend(prebuilt(source, "lib"));
+    let paths = env::join_paths(&dirs).expect("build folders have no separators");
+    println!("cargo::metadata=lib_dirs={}", paths.display());
+    if os != "windows" {
+        for dir in dirs {
+            println!("cargo::rustc-link-arg=-Wl,-rpath,{}", dir.display());
+        }
+    }
 }
 
 fn generate(source: &Path, header: &Path, config_dir: &Path) {
@@ -72,7 +82,8 @@ fn generate(source: &Path, header: &Path, config_dir: &Path) {
         )
         .clang_arg(format!("-I{}", source.join("libobs").display()))
         .clang_arg(format!("-I{}", config_dir.display()));
-    for dir in prebuilt_includes(source) {
+    // Headers such as SIMDe.
+    for dir in prebuilt(source, "include") {
         builder = builder.clang_arg(format!("-I{}", dir.display()));
     }
     builder
@@ -94,13 +105,15 @@ fn generate(source: &Path, header: &Path, config_dir: &Path) {
         .expect("write bindings");
 }
 
-/// Headers (such as SIMDe) that the OBS build downloads on Windows and macOS.
-fn prebuilt_includes(source: &Path) -> Vec<PathBuf> {
+/// A folder of the libraries that the OBS build downloads on Windows and macOS.
+fn prebuilt(source: &Path, folder: &str) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(source.join(".deps")) else {
         return Vec::new();
     };
     entries
-        .filter_map(|entry| Some(entry.ok()?.path().join("include")))
-        .filter(|include| include.join("simde").is_dir())
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        // The others are Qt and Chromium.
+        .filter(|path| path.join("include/simde").is_dir())
+        .map(|path| path.join(folder))
         .collect()
 }
