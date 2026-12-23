@@ -444,6 +444,7 @@ impl App {
                         Category::Capture => "capture",
                         Category::Media => "media",
                         Category::Audio => "audio",
+                        Category::Other => "other",
                     },
                 })
             })

@@ -128,3 +128,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A scene collection or profile that was never changed no longer disappears when you open another one (SRC-01, UX-03).
 - Lists in the settings of a source show the right choice when nobody has changed it yet, such as "Text input mode", and say when a camera or other device is not there (SRC-02).
 - The level meters fall slowly, as in OBS. Before, they hardly showed the sound of videos and other files (AUD-01).
+- "Add a source" also lists the sources of plugins, and less common ones such as Syphon and VLC. Before, only the usual ones were there (PLG-01).

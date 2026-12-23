@@ -13,13 +13,21 @@ pub struct Source {
     core: Obs,
 }
 
-/// A type of filter or transition.
+/// A type of source, filter or transition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kind {
     pub id: String,
     /// In the interface language.
     pub name: String,
     flags: u32,
+}
+
+impl Kind {
+    /// Whether it has sound and no picture.
+    pub fn is_sound(&self) -> bool {
+        self.flags & (obs_sys::OBS_SOURCE_AUDIO | obs_sys::OBS_SOURCE_VIDEO)
+            == obs_sys::OBS_SOURCE_AUDIO
+    }
 }
 
 impl Source {
@@ -325,6 +333,12 @@ impl Obs {
         let kind = c_text(kind);
         // SAFETY: the core is running and the returned text is copied.
         unsafe { from_c(obs_sys::obs_source_get_display_name(kind.as_ptr())) }
+    }
+
+    /// The source types that loaded modules offer.
+    pub fn input_kinds(&self) -> Vec<Kind> {
+        // SAFETY: the function only writes a pointer to a constant string.
+        self.kinds(|index, id| unsafe { obs_sys::obs_enum_input_types(index, id) })
     }
 
     /// The filter types that loaded modules offer.

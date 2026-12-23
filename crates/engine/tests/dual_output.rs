@@ -28,7 +28,13 @@ fn records_and_streams_both_layouts() {
     let (core, mut engine, folder) = start("dual_output");
     let tone = folder.join("tone.wav");
     write_tone(&tone);
-    assert!(source_choices(&core).iter().any(|c| c.label == "Image"));
+    let choices = source_choices(&core);
+    assert!(choices.iter().any(|c| c.label == "Image"));
+    // Those of plugins too.
+    for kind in core.input_kinds() {
+        let offered = choices.iter().filter(|c| c.kind == kind.id).count();
+        assert_eq!(offered, 1, "{} is offered {offered} times", kind.id);
+    }
 
     // The camera stand-in is linked and has sound; each layout has its own colour.
     let mut model = Collection::default();

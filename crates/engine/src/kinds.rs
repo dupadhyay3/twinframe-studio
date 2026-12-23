@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use obs::Obs;
 
 /// How a source is listed in the Add source menu.
@@ -6,20 +8,23 @@ pub enum Category {
     Capture,
     Media,
     Audio,
+    /// Pictures from plugins, and less common ones.
+    Other,
 }
 
 /// One entry of the Add source menu (SRC-02 to SRC-05, SRC-09, AUD-02).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceChoice {
-    pub label: &'static str,
+    pub label: String,
     pub category: Category,
     /// The `libobs` source type.
     pub kind: String,
 }
 
-use Category::{Audio, Capture, Media};
+use Category::{Audio, Capture, Media, Other};
 
-/// Every platform is listed; only types from loaded modules are offered.
+/// The usual sources, with plain names. Every platform is listed; only types from
+/// loaded modules are offered.
 const CHOICES: &[(&str, Category, &str)] = &[
     // Windows
     ("Display", Capture, "monitor_capture"),
@@ -36,7 +41,7 @@ const CHOICES: &[(&str, Category, &str)] = &[
     ("Microphone", Audio, "coreaudio_input_capture"),
     ("Desktop audio", Audio, "sck_audio_capture"),
     // Linux
-    ("Display", Capture, "xshm_input"),
+    ("Display", Capture, "xshm_input_v2"),
     ("Window", Capture, "xcomposite_input"),
     ("Camera", Capture, "v4l2_input"),
     ("Microphone", Audio, "pulse_input_capture"),
@@ -51,21 +56,35 @@ const CHOICES: &[(&str, Category, &str)] = &[
     ("Colour", Media, "color_source"),
 ];
 
-/// The sources that this computer can add. Load the modules first.
+/// The sources that this computer can add: the usual ones, then the others and
+/// those of plugins with their own names (PLG-01). Load the modules first.
 pub fn source_choices(core: &Obs) -> Vec<SourceChoice> {
     let mut choices: Vec<SourceChoice> = Vec::new();
+    // Without those that a newer one replaces, such as the old window capture of
+    // macOS.
+    let offered = core.input_kinds();
+    let mut usual = BTreeSet::new();
     for &(label, category, kind) in CHOICES {
-        // Windows has two text sources; the first one listed is better there.
-        if choices.iter().any(|choice| choice.label == label) {
+        let latest = core.latest_source_kind(kind);
+        let Some(kind) = latest.filter(|kind| offered.iter().any(|other| other.id == *kind)) else {
             continue;
-        }
-        if let Some(kind) = core.latest_source_kind(kind) {
+        };
+        usual.insert(kind.clone());
+        // Windows has two text sources; the first one listed is better there.
+        if choices.iter().all(|choice| choice.label != label) {
             choices.push(SourceChoice {
-                label,
+                label: label.into(),
                 category,
                 kind,
             });
         }
     }
+    let others = offered.into_iter();
+    let others = others.filter(|kind| !usual.contains(&kind.id));
+    choices.extend(others.map(|kind| SourceChoice {
+        category: if kind.is_sound() { Audio } else { Other },
+        label: kind.name,
+        kind: kind.id,
+    }));
     choices
 }

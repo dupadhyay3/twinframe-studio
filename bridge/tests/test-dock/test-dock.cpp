@@ -175,11 +175,8 @@ obs_properties_t *getProperties(void *)
 	return properties;
 }
 
-void registerIfMissing()
+void registerSources()
 {
-	if (obs_source_get_display_name("browser_source")) {
-		return;
-	}
 	obs_source_info info = {};
 	info.id = "browser_source";
 	info.type = OBS_SOURCE_TYPE_INPUT;
@@ -192,6 +189,12 @@ void registerIfMissing()
 	info.video_render = draw;
 	info.mouse_click = click;
 	info.get_properties = getProperties;
+	if (!obs_source_get_display_name(info.id)) {
+		obs_register_source(&info);
+	}
+	// A type that the app does not know.
+	info.id = "test_dock_picture";
+	info.get_name = [](void *) { return "Picture of the test plugin"; };
 	obs_register_source(&info);
 }
 
@@ -264,7 +267,7 @@ void onEvent(obs_frontend_event event, void *)
 bool obs_module_load(void)
 {
 	test_camera::registerIfMissing();
-	test_page::registerIfMissing();
+	test_page::registerSources();
 	if (!tasksWork()) {
 		return false;
 	}
