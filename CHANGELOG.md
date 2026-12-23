@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Project planning documents: product features, requirements, development plan and agent instructions.
+- Project slogan: "Made by a streamer, for streamers."
+- Project name: TwinFrame Studio.
+- README with project overview, planned features and documentation links.
+- `LICENSE` file with the GPL version 2 text.

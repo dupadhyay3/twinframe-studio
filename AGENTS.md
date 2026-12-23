@@ -1,0 +1,144 @@
+# AGENTS.md
+
+> **Made by a streamer, for streamers.**
+
+Instructions for any AI coding agent or assistant working on this project.
+
+## Project
+
+**TwinFrame Studio** is an open-source (GPL v2 or later) streaming and recording app for Windows 10+ and macOS 26+. Built in Rust on `libobs`, with a Qt Quick (QML) interface. It aims to be much faster than OBS Studio, support OBS plugins, and stream horizontal and vertical layouts from one scene.
+
+## Read first
+
+1. `requirements.md`: what to build. Requirement IDs such as `ORI-02` are the reference.
+2. `plan.md`: the order of work and each milestone's exit test.
+3. `product-features.md`: background and the features found in the OBS source.
+
+If they disagree, `requirements.md` wins. Report the conflict.
+
+## Current state
+
+Planning stage: no application code yet. The next milestone is **M0** in `plan.md`. Update this section when a milestone is completed.
+
+## Code layout (planned)
+
+| Folder | Contents |
+|---|---|
+| `crates/obs-sys` | Generated `libobs` bindings |
+| `crates/obs` | Safe Rust wrapper |
+| `crates/core` | Scenes, layouts, outputs, settings |
+| `crates/frontend-api` | OBS frontend API for plugins |
+| `crates/app` | Application and UI logic |
+| `ui/` | QML screens and components |
+| `bridge/` | Minimal C++ for Qt |
+| `vendor/obs-studio` | OBS source, pinned to a release tag; do not edit without approval |
+
+## Development instructions
+
+- Before starting, check that the needed tools are installed: stable Rust, a C++ compiler (Visual Studio on Windows, Xcode on macOS), CMake, Qt 6 and Git. If one is missing, say so and ask before installing.
+- Use the Qt version that matches the pinned OBS release.
+- Pick one task from the current milestone in `plan.md`. Say what you will change before you change it.
+- Write tests along with the code.
+- Make every feature work on both Windows and macOS, or state which one is missing.
+
+## Build instructions
+
+- Build `libobs` and the OBS modules first, then the app.
+- Follow the build setup of the pinned OBS release. Do not invent build options.
+- Fix errors and new warnings before moving on. Do not hide them.
+- When a build step works, record it in this file so the next agent can repeat it.
+
+## Run instructions
+
+- Run the app after every change that affects behaviour, and check the log for errors.
+- Make sure the app can find the `libobs` libraries, modules and data files.
+- On macOS, check the screen recording, camera and microphone permissions.
+- Use a release build to measure performance.
+
+## Test instructions
+
+- Run all tests before calling a task done (see "After every task").
+- Unit-test the scene model, layout groups and settings without needing a GPU.
+- Integration-test `libobs` by creating sources and recording a short clip.
+- Check by hand: preview shows, horizontal and vertical both record, one scene switch changes both, audio stays in sync, and a plugin dock loads.
+- Test performance on the weakest PC: a 60-minute stream with under 0.5% dropped or skipped frames.
+- Use a test stream key or a local server, never a real channel key.
+- If you cannot run a test, say which one and why.
+
+## After every task (required)
+
+Do these in order. A task is not complete until it is committed.
+
+1. **Clean the code:** remove debug output, unused code and commented-out code.
+2. **Format and lint:** run the formatter and linter for every language changed (Rust, C++, QML).
+3. **Fix all lint issues.** Do not silence a rule just to pass; if an exception is needed, explain why in a comment.
+4. **Build** the project.
+5. **Test:** run all tests.
+6. **Run** the app, check the changed feature and check the log for errors.
+7. **Update `CHANGELOG.md`** (see below).
+8. **Commit** the code and its changelog entry together, only when steps 1 to 6 pass.
+
+If a step fails, fix it and start again from step 2. If you cannot complete a step, do not commit: report which step failed and why.
+
+**Changelog rules** (Keep a Changelog 1.1.0, Semantic Versioning):
+
+- Every commit adds or updates an entry under `[Unreleased]`, in that same commit.
+- Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
+- Write for users: what changed for them, in one line, with requirement IDs. Do not paste commit messages.
+- For work users cannot see (tests, refactoring, build), add a short line under `Changed`.
+- At a release, rename `[Unreleased]` to the version and date (`## [0.1.0] - YYYY-MM-DD`) and start a new `[Unreleased]`.
+
+**Commit rules:**
+
+- One task per commit.
+- Use Conventional Commits (`feat`, `fix`, `docs`, `refactor`, `test`, `build`, `chore`): say what changed and why, with the requirement IDs, for example `feat(layouts): add vertical group to scenes (ORI-02)`.
+- Never commit secrets, stream keys or build output.
+- Do not push, rewrite history or merge without permission.
+
+## How to work
+
+- Take one task at a time and name the requirement IDs it covers.
+- Read the existing code before changing it. Keep changes small and focused.
+- Check `libobs` behaviour in `vendor/obs-studio`. Do not guess function names or signatures.
+- Ask before adding a dependency, changing the architecture or changing a requirement.
+- State what you could not build, run or test. Never report an untested result as passing.
+
+## Code rules
+
+- New application code is Rust. Use C++ only in `bridge/`.
+- `unsafe` is allowed only in `obs-sys`, `obs` and FFI boundary code, with a `SAFETY:` comment.
+- Never let a Rust panic cross into C or C++.
+- Release every `libobs` reference you take; prefer RAII wrappers.
+- Never block the UI, video or audio threads.
+- Avoid copying video frames from GPU to system memory.
+
+## Compatibility rules
+
+- Do not break the `libobs` module interface or the OBS frontend API.
+- Keep a Qt Widgets main window for plugin docks and menus.
+- A change to one layout group must not change the other.
+- Audio is one mix per scene, shared by both outputs.
+
+## UI rules
+
+- Clean, consistent design using shared colour, type and spacing values.
+- Must work from 1280x720 to 4K, at 100% to 200% scaling.
+- Go Live, Record and live status are always visible.
+- Support keyboard use and plain-language labels.
+
+## Performance
+
+Measure before and after any change to capture, rendering, encoding or startup. Compare with OBS on the same machine. Weakest test PC: Intel i3 6th generation, 12 GB RAM, GeForce 920M (encode with Intel Quick Sync).
+
+## Security and licence
+
+- Never log or commit stream keys or account tokens. Store them in the OS credential store.
+- Keep copyright notices on reused code and check the licence of new dependencies.
+- Do not use the OBS name or logo as this app's branding.
+
+## Definition of done
+
+- The requirement is met and tested.
+- Lint, build, tests and a run check pass on Windows and macOS, or the gap is stated.
+- `CHANGELOG.md` is updated and the work is committed.
+- Documents are updated if behaviour or commands changed.
