@@ -45,3 +45,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: an engine that shows, records and streams both layouts at once, with one shared audio mix and separate start, stop and errors for each output. Recording and streaming are tested on Linux with x264 and a local server; hardware encoders, the replay buffer and reconnecting are not tested yet (ORI-07 to ORI-13, EDT-12, OUT-01 to OUT-06, OUT-08).
 - Development: the recording test waits for late sound, which made it fail at random on computers without a graphics card (ORI-08).
 - Development: scripts and automatic builds that make a Windows installer, a ZIP and a macOS disk image. They have not run yet, and the files are not signed (PLT-01, PLT-02, PLT-05).
+- The README describes the current state.

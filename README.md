@@ -4,9 +4,9 @@
 
 An open-source streaming and recording app for Windows and macOS. One scene, two layouts: stream horizontal, vertical or both at once.
 
-**Status: planning.** There is no working app or download yet. The features below are goals.
+**Status: early development.** The app runs on Linux for development. It has not been built or tested on Windows or macOS yet, so there is no download. The features below are goals; [CHANGELOG.md](CHANGELOG.md) lists what exists.
 
-## Planned features
+## Goals
 
 - **Horizontal and vertical streaming:** each scene has its own editable layout for each orientation, with one shared audio mix.
 - **OBS-style studio:** scenes, sources, filters, transitions, recording, replay buffer and streaming.
