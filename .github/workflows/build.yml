@@ -32,7 +32,16 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      # `actions/checkout` cannot read a repository with SHA-256 objects.
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global core.autocrlf false
+          gh auth setup-git
+          git clone --no-checkout "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git fetch origin "$GITHUB_REF"
+          git checkout --detach "$GITHUB_SHA"
 
       - name: Select Xcode 26.5
         if: runner.os == 'macOS'
