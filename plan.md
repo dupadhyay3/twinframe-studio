@@ -133,9 +133,10 @@ Work order towards the first version that can be installed and tried. Each phase
 | R | Export and import of scene collections, copies of the settings (SRC-01, acceptance 2) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
 | S | Quality and format of recordings (OUT-01, OUT-03) | Phase 2 | Done on Linux with x264; HEVC and AV1 need real graphics cards |
 | T | Changes of remote controls and plugins to scenes, sources and filters (UX-08, PLG-02) | Phase 2 | Tried by hand on Linux with `obs-websocket`; its test runs on Linux only |
-| U | User guide, list of tested plugins (PLG-06), VST 2 (AUD-06), level meters (AUD-01) | Phase 2 | Done on Linux; needs a run on GitHub Actions. Plugins from others need real computers |
-| V | Icon and version details of the app (PLT-05) | Phase 2 | Done; needs a run on GitHub Actions |
-| W | Zoom and lock of the previews, menus on the right mouse button, copies of sources, filters and scenes (EDT-01, SRC-01) | M4 | Done on Linux; pinch on a Mac trackpad needs a real one |
+| U | User guide, list of tested plugins (PLG-06), VST 2 (AUD-06), level meters (AUD-01) | Phase 2 | Tested on Windows by GitHub Actions, waiting for a Mac there. Plugins from others need real computers |
+| V | Icon and version details of the app (PLT-05) | Phase 2 | Tested on Windows by GitHub Actions, waiting for a Mac there |
+| W | Zoom and lock of the previews, menus on the right mouse button, copies of sources, filters and scenes (EDT-01, SRC-01) | M4 | Tried by hand on Linux, builds and starts on Windows by GitHub Actions; pinch on a Mac trackpad needs a real one |
+| X | Sources and events of plugins, messages with a button to the fix (PLG-01, PLG-02, UI-04) | Phase 2 | Done on Linux; new names of profiles were not tried with a plugin |
 
 ## 3. Phase 2
 
