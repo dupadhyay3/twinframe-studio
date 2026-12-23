@@ -64,6 +64,8 @@ pub struct App {
 
     pub editing: Layout,
     pub selected: Option<ItemId>,
+    /// An item whose place was copied.
+    pub copied: Option<Item>,
     preview_sizes: [(u32, u32); 2],
     drag: Option<Drag>,
     /// Imported items that wait until their source has a picture.
@@ -224,6 +226,7 @@ impl App {
             saver: Saver::new(),
             editing: Layout::Horizontal,
             selected: None,
+            copied: None,
             preview_sizes: [(1, 1); 2],
             drag: None,
             unplaced: Vec::new(),
@@ -381,6 +384,18 @@ impl App {
                 let key = format!("rotation {}", item.0);
                 self.edit(Some(key), |model| model.set_rotation(scene, item, degrees))
             }
+            Command::SetFlip { item, flip } => {
+                self.edit(None, |model| model.set_flip(scene, item, flip))
+            }
+            Command::Centre { item } => self.centre(item),
+            Command::CopyPlace { item } => {
+                self.copied = Some(self.model.item(scene, item).map_err(text)?.1.clone());
+                Ok(())
+            }
+            Command::PastePlace { item } => match self.copied.clone() {
+                Some(copied) => self.edit(None, |model| model.place_like(scene, item, &copied)),
+                None => Ok(()),
+            },
             Command::Fill { item } => match self.bundle_box(item) {
                 Some((layout, from)) => {
                     let size = (from.width as u32, from.height as u32);
@@ -991,12 +1006,32 @@ impl App {
     }
 
     fn nudge(&mut self, dx: f32, dy: f32) -> Outcome {
+        match self.selected {
+            Some(item) => self.shift(Some(format!("nudge {}", item.0)), item, dx, dy),
+            None => Ok(()),
+        }
+    }
+
+    fn centre(&mut self, item: ItemId) -> Outcome {
         let scene = self.model.current().id;
-        let Some(item) = self.selected else {
-            return Ok(());
+        let (layout, rect) = match self.bundle_box(item) {
+            Some(bundle) => bundle,
+            None => {
+                let (layout, item) = self.model.item(scene, item).map_err(text)?;
+                (layout, item.rect)
+            }
         };
+        let full = Rect::full(layout);
+        let dx = (full.width - rect.width) / 2.0 - rect.x;
+        let dy = (full.height - rect.height) / 2.0 - rect.y;
+        self.shift(None, item, dx, dy)
+    }
+
+    /// Moves an item or a group.
+    fn shift(&mut self, key: Option<String>, item: ItemId, dx: f32, dy: f32) -> Outcome {
+        let scene = self.model.current().id;
         let bundle = self.bundle_box(item);
-        self.edit(Some(format!("nudge {}", item.0)), |model| {
+        self.edit(key, |model| {
             if let Some((_, from)) = bundle {
                 let to = Rect {
                     x: from.x + dx,

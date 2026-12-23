@@ -43,6 +43,15 @@ Section {
         });
     }
 
+    function flip(side: string): void {
+        const flip = Object.assign({}, item.flip);
+        flip[side] = !flip[side];
+        Backend.run("setFlip", {
+            item: item.id,
+            flip: flip
+        });
+    }
+
     ScrollView {
         id: scroll
 
@@ -152,6 +161,56 @@ Section {
                     iconName: "fill"
                     help: "Use the whole picture area"
                     onClicked: Backend.run("fill", {
+                        item: root.item.id
+                    })
+                }
+            }
+
+            RowLayout {
+                visible: root.showPlace
+                enabled: !(root.item?.locked ?? true)
+                opacity: enabled ? 1 : 0.5
+                spacing: 4
+
+                IconButton {
+                    iconName: "centre"
+                    help: "Move to the middle"
+                    onClicked: Backend.run("centre", {
+                        item: root.item.id
+                    })
+                }
+
+                IconButton {
+                    visible: !root.isGroup
+                    iconName: "flipAcross"
+                    help: "Flip left and right"
+                    colour: root.item?.flip?.across ? Theme.accent : Theme.text
+                    onClicked: root.flip("across")
+                }
+
+                IconButton {
+                    visible: !root.isGroup
+                    iconName: "flipDown"
+                    help: "Flip top and bottom"
+                    colour: root.item?.flip?.down ? Theme.accent : Theme.text
+                    onClicked: root.flip("down")
+                }
+
+                IconButton {
+                    visible: !root.isGroup
+                    iconName: "copy"
+                    help: "Copy this place, size, crop and turn"
+                    onClicked: Backend.run("copyPlace", {
+                        item: root.item.id
+                    })
+                }
+
+                IconButton {
+                    visible: !root.isGroup
+                    enabled: Backend.placeCopied
+                    iconName: "paste"
+                    help: "Use the copied place"
+                    onClicked: Backend.run("pastePlace", {
                         item: root.item.id
                     })
                 }

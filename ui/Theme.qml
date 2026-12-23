@@ -43,6 +43,11 @@ QtObject {
             settings: "M4 7H13M17 7H20M4 17H7M11 17H20M13 7A2 2 0 1 0 17 7A2 2 0 1 0 13 7M7 17A2 2 0 1 0 11 17A2 2 0 1 0 7 17",
             check: "M5 13L10 18L19 7",
             close: "M6 6L18 18M18 6L6 18",
+            centre: "M12 3V8M12 16V21M3 12H8M16 12H21M10 12A2 2 0 1 0 14 12A2 2 0 1 0 10 12",
+            flipAcross: "M12 3V21M9 7L3 17H9ZM15 7L21 17H15Z",
+            flipDown: "M3 12H21M7 9L17 3V9ZM7 15L17 21V15Z",
+            copy: "M9 9H20V20H9ZM6 15H4V4H15V6",
+            paste: "M8 5H5V21H19V5H16M8 3H16V7H8Z",
             fill: "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15",
             replay: "M5 12A7 7 0 1 0 8 6.3M8 2V7H13",
             edit: "M5 19L6 15L16 5L19 8L9 18Z"

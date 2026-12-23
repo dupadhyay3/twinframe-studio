@@ -104,6 +104,15 @@ pub struct Crop {
     pub bottom: u32,
 }
 
+/// Mirrors a picture inside its box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Flip {
+    /// Changes left and right.
+    pub across: bool,
+    /// Changes top and bottom.
+    pub down: bool,
+}
+
 /// A camera, image or other input. Settings belong to the source, so linked
 /// items share them; placement belongs to the [`Item`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -201,6 +210,8 @@ pub struct Item {
     /// Degrees clockwise.
     #[serde(default)]
     pub rotation: f32,
+    #[serde(default)]
+    pub flip: Flip,
     pub visible: bool,
     pub locked: bool,
     /// The [`Bundle`] that it is part of.
@@ -572,6 +583,7 @@ impl Collection {
             rect: Rect::full(layout),
             crop: Crop::default(),
             rotation: 0.0,
+            flip: Flip::default(),
             visible: true,
             locked: false,
             bundle: None,
@@ -898,6 +910,30 @@ impl Collection {
             return Err(ModelError::InvalidValue);
         }
         self.unlocked_item(scene, item)?.rotation = degrees.rem_euclid(360.0);
+        Ok(())
+    }
+
+    pub fn set_flip(&mut self, scene: SceneId, item: ItemId, flip: Flip) -> Result<(), ModelError> {
+        self.unlocked_item(scene, item)?.flip = flip;
+        Ok(())
+    }
+
+    /// Gives an item the place, crop, rotation and flip of another one, which
+    /// can be in another scene or layout.
+    pub fn place_like(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        other: &Item,
+    ) -> Result<(), ModelError> {
+        let item = self.unlocked_item(scene, item)?;
+        *item = Item {
+            rect: other.rect,
+            crop: other.crop,
+            rotation: other.rotation,
+            flip: other.flip,
+            ..item.clone()
+        };
         Ok(())
     }
 
@@ -1391,6 +1427,29 @@ mod tests {
         collection.remove_item(scene, bundle).unwrap();
         assert_eq!(names(&collection), ["a", "c"]);
         assert_eq!(collection.sources().len(), 2);
+    }
+
+    #[test]
+    fn an_item_can_get_the_place_of_another() {
+        let (mut collection, scene, item) = with_camera();
+        let linked = collection.link(scene, item).unwrap();
+        let flip = Flip {
+            across: true,
+            down: false,
+        };
+        collection.set_flip(scene, item, flip).unwrap();
+        collection.set_rotation(scene, item, 90.0).unwrap();
+        collection.set_visible(scene, item, false).unwrap();
+        let copied = collection.item(scene, item).unwrap().1.clone();
+        collection.place_like(scene, linked, &copied).unwrap();
+
+        let (_, other) = collection.item(scene, linked).unwrap();
+        assert_eq!((other.id, other.visible), (linked, true));
+        assert_eq!((other.flip, other.rotation), (flip, 90.0));
+        assert_eq!(other.rect, Rect::full(Horizontal));
+        collection.set_locked(scene, linked, true).unwrap();
+        let refused = collection.place_like(scene, linked, &copied);
+        assert_eq!(refused, Err(ModelError::Locked));
     }
 
     #[test]

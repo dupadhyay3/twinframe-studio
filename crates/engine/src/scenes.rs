@@ -450,6 +450,7 @@ fn placement(item: &Item) -> Placement {
         rect: [rect.x, rect.y, rect.width, rect.height],
         rotation: item.rotation,
         crop: [crop.left, crop.top, crop.right, crop.bottom],
+        flip: [item.flip.across, item.flip.down],
     }
 }
 

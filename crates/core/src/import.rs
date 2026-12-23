@@ -9,8 +9,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::{
-    Collection, Crop, Filter, Item, ItemId, Layout, ModelError, Rect, SceneId, Source, SourceId,
-    Transition,
+    Collection, Crop, Filter, Flip, Item, ItemId, Layout, ModelError, Rect, SceneId, Source,
+    SourceId, Transition,
     edit::{Point, rotate},
 };
 
@@ -55,18 +55,38 @@ impl Unplaced {
             width as f32 * self.scale.0.abs(),
             height as f32 * self.scale.1.abs(),
         );
-        (size.0 > 0.0 && size.1 > 0.0)
-            .then(|| aligned(self.position, size, self.align, self.rotation))
+        let align = flipped_align(self.align, self.scale);
+        (size.0 > 0.0 && size.1 > 0.0).then(|| aligned(self.position, size, align, self.rotation))
+    }
+}
+
+const LEFT: u32 = 1;
+const RIGHT: u32 = 2;
+const TOP: u32 = 4;
+const BOTTOM: u32 = 8;
+
+/// OBS mirrors an item without a box around the point that its alignment names,
+/// so it ends up on the other side of that point.
+fn flipped_align(align: u32, scale: Point) -> u32 {
+    let swap = |align: u32, both: u32| match align & both {
+        0 => align,
+        one => align & !both | both & !one,
+    };
+    let align = if scale.0 < 0.0 {
+        swap(align, LEFT | RIGHT)
+    } else {
+        align
+    };
+    if scale.1 < 0.0 {
+        swap(align, TOP | BOTTOM)
+    } else {
+        align
     }
 }
 
 /// OBS turns an item around the point that its alignment names, and this app
 /// around the middle.
 fn aligned(position: Point, (width, height): Point, align: u32, rotation: f32) -> Rect {
-    const LEFT: u32 = 1;
-    const RIGHT: u32 = 2;
-    const TOP: u32 = 4;
-    const BOTTOM: u32 = 8;
     let side = |before, after, size: f32| match (align & before != 0, align & after != 0) {
         (true, _) => size / 2.0,
         (_, true) => -size / 2.0,
@@ -495,6 +515,11 @@ impl<'a> Importer<'a> {
         // These only fail for items that do not exist, or broken numbers.
         let _ = self.collection.set_crop(scene, id, crop);
         let _ = self.collection.set_rotation(scene, id, item.rot);
+        let flip = Flip {
+            across: item.scale.x < 0.0,
+            down: item.scale.y < 0.0,
+        };
+        let _ = self.collection.set_flip(scene, id, flip);
         let _ = self.collection.set_visible(scene, id, item.visible);
         let _ = self.collection.set_locked(scene, id, item.locked);
     }
@@ -545,7 +570,8 @@ mod tests {
             ]}}],
             "sources": [
                 {"name": "Game", "uuid": "s2", "id": "scene", "settings": {"items": [
-                    item("Camera", json!({"source_uuid": "c", "rot": 90.0, "pos": {"x": 640.0, "y": 0.0}})),
+                    item("Camera", json!({"source_uuid": "c", "rot": 90.0, "pos": {"x": 640.0, "y": 0.0},
+                        "scale": {"x": 1.0, "y": -1.0}})),
                     item("Group", json!({"source_uuid": "g", "visible": false})),
                     item("Start", json!({"source_uuid": "s1"})),
                 ]}},
@@ -595,6 +621,7 @@ mod tests {
         assert_eq!(group.bundles[0].name, "Group");
         assert_eq!(group.bundles.len(), 1);
         assert!(other.visible && !group.is_shown(other));
+        assert!(other.flip.down && !other.flip.across);
         assert_eq!(item.source, other.source, "scenes share the camera");
         let camera = &collection.sources()[&item.source];
         assert_eq!((&camera.kind[..], camera.sync_offset_ms), ("cam_v2", 20));
@@ -613,10 +640,11 @@ mod tests {
             panic!("one item has no box")
         };
         assert_eq!(item.rect((0, 0)), None);
-        // It turns around its top left corner, at 960,0 on this app's canvas.
+        // It is above the point 960,0 of this app's canvas, because it is flipped,
+        // and turns around it.
         let rect = item.rect((400, 200)).unwrap();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-        assert!(near(rect.x, 960.0 - 150.0 - 300.0) && near(rect.y, 300.0 - 150.0));
+        assert!(near(rect.x, 960.0 + 150.0 - 300.0) && near(rect.y, 300.0 - 150.0));
         assert_eq!((rect.width, rect.height), (600.0, 300.0));
     }
 

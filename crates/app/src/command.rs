@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde_json::Value;
-use twinframe_core::{Crop, FilterId, ItemId, Layout, Move, Rect, SceneId, Settings, SourceId};
+use twinframe_core::{
+    Crop, FilterId, Flip, ItemId, Layout, Move, Rect, SceneId, Settings, SourceId,
+};
 
 use crate::hotkeys::Action;
 
@@ -106,7 +108,21 @@ pub enum Command {
         item: ItemId,
         degrees: f32,
     },
+    SetFlip {
+        item: ItemId,
+        flip: Flip,
+    },
     Fill {
+        item: ItemId,
+    },
+    /// Moves an item or a group to the middle of its layout.
+    Centre {
+        item: ItemId,
+    },
+    CopyPlace {
+        item: ItemId,
+    },
+    PastePlace {
         item: ItemId,
     },
     Nudge {

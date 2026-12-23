@@ -12,6 +12,7 @@ QtObject {
     property string layout: "horizontal"
     property var items: []
     property var groups: []
+    property bool placeCopied: false
     property var selected: null
     property var existing: []
     property var showableScenes: []

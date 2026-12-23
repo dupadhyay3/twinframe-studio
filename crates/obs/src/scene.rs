@@ -76,6 +76,8 @@ pub struct Placement {
     pub rotation: f32,
     /// Source pixels to cut from the left, top, right and bottom.
     pub crop: [u32; 4],
+    /// Mirrors left and right, and top and bottom, inside the box.
+    pub flip: [bool; 2],
 }
 
 /// One use of a source in a scene. Dropping it removes it from the scene.
@@ -88,10 +90,11 @@ impl Item {
     pub fn place(&self, placement: &Placement) {
         let [x, y, width, height] = placement.rect;
         let [left, top, right, bottom] = placement.crop.map(|side| side as i32);
+        let [x_scale, y_scale] = placement.flip.map(|flip| if flip { -1.0 } else { 1.0 });
         let info = obs_sys::obs_transform_info {
             pos: vec2(x + width / 2.0, y + height / 2.0),
             rot: placement.rotation,
-            scale: vec2(1.0, 1.0),
+            scale: vec2(x_scale, y_scale),
             alignment: obs_sys::OBS_ALIGN_CENTER,
             bounds_type: obs_sys::obs_bounds_type::OBS_BOUNDS_SCALE_INNER,
             bounds_alignment: obs_sys::OBS_ALIGN_CENTER,
