@@ -103,3 +103,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The Windows installer and uninstaller remove all files of the earlier version (PLT-05).
 - A compressor that makes one sound quieter while another plays keeps working when you rename the other source (AUD-09).
 - Windows of plugins, such as WebSocket Server Settings, show their texts and the icons of their buttons (PLG-10).
+- Tooltips have the colours of the theme on Windows (UI-07).

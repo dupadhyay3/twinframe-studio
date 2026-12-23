@@ -222,15 +222,15 @@ Rectangle {
         }
     }
 
-    // All controls share one tooltip.
+    // All controls share one tooltip, which can need the window.
     Binding {
-        target: root.ToolTip.toolTip.palette
+        target: root.Window.window ? root.ToolTip.toolTip.palette : null
         property: "toolTipBase"
         value: Theme.control
     }
 
     Binding {
-        target: root.ToolTip.toolTip.palette
+        target: root.Window.window ? root.ToolTip.toolTip.palette : null
         property: "toolTipText"
         value: Theme.text
     }

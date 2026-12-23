@@ -82,6 +82,9 @@ const char *tf_log_open(const char *folder)
 	// Comes after the log when sorted.
 	crashPath = QString::fromUtf8(folder) + name + QStringLiteral("_crash.txt");
 	base_set_crash_handler(writeCrash, nullptr);
+#if defined(_WIN32)
+	obs_init_win32_crash_handler();
+#endif
 	file.setFileName(QString::fromUtf8(path));
 	const bool opened = file.open(QIODevice::WriteOnly | QIODevice::Append);
 	base_set_log_handler(write, nullptr);
