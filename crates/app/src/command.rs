@@ -236,6 +236,11 @@ pub enum Command {
     ImportCollection {
         file: PathBuf,
     },
+    /// Reads the `basic.ini` of an OBS Studio profile and the files beside it
+    /// (UX-04).
+    ImportProfile {
+        file: PathBuf,
+    },
     OpenProfile {
         name: String,
     },

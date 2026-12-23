@@ -11,7 +11,7 @@ use twinframe_core::{AppAction, Collection, Layout, Shortcut, SoundAction, Sourc
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
-    app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_collections_folder},
+    app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_folder},
     hardware_test::HardwareTest,
     hotkeys::Action,
     keys, plugins,
@@ -312,7 +312,8 @@ impl App {
             ("recordingFolder", json!(self.recording_folder())),
             ("collections", json!(self.names(COLLECTIONS))),
             ("collection", json!(self.preferences.collection)),
-            ("obsFolder", json!(obs_collections_folder())),
+            ("obsFolder", json!(obs_folder("scenes"))),
+            ("obsProfileFolder", json!(obs_folder("profiles"))),
             ("profiles", json!(self.names(PROFILES))),
             ("profile", json!(self.preferences.profile)),
             ("hotkeys", json!(self.hotkey_list())),

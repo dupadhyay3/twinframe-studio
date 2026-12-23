@@ -514,6 +514,12 @@ Sheet {
                             help: "Puts the scenes of an OBS collection into the horizontal layout"
                             onClicked: Backend.importFromObs(() => root.closed())
                         }
+
+                        TextButton {
+                            text: "Import profile"
+                            help: "Choose basic.ini in the folder of an OBS profile. Brings its channel, quality and folder"
+                            onClicked: Backend.importProfileFromObs(() => root.closed())
+                        }
                     }
 
                     NamedFiles {

@@ -41,6 +41,7 @@ QtObject {
     property string collection: ""
     // Where OBS Studio keeps its scene collections, or null.
     property var obsFolder: null
+    property var obsProfileFolder: null
     property var profiles: []
     property string profile: ""
     property var hotkeys: []
@@ -108,6 +109,15 @@ QtObject {
     function importFromObs(then: var): void {
         pick("open", "OBS Studio scene collection (*.json)", obsFolder ?? "", file => {
             run("importCollection", {
+                file: file
+            });
+            then();
+        });
+    }
+
+    function importProfileFromObs(then: var): void {
+        pick("open", "OBS Studio profile (basic.ini)", obsProfileFolder ?? "", file => {
+            run("importProfile", {
                 file: file
             });
             then();

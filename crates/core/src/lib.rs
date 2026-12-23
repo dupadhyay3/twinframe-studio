@@ -5,6 +5,7 @@ mod collection;
 mod edit;
 mod history;
 mod import;
+mod import_profile;
 mod performance;
 mod settings;
 mod shortcut;
@@ -17,6 +18,7 @@ pub use collection::{
 pub use edit::{Grab, ItemBox, Point, picture_rect};
 pub use history::History;
 pub use import::{Import, ImportError, Unplaced, import_obs};
+pub use import_profile::{ProfileImport, import_obs_profile};
 pub use performance::{FrameWatch, lost_share};
 pub use settings::{
     Destination, Encoder, OutputMode, OutputSettings, Preferences, Service, Settings, SettingsError,

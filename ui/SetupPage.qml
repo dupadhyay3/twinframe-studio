@@ -93,6 +93,16 @@ Sheet {
             wrapMode: Text.WordWrap
         }
 
+        TextButton {
+            visible: root.step === 3
+            text: "Bring my channel and quality from OBS Studio"
+            help: "Choose basic.ini in the folder of your OBS profile"
+            onClicked: Backend.importProfileFromObs(() => {
+                Backend.run("finishSetup");
+                root.closed();
+            })
+        }
+
         RowLayout {
             Layout.fillWidth: true
             spacing: 8

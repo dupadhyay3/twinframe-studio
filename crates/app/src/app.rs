@@ -11,7 +11,8 @@ use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId, Layout,
     ModelError, Point, Preferences, Rect, SceneId, Settings, Shortcut, SoundAction, SourceId,
-    StoreError, Stored, Transition, Unplaced, import_obs, load, named_file, picture_rect,
+    StoreError, Stored, Transition, Unplaced, import_obs, import_obs_profile, load, named_file,
+    picture_rect,
 };
 use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
 
@@ -537,6 +538,7 @@ impl App {
             }
             Command::OpenCollection { name } => self.open_collection(name),
             Command::ImportCollection { file } => self.import_collection(&file),
+            Command::ImportProfile { file } => self.import_profile(&file),
             Command::OpenProfile { name } => self.open_profile(name),
             Command::SetHotkey { action, press } => {
                 let keys = press.map(|press| {
@@ -1167,15 +1169,8 @@ impl App {
     fn import_collection(&mut self, path: &Path) -> Outcome {
         let json = fs::read_to_string(path).map_err(|_| "The file could not be read.")?;
         let import = import_obs(&json).map_err(text)?;
-        let known = self.names(COLLECTIONS);
         let wanted = path.file_stem().unwrap_or_default().to_string_lossy();
-        let name = (1..)
-            .map(|number| match number {
-                1 => format!("{wanted} (from OBS)"),
-                _ => format!("{wanted} (from OBS {number})"),
-            })
-            .find(|name| !known.contains(name))
-            .expect("there are more numbers than names");
+        let name = self.name_from_obs(COLLECTIONS, &wanted);
         // Checks the name before anything changes.
         file(&self.folder, COLLECTIONS, &name)?;
         self.save_model();
@@ -1255,6 +1250,71 @@ impl App {
         self.save_preferences();
         self.state.forget_keys();
         self.engine.configure(&self.settings).map_err(text)
+    }
+
+    /// Adds a profile of OBS Studio under a free name and opens it. The stream
+    /// key goes to the password store.
+    fn import_profile(&mut self, path: &Path) -> Outcome {
+        if self.is_running(|_| true) {
+            return Err("Stop streaming and recording before you change the profile.".into());
+        }
+        let beside = |name| fs::read_to_string(path.with_file_name(name)).ok();
+        let ini = fs::read_to_string(path).map_err(|_| "The file could not be read.")?;
+        let id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(1, |time| time.as_millis() as u64);
+        let service = beside("service.json");
+        let encoder = beside("streamEncoder.json");
+        let mut import = import_obs_profile(&ini, service.as_deref(), encoder.as_deref(), id);
+        import.settings.validate().map_err(text)?;
+        if import
+            .settings
+            .recording_folder
+            .take_if(|folder| !folder.is_dir())
+            .is_some()
+        {
+            let note = "Recordings go to your video folder, because the folder of OBS is missing.";
+            import.notes.push(note.into());
+        }
+        if import.name.is_empty() {
+            let folder = path.parent().and_then(Path::file_name).unwrap_or_default();
+            import.name = folder.to_string_lossy().into();
+        }
+        let name = self.name_from_obs(PROFILES, &import.name);
+        let file = file(&self.folder, PROFILES, &name)?;
+        if !import.key.is_empty()
+            && let Err(error) = keys::save(id, &import.key)
+        {
+            import
+                .notes
+                .push(format!("{error} Enter it in the settings."));
+        }
+
+        self.saver.flush();
+        self.settings = import.settings;
+        self.saver.save(file, File::Settings(self.settings.clone()));
+        self.preferences.profile.clone_from(&name);
+        self.save_preferences();
+        self.state.forget_keys();
+        let mut message = format!("Imported the profile \"{name}\".");
+        for note in &import.notes {
+            message += "\n";
+            message += note;
+        }
+        self.tell(message, !import.notes.is_empty());
+        self.engine.configure(&self.settings).map_err(text)
+    }
+
+    /// A free name for something that comes from OBS Studio.
+    fn name_from_obs(&self, kind: &str, wanted: &str) -> String {
+        let known = self.names(kind);
+        (1..)
+            .map(|number| match number {
+                1 => format!("{wanted} (from OBS)"),
+                _ => format!("{wanted} (from OBS {number})"),
+            })
+            .find(|name| !known.contains(name))
+            .expect("there are more numbers than names")
     }
 
     pub fn log_folder(&self) -> PathBuf {
@@ -1410,9 +1470,9 @@ fn file(folder: &Path, kind: &str, name: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| "Use a name without / \\ : * ? \" < > | characters.".into())
 }
 
-/// Where OBS Studio keeps its scene collections, if it was used here.
-pub fn obs_collections_folder() -> Option<PathBuf> {
-    let folder = config_folder()?.join("obs-studio/basic/scenes");
+/// Where OBS Studio keeps its scene collections or profiles, if it was used here.
+pub fn obs_folder(kind: &str) -> Option<PathBuf> {
+    let folder = config_folder()?.join("obs-studio/basic").join(kind);
     folder.is_dir().then_some(folder)
 }
 
