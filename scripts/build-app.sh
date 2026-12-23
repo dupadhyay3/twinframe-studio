@@ -67,6 +67,9 @@ PLIST
     cp -R build/obs/libobs/$config/libobs.framework "$contents/Frameworks/"
     cp -R build/obs/libobs-opengl/$config/*.dylib build/obs/frontend/api/$config/*.dylib "$contents/Frameworks/"
     cp -R vendor/obs-studio/.deps/obs-deps-[0-9]*/lib/*.dylib "$contents/Frameworks/"
+    find vendor/obs-studio/.deps/obs-deps-[0-9]* -name Syphon.framework -prune \
+      -exec cp -R {} "$contents/Frameworks/" \;
+    test -d "$contents/Frameworks/Syphon.framework"
     find build/obs/plugins -path "*/$config/*.plugin" -prune -exec cp -R {} "$contents/PlugIns/" \;
     "$QT_DIR/bin/macdeployqt" "build/TwinFrame Studio.app" -qmldir=ui
     # After macdeployqt, which does not know Chromium.

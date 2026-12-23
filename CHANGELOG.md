@@ -69,6 +69,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the automatic builds find Qt 6.11.1 for Windows (PLT-01).
 - Development: the Windows package uses one Qt instead of a mix of two, which kept the app from starting (PLT-01, PLG-09).
 - Development: the app finds its graphics module on macOS (PLT-02, VID-01).
+- Development: the macOS app includes Syphon, without which it closed at the start (PLT-02).
 - Development: GitHub Actions shows pictures of the window, to find out why it may not draw on Windows (UI-05).
 - Development: the packages include the licence of Chromium (SRC-05).
 - The plan shows which parts of phase E are done, and why pausing a recording comes later.
