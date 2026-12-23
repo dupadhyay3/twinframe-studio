@@ -10,7 +10,7 @@ use std::{
 };
 
 use obs::NativeWindow;
-use obs_sys::obs_source_t;
+use obs_sys::{obs_output_t, obs_source_t};
 use twinframe_core::{Layout, Point};
 
 use crate::app::Mouse;
@@ -31,9 +31,14 @@ struct RawFrontendState {
     scenes: *const *mut obs_source_t,
     scene_count: usize,
     current_scene: usize,
-    streaming: bool,
-    recording: bool,
-    replay: bool,
+    streaming: *mut obs_output_t,
+    recording: *mut obs_output_t,
+    replay: *mut obs_output_t,
+    recording_folder: *const c_char,
+    collections: *const *const c_char,
+    collection: *const c_char,
+    profiles: *const *const c_char,
+    profile: *const c_char,
 }
 
 // SAFETY: these match `bridge/bridge.h`.
@@ -43,7 +48,7 @@ unsafe extern "C" {
     fn tf_app_create();
     fn tf_show_error(text: *const c_char);
     fn tf_app_destroy();
-    fn tf_window_create(qml_path: *const c_char) -> bool;
+    fn tf_window_create(qml_path: *const c_char, safe_mode: bool) -> bool;
     fn tf_window_show(handlers: *const RawHandlers);
     fn tf_window_close();
     fn tf_window_destroy();
@@ -89,13 +94,19 @@ pub trait Handlers {
 }
 
 /// What plugins see through the OBS frontend API.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frontend {
     pub scenes: Vec<*mut obs_source_t>,
     pub current_scene: usize,
-    pub streaming: bool,
-    pub recording: bool,
-    pub replay: bool,
+    /// One running output of each kind, or null.
+    pub streaming: *mut obs_output_t,
+    pub recording: *mut obs_output_t,
+    pub replay: *mut obs_output_t,
+    pub recording_folder: String,
+    pub collections: Vec<String>,
+    pub collection: String,
+    pub profiles: Vec<String>,
+    pub profile: String,
 }
 
 /// The Qt application.
@@ -128,10 +139,10 @@ impl QtApp {
 
     /// Creates the main window and the OBS frontend API for plugins. Returns
     /// `None` if the QML file does not load.
-    pub fn create_window(&self, qml: &Path) -> Option<Window<'_>> {
+    pub fn create_window(&self, qml: &Path, safe_mode: bool) -> Option<Window<'_>> {
         let qml = CString::new(qml.to_str()?).ok()?;
         // SAFETY: Qt is running and the path outlives the call.
-        let loaded = unsafe { tf_window_create(qml.as_ptr()) };
+        let loaded = unsafe { tf_window_create(qml.as_ptr(), safe_mode) };
         // Also destroys the window when the QML failed.
         let window = Window { _app: PhantomData };
         loaded.then_some(window)
@@ -187,8 +198,20 @@ impl Window<'_> {
     ///
     /// # Safety
     ///
-    /// The scenes must be alive.
+    /// The scenes and outputs must be alive.
     pub unsafe fn update_frontend(&self, state: &Frontend) {
+        let list = |names: &[String]| names.iter().map(|name| c_text(name)).collect::<Vec<_>>();
+        let pointers = |names: &[CString]| {
+            let names = names.iter().map(|name| name.as_ptr());
+            names.chain([std::ptr::null()]).collect::<Vec<_>>()
+        };
+        let (collections, profiles) = (list(&state.collections), list(&state.profiles));
+        let (collections, profiles) = (
+            (pointers(&collections), collections),
+            (pointers(&profiles), profiles),
+        );
+        let folder = c_text(&state.recording_folder);
+        let (collection, profile) = (c_text(&state.collection), c_text(&state.profile));
         let raw = RawFrontendState {
             scenes: state.scenes.as_ptr(),
             scene_count: state.scenes.len(),
@@ -196,9 +219,14 @@ impl Window<'_> {
             streaming: state.streaming,
             recording: state.recording,
             replay: state.replay,
+            recording_folder: folder.as_ptr(),
+            collections: collections.0.as_ptr(),
+            collection: collection.as_ptr(),
+            profiles: profiles.0.as_ptr(),
+            profile: profile.as_ptr(),
         };
-        // SAFETY: the window exists. The caller guarantees the scenes, and the
-        // window takes its own references.
+        // SAFETY: the window exists. The caller guarantees the scenes and
+        // outputs, and the window takes its own references and copies the texts.
         unsafe { tf_update_frontend(&raw) }
     }
 

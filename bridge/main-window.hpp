@@ -40,7 +40,7 @@ class MainWindow : public QMainWindow {
 	Q_OBJECT
 
 public:
-	explicit MainWindow(const QString &qmlPath);
+	explicit MainWindow(const QString &qmlPath, bool safeMode);
 	~MainWindow() override;
 
 	bool qmlLoaded() const { return backend != nullptr; }

@@ -38,9 +38,16 @@ struct tf_frontend_state {
 	obs_source_t *const *scenes;
 	size_t scene_count;
 	size_t current_scene;
-	bool streaming;
-	bool recording;
-	bool replay;
+	// One running output of each kind, or null. They are only borrowed.
+	obs_output_t *streaming;
+	obs_output_t *recording;
+	obs_output_t *replay;
+	const char *recording_folder;
+	// Lists of names that end with null.
+	const char *const *collections;
+	const char *collection;
+	const char *const *profiles;
+	const char *profile;
 };
 
 // Sends the messages of libobs, plugins and Qt to a new file in this folder and
@@ -58,7 +65,7 @@ TF_EXPORT void tf_app_destroy(void);
 
 // Creates the main window and registers the OBS frontend API. Call this after
 // starting libobs and before loading modules. Returns false if the QML failed.
-TF_EXPORT bool tf_window_create(const char *qml_path);
+TF_EXPORT bool tf_window_create(const char *qml_path, bool safe_mode);
 TF_EXPORT void tf_window_show(const struct tf_handlers *handlers);
 // Tells plugins that the app is closing and removes their docks.
 TF_EXPORT void tf_window_close(void);

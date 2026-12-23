@@ -183,6 +183,10 @@ impl Output {
         (!error.is_empty()).then_some(error)
     }
 
+    pub fn as_ptr(&self) -> *mut obs_sys::obs_output_t {
+        self.raw.as_ptr()
+    }
+
     pub fn total_bytes(&self) -> u64 {
         // SAFETY: the output is alive.
         unsafe { obs_sys::obs_output_get_total_bytes(self.raw.as_ptr()) }

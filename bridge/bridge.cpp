@@ -75,9 +75,9 @@ void tf_app_destroy(void)
 	app = nullptr;
 }
 
-bool tf_window_create(const char *qml_path)
+bool tf_window_create(const char *qml_path, bool safe_mode)
 {
-	window = new MainWindow(QString::fromUtf8(qml_path));
+	window = new MainWindow(QString::fromUtf8(qml_path), safe_mode);
 	return window->qmlLoaded();
 }
 

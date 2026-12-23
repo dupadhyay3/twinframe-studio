@@ -113,8 +113,9 @@ fn start(
         Engine::new(&core, &saved.settings, 0)
     })?;
 
+    let safe_mode = args.safe_mode || saved.preferences.safe_mode;
     let window = qt
-        .create_window(&folder.join("ui/Main.qml"))
+        .create_window(&folder.join("ui/Main.qml"), safe_mode)
         .ok_or("the interface did not load")?;
     if !core.load_core_modules() {
         return Err("a core module did not load".into());
@@ -122,7 +123,6 @@ fn start(
     if let Some(plugin) = &args.plugin {
         core.load_plugin(&plugin.binary, &plugin.data)?;
     }
-    let safe_mode = args.safe_mode || saved.preferences.safe_mode;
     let plugins = Plugins::load(&core, &user_folder, &mut saved.preferences, safe_mode);
     core.post_load_modules();
     let docks = window.dock_count();

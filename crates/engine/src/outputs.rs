@@ -6,6 +6,7 @@ use std::{
 };
 
 use obs::{AudioEncoder, Canvas, Data, Obs, Output, OutputEvent, StopReason, VideoEncoder};
+use obs_sys::obs_output_t;
 use twinframe_core::{Destination, Encoder, Layout, Settings, Source};
 
 use crate::EngineError;
@@ -221,6 +222,13 @@ impl Outputs {
 
     pub(crate) fn status(&self) -> impl Iterator<Item = OutputStatus> + '_ {
         self.running.iter().map(|(&id, running)| running.status(id))
+    }
+
+    pub(crate) fn pointer(&self, wanted: impl Fn(OutputId) -> bool) -> *mut obs_output_t {
+        let running = self.running.iter().filter(|(id, _)| wanted(**id));
+        running
+            .min_by_key(|(_, running)| running.layout as usize)
+            .map_or(std::ptr::null_mut(), |(_, running)| running.output.as_ptr())
     }
 
     pub(crate) fn poll(&mut self) -> Vec<OutputStatus> {

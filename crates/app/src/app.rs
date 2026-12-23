@@ -14,7 +14,9 @@ use twinframe_core::{
     StoreError, Stored, Transition, Unplaced, import_obs, import_obs_profile, load, named_file,
     picture_rect,
 };
-use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
+use twinframe_engine::{
+    Engine, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
+};
 
 use crate::{
     command::Command,
@@ -1380,7 +1382,40 @@ impl App {
         if !self.unplaced.is_empty() {
             self.place_imported();
         }
+        self.keep_outside_changes();
         self.update_outlines();
+    }
+
+    /// Takes over what a remote control changed directly in `libobs` (UX-08).
+    fn keep_outside_changes(&mut self) {
+        let changes = self.engine.take_outside_changes();
+        if changes.is_empty() {
+            return;
+        }
+        let is_volume = |change: &OutsideChange| matches!(change, OutsideChange::Volume(..));
+        let key = changes
+            .iter()
+            .all(is_volume)
+            .then(|| "outside volume".into());
+        // One edit, so that `libobs` never gets the older value of another change.
+        let result = self.edit(key, |model| {
+            for &change in &changes {
+                match change {
+                    OutsideChange::Visible(scene, item, on) => model.set_visible(scene, item, on),
+                    OutsideChange::Muted(source, on) => model.set_muted(source, on),
+                    OutsideChange::Volume(source, volume) => {
+                        model.set_volume(source, volume.clamp(0.0, 1.0))
+                    }
+                }?;
+            }
+            Ok(())
+        });
+        if let Err(problem) = result {
+            log::error(&problem);
+        }
+        // Undoes a volume above the limit of this app.
+        self.engine.apply(&self.model);
+        self.state_changed = true;
     }
 
     pub fn output_name(&self, id: OutputId) -> String {

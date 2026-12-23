@@ -8,7 +8,7 @@ use twinframe_core::{Layout, Point};
 use twinframe_engine::OutputId;
 
 use crate::{
-    app::{App, Mouse},
+    app::{App, COLLECTIONS, Mouse, PROFILES},
     bridge::{Frontend, Handlers, Window},
     command::Command,
     log,
@@ -22,7 +22,7 @@ use crate::{
 pub struct Session<'w> {
     app: RefCell<App>,
     queue: RefCell<VecDeque<Command>>,
-    frontend: RefCell<Frontend>,
+    frontend: RefCell<Option<Frontend>>,
     statistics_due: Cell<Instant>,
     window: &'w Window<'w>,
 }
@@ -62,10 +62,10 @@ impl<'w> Session<'w> {
         if let Some(changes) = changes {
             self.window.update(&changes);
         }
-        let is_new = self.frontend.replace(frontend.clone()) != frontend;
+        let is_new = self.frontend.replace(Some(frontend.clone())).as_ref() != Some(&frontend);
         if is_new {
-            // SAFETY: the engine keeps the scenes. A command that removes one can
-            // only run after the window took its references.
+            // SAFETY: the engine keeps the scenes and outputs. A command that
+            // removes one can only run after the window took its references.
             unsafe { self.window.update_frontend(&frontend) }
         }
     }
@@ -87,9 +87,14 @@ fn frontend(app: &App) -> Frontend {
     Frontend {
         current_scene: scenes.iter().position(|(id, _)| *id == shown).unwrap_or(0),
         scenes: scenes.iter().map(|(_, scene)| scene.source()).collect(),
-        streaming: app.is_running(|id| matches!(id, OutputId::Stream(_))),
-        recording: app.is_running(|id| matches!(id, OutputId::Recording(_))),
-        replay: app.is_running(|id| matches!(id, OutputId::Replay(_))),
+        streaming: app.engine.output(|id| matches!(id, OutputId::Stream(_))),
+        recording: app.engine.output(|id| matches!(id, OutputId::Recording(_))),
+        replay: app.engine.output(|id| matches!(id, OutputId::Replay(_))),
+        recording_folder: app.recording_folder().display().to_string(),
+        collections: app.names(COLLECTIONS),
+        collection: app.preferences.collection.clone(),
+        profiles: app.names(PROFILES),
+        profile: app.preferences.profile.clone(),
     }
 }
 

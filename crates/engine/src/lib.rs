@@ -11,10 +11,12 @@ use std::{
 };
 
 use obs::{Canvas, Obs, VideoError, VideoSettings};
+use obs_sys::obs_output_t;
 use twinframe_core::{Collection, FilterId, Layout, SceneId, Settings, SourceId};
 
 pub use kinds::{Category, SourceChoice, source_choices};
 pub use outputs::{OutputError, OutputId, OutputState, OutputStatus};
+pub use scenes::OutsideChange;
 
 use outputs::Outputs;
 use scenes::Scenes;
@@ -220,6 +222,18 @@ impl Engine {
     /// outputs whose state changed.
     pub fn poll(&mut self) -> Vec<OutputStatus> {
         self.outputs.poll()
+    }
+
+    /// Changes that plugins made in `libobs`, such as a source that a remote
+    /// control hid. Each is returned once; the model does not have them yet.
+    pub fn take_outside_changes(&mut self) -> Vec<OutsideChange> {
+        self.scenes.take_outside_changes()
+    }
+
+    /// One running output of a kind, the horizontal one if there is a choice.
+    /// Null if none runs. It stays valid until the next [`Self::poll`].
+    pub fn output(&self, wanted: impl Fn(OutputId) -> bool) -> *mut obs_output_t {
+        self.outputs.pointer(wanted)
     }
 
     pub fn any_running(&self) -> bool {

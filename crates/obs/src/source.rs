@@ -136,6 +136,16 @@ impl Source {
         unsafe { obs_sys::obs_source_set_muted(self.as_ptr(), muted) }
     }
 
+    pub fn volume(&self) -> f32 {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_get_volume(self.as_ptr()) }
+    }
+
+    pub fn is_muted(&self) -> bool {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_muted(self.as_ptr()) }
+    }
+
     pub fn has_audio(&self) -> bool {
         // SAFETY: the source is alive.
         let flags = unsafe { obs_sys::obs_source_get_output_flags(self.as_ptr()) };

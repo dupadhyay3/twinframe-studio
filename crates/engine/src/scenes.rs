@@ -7,6 +7,14 @@ use twinframe_core::{
     Transition,
 };
 
+/// Something that a plugin changed in `libobs` itself.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum OutsideChange {
+    Visible(SceneId, ItemId, bool),
+    Muted(SourceId, bool),
+    Volume(SourceId, f32),
+}
+
 /// The `libobs` objects for a scene collection, with the values they were given.
 #[derive(Debug, Default)]
 pub(crate) struct Scenes {
@@ -129,6 +137,32 @@ impl Scenes {
         self.scenes.retain(|id, _| model.scene(*id).is_ok());
         self.sources
             .retain(|id, _| model.sources().contains_key(id));
+    }
+
+    pub(crate) fn take_outside_changes(&mut self) -> Vec<OutsideChange> {
+        let mut changes = Vec::new();
+        for (&scene, live) in &mut self.scenes {
+            for item in live.groups.iter_mut().flat_map(|group| &mut group.items) {
+                let visible = item.item.is_visible();
+                if item.visible != visible {
+                    item.visible = visible;
+                    changes.push(OutsideChange::Visible(scene, item.id, visible));
+                }
+            }
+        }
+        for (&id, live) in &mut self.sources {
+            let (muted, volume) = (live.source.is_muted(), live.source.volume());
+            // A push-to-talk key decides while it silences the source.
+            if live.model.muted != muted && !live.silent {
+                live.model.muted = muted;
+                changes.push(OutsideChange::Muted(id, muted));
+            }
+            if live.model.volume != volume {
+                live.model.volume = volume;
+                changes.push(OutsideChange::Volume(id, volume));
+            }
+        }
+        changes
     }
 
     /// The first of the two transitions, for its properties.
@@ -357,7 +391,7 @@ impl LiveScene {
 impl LiveGroup {
     /// `add` puts the source of a new item into the scene.
     fn apply(&mut self, model: &[Item], add: impl Fn(&obs::Scene, &Item) -> Option<obs::Item>) {
-        let mut before: Vec<_> = self.items.drain(..).collect();
+        let mut before: Vec<_> = std::mem::take(&mut self.items);
         let old_order: Vec<_> = before.iter().map(|live| live.id).collect();
         for item in model {
             let known = before

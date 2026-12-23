@@ -85,7 +85,7 @@ void Preview::keyPressEvent(QKeyEvent *event)
 	emit command(QStringLiteral(R"({"do":"nudge","dx":%1,"dy":%2})").arg(dx).arg(dy));
 }
 
-MainWindow::MainWindow(const QString &qmlPath) : panel(new QQuickWidget)
+MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuickWidget)
 {
 	setWindowTitle(QStringLiteral("TwinFrame Studio"));
 	resize(1280, 720);
@@ -119,7 +119,11 @@ MainWindow::MainWindow(const QString &qmlPath) : panel(new QQuickWidget)
 	edit->addAction(tr("Redo"), QKeySequence::Redo, this, [this] { command(QStringLiteral(R"({"do":"redo"})")); });
 	QMenu *docks = menuBar()->addMenu(tr("Docks"));
 	QMenu *tools = menuBar()->addMenu(tr("Tools"));
-	api = new FrontendApi(this, docks, tools, [this](const QByteArray &json) { command(QString::fromUtf8(json)); });
+	// Plugins call from their own threads too. Then the command waits for this
+	// one. The plugin does not, or both could wait for each other.
+	api = new FrontendApi(this, docks, tools, safeMode, [this](const QByteArray &json) {
+		QMetaObject::invokeMethod(this, "command", Qt::AutoConnection, Q_ARG(QString, QString::fromUtf8(json)));
+	});
 	// The API library takes ownership of the callbacks.
 	obs_frontend_set_callbacks_internal(api);
 

@@ -10,23 +10,29 @@
 #include <QMenu>
 #include <QSet>
 
+#include <atomic>
 #include <functional>
+#include <mutex>
+#include <string>
 #include <utility>
 #include <vector>
 
 // The OBS frontend API for plugins (PLG-02): docks, menus, events, settings,
 // scenes, and starting and stopping outputs. Scenes are those of the horizontal
 // layout. Every other call is answered as an idle app would, and does nothing.
+//
+// Plugins such as obs-websocket call this from their own threads, so `mutex`
+// guards what `update` changes. It is never held during a callback.
 class FrontendApi : public obs_frontend_callbacks {
 public:
 	using Command = std::function<void(const QByteArray &json)>;
 
-	FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, Command command);
+	FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, Command command);
 	~FrontendApi() override;
 
 	int dockCount() const { return dockIds.size(); }
 	void update(const tf_frontend_state &state);
-	bool isBusy() const { return streaming || recording; }
+	bool isBusy() const { return streaming.active || recording.active; }
 	void close();
 
 	void *obs_frontend_get_main_window() override { return window; }
@@ -46,26 +52,26 @@ public:
 	int obs_frontend_get_tbar_position() override { return 0; }
 	void obs_frontend_set_tbar_position(int) override {}
 
-	void obs_frontend_get_scene_collections(std::vector<std::string> &) override {}
-	char *obs_frontend_get_current_scene_collection() override { return bstrdup(""); }
-	void obs_frontend_set_current_scene_collection(const char *) override {}
+	void obs_frontend_get_scene_collections(std::vector<std::string> &names) override;
+	char *obs_frontend_get_current_scene_collection() override { return copy(collection); }
+	void obs_frontend_set_current_scene_collection(const char *name) override { open("openCollection", name); }
 	bool obs_frontend_add_scene_collection(const char *) override { return false; }
 
-	void obs_frontend_get_profiles(std::vector<std::string> &) override {}
-	char *obs_frontend_get_current_profile() override { return bstrdup(""); }
+	void obs_frontend_get_profiles(std::vector<std::string> &names) override;
+	char *obs_frontend_get_current_profile() override { return copy(profile); }
 	char *obs_frontend_get_current_profile_path() override { return bstrdup(""); }
-	void obs_frontend_set_current_profile(const char *) override {}
+	void obs_frontend_set_current_profile(const char *name) override { open("openProfile", name); }
 	void obs_frontend_create_profile(const char *) override {}
 	void obs_frontend_duplicate_profile(const char *) override {}
 	void obs_frontend_delete_profile(const char *) override {}
 
 	void obs_frontend_streaming_start() override { send("goLive"); }
 	void obs_frontend_streaming_stop() override { send("endLive"); }
-	bool obs_frontend_streaming_active() override { return streaming; }
+	bool obs_frontend_streaming_active() override { return streaming.active; }
 
 	void obs_frontend_recording_start() override { send("startRecording"); }
 	void obs_frontend_recording_stop() override { send("stopRecording"); }
-	bool obs_frontend_recording_active() override { return recording; }
+	bool obs_frontend_recording_active() override { return recording.active; }
 	void obs_frontend_recording_pause(bool) override {}
 	bool obs_frontend_recording_paused() override { return false; }
 	bool obs_frontend_recording_split_file() override { return false; }
@@ -74,7 +80,7 @@ public:
 	void obs_frontend_replay_buffer_start() override { send("startReplay"); }
 	void obs_frontend_replay_buffer_save() override { send("saveReplay"); }
 	void obs_frontend_replay_buffer_stop() override { send("stopReplay"); }
-	bool obs_frontend_replay_buffer_active() override { return replay; }
+	bool obs_frontend_replay_buffer_active() override { return replay.active; }
 
 	void *obs_frontend_add_tools_menu_qaction(const char *name) override;
 	void obs_frontend_add_tools_menu_item(const char *name, obs_frontend_cb callback, void *data) override;
@@ -86,9 +92,9 @@ public:
 	void obs_frontend_add_event_callback(obs_frontend_event_cb callback, void *data) override;
 	void obs_frontend_remove_event_callback(obs_frontend_event_cb callback, void *data) override;
 
-	obs_output_t *obs_frontend_get_streaming_output() override { return nullptr; }
-	obs_output_t *obs_frontend_get_recording_output() override { return nullptr; }
-	obs_output_t *obs_frontend_get_replay_buffer_output() override { return nullptr; }
+	obs_output_t *obs_frontend_get_streaming_output() override { return get(streaming); }
+	obs_output_t *obs_frontend_get_recording_output() override { return get(recording); }
+	obs_output_t *obs_frontend_get_replay_buffer_output() override { return get(replay); }
 
 	config_t *obs_frontend_get_profile_config() override { return profileConfig; }
 	config_t *obs_frontend_get_app_config() override { return appConfig; }
@@ -106,7 +112,8 @@ public:
 	void obs_frontend_push_ui_translation(obs_frontend_translate_ui_cb) override {}
 	void obs_frontend_pop_ui_translation() override {}
 
-	obs_service_t *obs_frontend_get_streaming_service() override { return nullptr; }
+	// An empty one: stream keys are not for plugins (OUT-04).
+	obs_service_t *obs_frontend_get_streaming_service() override { return service; }
 	void obs_frontend_set_streaming_service(obs_service_t *) override {}
 	void obs_frontend_save_streaming_service() override {}
 
@@ -140,7 +147,7 @@ public:
 	void obs_frontend_open_source_interaction(obs_source_t *) override {}
 	void obs_frontend_open_sceneitem_edit_transform(obs_sceneitem_t *) override {}
 
-	char *obs_frontend_get_current_record_output_path() override { return bstrdup(""); }
+	char *obs_frontend_get_current_record_output_path() override { return copy(recordingFolder); }
 	const char *obs_frontend_get_locale_string(const char *string) override { return string; }
 
 	bool obs_frontend_is_theme_dark() override { return true; }
@@ -161,12 +168,22 @@ public:
 	void obs_frontend_copy_sceneitem(obs_sceneitem_t *) override {}
 	bool obs_frontend_can_paste_sceneitem(bool) override { return false; }
 	void obs_frontend_paste_sceneitem(obs_scene_t *, bool) override {}
-	bool obs_frontend_is_safe_mode_enabled() override { return false; }
+	bool obs_frontend_is_safe_mode_enabled() override { return safeMode; }
 
 private:
 	template<typename Callback> using Callbacks = std::vector<std::pair<Callback, void *>>;
 
+	struct Running {
+		std::atomic<bool> active = false;
+		OBSWeakOutputAutoRelease output;
+	};
+
 	bool reserveDockId(const QString &id);
+	// Returns whether the output started or stopped.
+	static bool change(Running &running, obs_output_t *output);
+	obs_output_t *get(const Running &running);
+	char *copy(const std::string &text);
+	void open(const char *command, const char *name);
 	void send(const char *name) { command(QByteArray("{\"do\":\"") + name + "\"}"); }
 
 	QMainWindow *window;
@@ -176,9 +193,17 @@ private:
 	Command command;
 	std::vector<OBSSource> scenes;
 	size_t currentScene = 0;
-	bool streaming = false;
-	bool recording = false;
-	bool replay = false;
+	Running streaming;
+	Running recording;
+	Running replay;
+	std::string recordingFolder;
+	std::vector<std::string> collections;
+	std::string collection;
+	std::vector<std::string> profiles;
+	std::string profile;
+	const bool safeMode;
+	std::mutex mutex;
+	OBSServiceAutoRelease service;
 
 	config_t *profileConfig = nullptr;
 	config_t *appConfig = nullptr;

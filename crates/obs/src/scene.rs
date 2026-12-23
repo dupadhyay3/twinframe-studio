@@ -116,6 +116,11 @@ impl Item {
         unsafe { obs_sys::obs_sceneitem_set_visible(self.raw.as_ptr(), visible) };
     }
 
+    pub fn is_visible(&self) -> bool {
+        // SAFETY: the item is alive.
+        unsafe { obs_sys::obs_sceneitem_visible(self.raw.as_ptr()) }
+    }
+
     /// Moves the item in the drawing order, where 0 is at the back.
     pub fn set_position(&self, index: usize) {
         let index = i32::try_from(index).unwrap_or(i32::MAX);
