@@ -47,6 +47,7 @@ Sheet {
     signal setupRequested
     signal logRequested
     signal hotkeysRequested
+    signal pluginsRequested
 
     function change(values: var): void {
         draft = Object.assign({}, draft, values);
@@ -475,6 +476,11 @@ Sheet {
                     TextButton {
                         text: "Keyboard shortcuts"
                         onClicked: root.hotkeysRequested()
+                    }
+
+                    TextButton {
+                        text: "Plugins"
+                        onClicked: root.pluginsRequested()
                     }
 
                     TextButton {

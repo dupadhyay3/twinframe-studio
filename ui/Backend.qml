@@ -45,6 +45,10 @@ QtObject {
     property var hotkeys: []
     property string log: ""
     property string logFolder: ""
+    property var plugins: []
+    // Where new plugins belong, or null.
+    property var pluginFolder: null
+    property bool safeMode: false
     // The test of the computer, or null.
     property var hardwareTest: null
     property bool previewsPaused: false

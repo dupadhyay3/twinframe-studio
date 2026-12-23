@@ -9,6 +9,7 @@ mod hardware_test;
 mod hotkeys;
 mod keys;
 mod log;
+mod plugins;
 mod saver;
 mod session;
 mod state;
@@ -23,6 +24,7 @@ use crate::{
     app::{App, Saved, config_folder},
     args::{Args, USAGE},
     bridge::QtApp,
+    plugins::Plugins,
     session::Session,
 };
 
@@ -70,7 +72,7 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
         env!("CARGO_PKG_VERSION"),
         core.version()
     ));
-    let saved = Saved::load(&user_folder);
+    let mut saved = Saved::load(&user_folder);
     let engine = Engine::new(&core, &saved.settings)?;
 
     let window = qt
@@ -82,11 +84,13 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
     if let Some(plugin) = &args.plugin {
         core.load_plugin(&plugin.binary, &plugin.data)?;
     }
+    let safe_mode = args.safe_mode || saved.preferences.safe_mode;
+    let plugins = Plugins::load(&core, &user_folder, &mut saved.preferences, safe_mode);
     core.post_load_modules();
     let docks = window.dock_count();
     log::info(&format!("plugin docks: {docks}"));
 
-    let mut app = App::new(engine, user_folder, log_file, saved);
+    let mut app = App::new(engine, user_folder, log_file, saved, plugins);
     let display = |layout| {
         let (width, height) = window.preview_size(layout);
         let canvas = app.engine.canvas(layout);

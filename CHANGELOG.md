@@ -29,6 +29,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A test of your computer in the first setup, which finds the best encoder and quality it can stream (UX-01, LOW-01, LOW-02).
 - A warning with lighter settings to choose when your computer or connection cannot keep up (LOW-04, PERF-02).
 - A setting for weak computers, and a button that pauses the previews (LOW-02, LOW-05).
+- Plugins that are installed for OBS Studio load by themselves, from the new and the older plugin folders. A page in the settings lists them, turns them on and off and shows why one does not run (PLG-03, PLG-04, PLG-13).
+- A plugin that makes the app close at the start is turned off the next time, and the app can start without any plugins (PLG-05).
 
 ### Changed
 

@@ -20,6 +20,7 @@ use crate::{
     hardware_test::{self, HardwareTest},
     hotkeys::{Action, Hotkeys},
     keys, log,
+    plugins::Plugins,
     saver::{File, Saver},
     state::State,
 };
@@ -35,6 +36,7 @@ pub struct App {
     // Fields drop in this order: forms and displays use the engine.
     form: Option<Form>,
     pub hotkeys: Hotkeys,
+    pub plugins: Plugins,
     pub hardware_test: Option<HardwareTest>,
     computer_watch: FrameWatch,
     network_watch: FrameWatch,
@@ -157,10 +159,17 @@ type Outcome = Result<(), String>;
 
 impl App {
     /// Loads what was saved. Call it after the video and modules are ready.
-    pub fn new(engine: Engine, folder: PathBuf, log_file: Option<PathBuf>, saved: Saved) -> Self {
+    pub fn new(
+        engine: Engine,
+        folder: PathBuf,
+        log_file: Option<PathBuf>,
+        saved: Saved,
+        plugins: Plugins,
+    ) -> Self {
         let mut app = Self {
             form: None,
             hotkeys: Hotkeys::new(),
+            plugins,
             hardware_test: None,
             computer_watch: FrameWatch::default(),
             network_watch: FrameWatch::default(),
@@ -196,6 +205,14 @@ impl App {
         }
         if let Some(problem) = saved.problem {
             app.tell(problem, true);
+        }
+        if let Some(name) = &app.plugins.crashed {
+            let problem = format!(
+                "The app closed while the plugin {name} started, so the plugin is off now. Update \
+                 it, or turn it on again in Settings, Plugins."
+            );
+            app.tell(problem, true);
+            app.save_preferences();
         }
         app.apply();
         app
@@ -465,6 +482,20 @@ impl App {
                     false,
                 );
                 self.save_settings(lighter, &[])
+            }
+            Command::SetPlugin { name, on } => {
+                if on {
+                    self.preferences.plugins_off.remove(&name);
+                } else {
+                    self.preferences.plugins_off.insert(name);
+                }
+                self.save_preferences();
+                Ok(())
+            }
+            Command::SetSafeMode { on } => {
+                self.preferences.safe_mode = on;
+                self.save_preferences();
+                Ok(())
             }
             Command::PausePreviews { on } => {
                 self.preferences.previews_paused = on;

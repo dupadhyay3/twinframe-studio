@@ -196,6 +196,14 @@ pub enum Command {
     },
     /// Uses the next lighter settings from the next stream on (LOW-04).
     UseLighterSettings,
+    /// Turns a plugin on or off from the next start on (PLG-04).
+    SetPlugin {
+        name: String,
+        on: bool,
+    },
+    SetSafeMode {
+        on: bool,
+    },
     PausePreviews {
         on: bool,
     },

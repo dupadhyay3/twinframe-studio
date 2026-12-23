@@ -5,6 +5,7 @@ Usage: twinframe-studio [options]
 
   --plugin FILE       Load an OBS plugin binary
   --plugin-data DIR   Folder with the plugin's data files (default: next to FILE)
+  --safe-mode         Load none of the installed plugins
   --settings-folder DIR
                       Keep scenes and settings in this folder
   --smoke-test MS     Add a scene, close after MS milliseconds and fail if the
@@ -13,6 +14,7 @@ Usage: twinframe-studio [options]
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
     pub plugin: Option<Plugin>,
+    pub safe_mode: bool,
     pub settings_folder: Option<PathBuf>,
     pub smoke_test_ms: Option<u16>,
 }
@@ -28,6 +30,7 @@ impl Args {
         let mut args = args.into_iter();
         let mut binary = None::<PathBuf>;
         let mut data = None::<PathBuf>;
+        let mut safe_mode = false;
         let mut settings_folder = None;
         let mut smoke_test_ms = None;
         while let Some(arg) = args.next() {
@@ -38,6 +41,7 @@ impl Args {
             match arg.to_str() {
                 Some("--plugin") => binary = Some(value()?.into()),
                 Some("--plugin-data") => data = Some(value()?.into()),
+                Some("--safe-mode") => safe_mode = true,
                 Some("--settings-folder") => settings_folder = Some(value()?.into()),
                 Some("--smoke-test") => {
                     let ms = value()?;
@@ -57,6 +61,7 @@ impl Args {
         };
         Ok(Self {
             plugin,
+            safe_mode,
             settings_folder,
             smoke_test_ms,
         })
@@ -75,12 +80,13 @@ mod tests {
     fn reads_options() {
         assert_eq!(parse(&[]), Ok(Args::default()));
         assert_eq!(
-            parse(&["--plugin", "a/b.so", "--smoke-test", "500"]),
+            parse(&["--plugin", "a/b.so", "--safe-mode", "--smoke-test", "500"]),
             Ok(Args {
                 plugin: Some(Plugin {
                     binary: "a/b.so".into(),
                     data: "a/data".into(),
                 }),
+                safe_mode: true,
                 settings_folder: None,
                 smoke_test_ms: Some(500),
             })

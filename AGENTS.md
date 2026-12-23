@@ -62,7 +62,7 @@ The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xc
 
 ## Run instructions
 
-- `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
+- `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, `--safe-mode` to load no installed plugins, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
 - `ui/Backend.qml`, `crates/app/src/command.rs` and `crates/app/src/state.rs` describe the same messages between QML and Rust. Change them together.
 - Do not let Qt and `libobs` both use OpenGL on the main thread: each changes the other's context and Qt crashes.
 - Run the app after every change that affects behaviour, and check the log for errors.

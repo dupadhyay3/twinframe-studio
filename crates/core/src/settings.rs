@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, fmt, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    path::PathBuf,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -209,6 +213,10 @@ pub struct Preferences {
     pub hotkeys: BTreeMap<AppAction, Shortcut>,
     /// Whether the previews are off, to save work (LOW-05).
     pub previews_paused: bool,
+    /// Plugins that do not load (PLG-04).
+    pub plugins_off: BTreeSet<String>,
+    /// Whether to load no plugins at all (PLG-05).
+    pub safe_mode: bool,
 }
 
 impl Default for Preferences {
@@ -219,6 +227,8 @@ impl Default for Preferences {
             setup_done: false,
             hotkeys: BTreeMap::new(),
             previews_paused: false,
+            plugins_off: BTreeSet::new(),
+            safe_mode: false,
         }
     }
 }

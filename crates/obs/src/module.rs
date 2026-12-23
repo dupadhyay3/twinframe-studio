@@ -63,6 +63,11 @@ pub enum PluginError {
     Init,
 }
 
+impl PluginError {
+    /// The file is another kind of library.
+    pub const NOT_A_PLUGIN: Self = Self::Open(obs_sys::MODULE_MISSING_EXPORTS);
+}
+
 impl fmt::Display for PluginError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {

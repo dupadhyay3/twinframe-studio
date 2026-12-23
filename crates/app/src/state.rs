@@ -14,7 +14,7 @@ use crate::{
     app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_collections_folder},
     hardware_test::HardwareTest,
     hotkeys::Action,
-    keys,
+    keys, plugins,
 };
 
 /// What the interface already knows, so that only changes are sent.
@@ -304,6 +304,9 @@ impl App {
                 "hardwareTest",
                 json!(self.hardware_test.as_ref().map(HardwareTest::state)),
             ),
+            ("plugins", self.plugins.state(&self.preferences)),
+            ("pluginFolder", json!(plugins::folder())),
+            ("safeMode", json!(self.preferences.safe_mode)),
             ("previewsPaused", json!(self.preferences.previews_paused)),
             ("setupDone", json!(self.preferences.setup_done)),
         ]
