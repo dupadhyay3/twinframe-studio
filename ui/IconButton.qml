@@ -9,8 +9,8 @@ AbstractButton {
     required property string help
     property color colour: Theme.text
 
-    implicitWidth: 28
-    implicitHeight: 28
+    implicitWidth: Theme.size(28)
+    implicitHeight: Theme.size(28)
     opacity: enabled ? 1 : 0.35
     Accessible.name: help
     ToolTip.visible: hovered

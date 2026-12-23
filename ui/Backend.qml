@@ -59,6 +59,10 @@ QtObject {
     property var gpus: []
     property int gpu: 0
     property bool safeMode: false
+    property var look: ({
+            theme: "dark",
+            textPercent: 100
+        })
     // The test of the computer, or null.
     property var hardwareTest: null
     property bool previewsPaused: false

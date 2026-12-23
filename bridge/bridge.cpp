@@ -7,6 +7,7 @@
 #include <QMessageBox>
 #include <QPalette>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include <QThread>
 #include <QTimer>
 
@@ -25,26 +26,37 @@ namespace {
 QApplication *app = nullptr;
 MainWindow *window = nullptr;
 
-// Dark, to match Theme.qml. Plugin docks use this too.
+enum class Theme { System, Dark, Light };
+Theme theme = Theme::Dark;
+
+struct Shade {
+	QPalette::ColorRole role;
+	QRgb dark;
+	QRgb light;
+};
+
+// To match Theme.qml. Plugin docks use these too.
+constexpr Shade shades[] = {
+	{QPalette::Window, 0x17171c, 0xeeeef2},      {QPalette::WindowText, 0xf2f2f5, 0x1b1b21},
+	{QPalette::Base, 0x101014, 0xffffff},        {QPalette::AlternateBase, 0x1f1f26, 0xf6f6f9},
+	{QPalette::Text, 0xf2f2f5, 0x1b1b21},        {QPalette::PlaceholderText, 0x9a9aa8, 0x5c5c69},
+	{QPalette::Button, 0x2a2a33, 0xe4e4ea},      {QPalette::ButtonText, 0xf2f2f5, 0x1b1b21},
+	{QPalette::ToolTipBase, 0x2a2a33, 0xffffff}, {QPalette::ToolTipText, 0xf2f2f5, 0x1b1b21},
+	{QPalette::Highlight, 0x6c63ff, 0x5b51f0},   {QPalette::HighlightedText, 0xffffff, 0xffffff},
+	{QPalette::Link, 0x9d97ff, 0x5b51f0},
+};
+
 void setColours()
 {
-	QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+	const bool isLight =
+		theme == Theme::Light ||
+		(theme == Theme::System && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light);
 	QPalette palette;
-	palette.setColor(QPalette::Window, QColor(0x17171c));
-	palette.setColor(QPalette::WindowText, QColor(0xf2f2f5));
-	palette.setColor(QPalette::Base, QColor(0x101014));
-	palette.setColor(QPalette::AlternateBase, QColor(0x1f1f26));
-	palette.setColor(QPalette::Text, QColor(0xf2f2f5));
-	palette.setColor(QPalette::PlaceholderText, QColor(0x9a9aa8));
-	palette.setColor(QPalette::Button, QColor(0x2a2a33));
-	palette.setColor(QPalette::ButtonText, QColor(0xf2f2f5));
-	palette.setColor(QPalette::ToolTipBase, QColor(0x2a2a33));
-	palette.setColor(QPalette::ToolTipText, QColor(0xf2f2f5));
-	palette.setColor(QPalette::Highlight, QColor(0x6c63ff));
-	palette.setColor(QPalette::HighlightedText, Qt::white);
-	palette.setColor(QPalette::Link, QColor(0x9d97ff));
+	for (const Shade &shade : shades) {
+		palette.setColor(shade.role, QColor(isLight ? shade.light : shade.dark));
+	}
 	for (const QPalette::ColorRole role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
-		palette.setColor(QPalette::Disabled, role, QColor(0x6b6b78));
+		palette.setColor(QPalette::Disabled, role, QColor(isLight ? 0x9a9aa8 : 0x6b6b78));
 	}
 	QApplication::setPalette(palette);
 }
@@ -77,6 +89,8 @@ void tf_app_create(void)
 	createMacApplication();
 #endif
 	app = new QApplication(argc, argv);
+	QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+	QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, app, setColours);
 	setColours();
 #if defined(__linux__)
 	obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
@@ -106,6 +120,19 @@ void tf_window_show(const tf_handlers *handlers)
 {
 	window->show();
 	window->start(*handlers);
+}
+
+void tf_set_look(int newTheme, int textPercent)
+{
+	static const qreal normalSize = QApplication::font().pointSizeF();
+	theme = Theme(newTheme);
+	// Also for what the system draws, such as the title bar.
+	constexpr Qt::ColorScheme schemes[] = {Qt::ColorScheme::Unknown, Qt::ColorScheme::Dark, Qt::ColorScheme::Light};
+	QGuiApplication::styleHints()->setColorScheme(schemes[newTheme]);
+	setColours();
+	QFont font = QApplication::font();
+	font.setPointSizeF(normalSize * textPercent / 100);
+	QApplication::setFont(font);
 }
 
 void tf_window_close(void)

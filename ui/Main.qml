@@ -12,7 +12,7 @@ Rectangle {
     property Component page: null
     property var question: ({})
     readonly property bool showInspector: Backend.selected !== null || Backend.form !== null
-    readonly property bool isNarrow: width < 1100
+    readonly property bool isNarrow: width < Theme.size(1100)
 
     function ask(title: string, text: string, action: string, then: var): void {
         question = {
@@ -49,7 +49,7 @@ Rectangle {
             Layout.fillWidth: true
             visible: Backend.message !== null
             implicitHeight: message.implicitHeight + 16
-            color: Backend.message?.isError ? Qt.darker(Theme.live, 2) : Theme.control
+            color: Backend.message?.isError ? Theme.error : Theme.control
 
             RowLayout {
                 anchors.fill: parent
@@ -100,7 +100,7 @@ Rectangle {
                 enabled: root.page === null
 
                 ColumnLayout {
-                    Layout.preferredWidth: root.isNarrow ? 200 : 240
+                    Layout.preferredWidth: Theme.size(root.isNarrow ? 200 : 240)
                     Layout.maximumWidth: Layout.preferredWidth
                     Layout.fillHeight: true
                     spacing: Theme.gap
@@ -138,14 +138,14 @@ Rectangle {
 
                     Mixer {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(220, 48 + 40 * Math.max(2, Backend.mixer.length))
+                        Layout.preferredHeight: Math.min(Theme.size(220), Theme.size(48 + 40 * Math.max(2, Backend.mixer.length)))
                         onAddRequested: root.page = addSoundPage
                     }
                 }
 
                 Inspector {
                     visible: root.showInspector
-                    Layout.preferredWidth: root.isNarrow ? 260 : 300
+                    Layout.preferredWidth: Theme.size(root.isNarrow ? 260 : 300)
                     Layout.maximumWidth: Layout.preferredWidth
                     Layout.fillHeight: true
                 }

@@ -11,7 +11,7 @@ Rectangle {
         return all > 0 ? (100 * part / all).toFixed(1) + "%" : "0%";
     }
 
-    implicitHeight: 26
+    implicitHeight: Theme.size(26)
     color: Theme.panel
 
     RowLayout {

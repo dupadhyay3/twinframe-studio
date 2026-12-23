@@ -7,7 +7,7 @@ Sheet {
     id: root
 
     title: "Log"
-    bodyWidth: 1100
+    bodyWidth: Theme.size(1100)
     Component.onCompleted: Backend.run("readLog")
 
     ColumnLayout {

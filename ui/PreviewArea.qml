@@ -8,8 +8,8 @@ Item {
 
     property bool covered: false
     property string show: "both"
-    readonly property bool isWide: width >= 520
-    readonly property bool isTight: width < 620
+    readonly property bool isWide: width >= Theme.size(520)
+    readonly property bool isTight: width < Theme.size(620)
     readonly property bool sideBySide: isWide && show === "both"
     readonly property real slotTop: tabs.height + 4 + (studio.visible ? studio.height + 6 : 0)
     // Shares the width so that both previews get the same height.
@@ -37,7 +37,7 @@ Item {
         Segments {
             Layout.fillWidth: true
             Layout.minimumWidth: implicitWidth
-            Layout.maximumWidth: 300
+            Layout.maximumWidth: Theme.size(300)
             options: (root.isWide ? [
                     {
                         label: "Both",

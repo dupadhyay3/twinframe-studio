@@ -26,7 +26,7 @@ Sheet {
 
     title: ["What do you want to make?", "Test your computer", "Add your screen and sound", "Where do you want to stream?"][step]
     closable: false
-    bodyWidth: 560
+    bodyWidth: Theme.size(560)
 
     ColumnLayout {
         width: parent.width

@@ -28,7 +28,7 @@ Sheet {
     })
 
     title: "Keyboard shortcuts"
-    bodyWidth: 640
+    bodyWidth: Theme.size(640)
 
     ColumnLayout {
         anchors.fill: parent
@@ -85,7 +85,7 @@ Sheet {
                     TextButton {
                         id: button
 
-                        Layout.preferredWidth: 190
+                        Layout.preferredWidth: Theme.size(190)
                         text: row.isWaiting ? "Press a key" : row.entry.keys ?? "Choose"
                         colour: row.isWaiting ? Theme.accent : Theme.control
                         Accessible.name: row.entry.label + ": " + text

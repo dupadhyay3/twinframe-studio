@@ -68,7 +68,7 @@ Section {
                 }
 
                 Caption {
-                    Layout.preferredWidth: 120
+                    Layout.preferredWidth: Theme.size(120)
                     text: strip.sound.talkKey ? strip.sound.name + " (hold " + strip.sound.talkKey + ")" : strip.sound.name
                 }
 
@@ -90,7 +90,7 @@ Section {
                     id: slider
 
                     // The ear hears a cubed scale as even steps.
-                    Layout.preferredWidth: 130
+                    Layout.preferredWidth: Theme.size(130)
                     value: Math.cbrt(strip.sound.volume)
                     stepSize: 0.01
                     Accessible.name: "Volume of " + strip.sound.name
@@ -101,7 +101,7 @@ Section {
                 }
 
                 Caption {
-                    Layout.preferredWidth: 56
+                    Layout.preferredWidth: Theme.size(56)
                     text: strip.sound.volume > 0 ? (20 * Math.log10(strip.sound.volume)).toFixed(1) + " dB" : "Off"
                     quiet: true
                     horizontalAlignment: Text.AlignRight

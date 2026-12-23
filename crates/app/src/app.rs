@@ -684,6 +684,11 @@ impl App {
                 self.save_preferences();
                 Ok(())
             }
+            Command::SetLook(look) => {
+                self.preferences.look = look.checked();
+                self.save_preferences();
+                Ok(())
+            }
             Command::PausePreviews { on } => {
                 self.preferences.previews_paused = on;
                 self.save_preferences();

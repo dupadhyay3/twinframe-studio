@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic
 CheckBox {
     id: root
 
-    implicitHeight: Math.max(28, implicitContentHeight)
+    implicitHeight: Math.max(Theme.size(28), implicitContentHeight)
     padding: 0
     spacing: 8
 
@@ -23,6 +23,7 @@ CheckBox {
             height: 14
             visible: root.checked
             name: "check"
+            color: Theme.onStrong
         }
     }
 

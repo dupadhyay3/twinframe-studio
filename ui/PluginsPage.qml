@@ -9,7 +9,7 @@ Sheet {
     id: root
 
     title: "Plugins"
-    bodyWidth: 640
+    bodyWidth: Theme.size(640)
 
     ColumnLayout {
         anchors.fill: parent

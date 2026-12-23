@@ -19,7 +19,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 28
+            Layout.preferredHeight: Theme.size(28)
             spacing: 2
 
             Caption {

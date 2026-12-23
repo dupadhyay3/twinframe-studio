@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic
 Slider {
     id: root
 
-    implicitHeight: 24
+    implicitHeight: Theme.size(24)
 
     background: Rectangle {
         x: root.leftPadding

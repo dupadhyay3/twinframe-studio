@@ -10,7 +10,7 @@ ComboBox {
 
     signal chosen(var value)
 
-    implicitWidth: 150
+    implicitWidth: Theme.size(150)
     implicitHeight: Theme.controlHeight
     font.pixelSize: Theme.normal
     model: options

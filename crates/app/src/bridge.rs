@@ -11,7 +11,7 @@ use std::{
 
 use obs::NativeWindow;
 use obs_sys::{obs_output_t, obs_source_t};
-use twinframe_core::{Layout, Point};
+use twinframe_core::{Layout, Look, Point, Theme};
 
 use crate::app::Mouse;
 
@@ -53,6 +53,7 @@ unsafe extern "C" {
     fn tf_app_destroy();
     fn tf_window_create(qml_path: *const c_char, safe_mode: bool) -> bool;
     fn tf_window_show(handlers: *const RawHandlers);
+    fn tf_set_look(theme: c_int, text_percent: c_int);
     fn tf_window_close();
     fn tf_window_destroy();
     fn tf_update(json: *const c_char);
@@ -185,6 +186,18 @@ impl Window<'_> {
         // SAFETY: the window exists and both pointers are valid for writing.
         unsafe { tf_preview_size(layout as c_int, &mut width, &mut height) }
         (width, height)
+    }
+
+    /// Colours and text size of the menus, dialogs and plugin docks. The QML
+    /// gets them with the state.
+    pub fn set_look(&self, look: Look) {
+        let theme = match look.theme {
+            Theme::System => 0,
+            Theme::Dark => 1,
+            Theme::Light => 2,
+        };
+        // SAFETY: Qt is running.
+        unsafe { tf_set_look(theme, look.text_percent.cast_signed()) }
     }
 
     /// Gives the interface the changed parts of its state, as a JSON object.

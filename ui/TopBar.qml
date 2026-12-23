@@ -8,7 +8,7 @@ Rectangle {
     readonly property bool isLive: Backend.streams.length > 0
     readonly property bool isRecording: Backend.recordings.length > 0
     readonly property bool isPaused: Backend.recordings.some(recording => recording.state === "paused")
-    readonly property bool isNarrow: width < 1000
+    readonly property bool isNarrow: width < Theme.size(1000)
 
     signal settingsRequested
     signal confirmEndRequested
@@ -42,7 +42,7 @@ Rectangle {
         return (kbps / 1000).toFixed(1) + " Mbps, " + dropped + " dropped";
     }
 
-    implicitHeight: 56
+    implicitHeight: Theme.size(56)
     color: Theme.panel
 
     RowLayout {

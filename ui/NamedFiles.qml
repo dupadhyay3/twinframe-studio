@@ -23,12 +23,12 @@ RowLayout {
     spacing: 8
 
     Caption {
-        Layout.preferredWidth: 184
+        Layout.preferredWidth: Theme.size(184)
         text: root.label
     }
 
     Choice {
-        Layout.preferredWidth: 180
+        Layout.preferredWidth: Theme.size(180)
         options: root.names.map(name => ({
                     label: name,
                     value: name

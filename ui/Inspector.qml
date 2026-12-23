@@ -92,14 +92,14 @@ Section {
                         Layout.fillWidth: true
 
                         Caption {
-                            Layout.preferredWidth: 44
+                            Layout.preferredWidth: Theme.size(44)
                             text: place.modelData[0]
                             quiet: true
                         }
 
                         NumberField {
                             Layout.fillWidth: true
-                            Layout.preferredWidth: 60
+                            Layout.preferredWidth: Theme.size(60)
                             number: root.item?.rect[place.modelData[1]] ?? 0
                             minimum: place.modelData[1].length > 1 ? 16 : -100000
                             Accessible.name: place.modelData[0]
@@ -123,7 +123,7 @@ Section {
 
                         visible: !root.isGroup
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 50
+                        Layout.preferredWidth: Theme.size(50)
                         number: root.item?.crop?.[modelData] ?? 0
                         minimum: 0
                         Accessible.name: "Cut off " + modelData
@@ -137,14 +137,14 @@ Section {
                     Layout.fillWidth: true
 
                     Caption {
-                        Layout.preferredWidth: 44
+                        Layout.preferredWidth: Theme.size(44)
                         text: "Turn"
                         quiet: true
                     }
 
                     NumberField {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 60
+                        Layout.preferredWidth: Theme.size(60)
                         number: root.item?.rotation ?? 0
                         Accessible.name: "Turn in degrees"
                         onEntered: number => Backend.run("setRotation", {
@@ -221,7 +221,7 @@ Section {
                 Layout.fillWidth: true
 
                 Caption {
-                    Layout.preferredWidth: 44
+                    Layout.preferredWidth: Theme.size(44)
                     text: "Group"
                     quiet: true
                 }
@@ -283,7 +283,7 @@ Section {
                     Layout.fillWidth: true
 
                     Caption {
-                        Layout.preferredWidth: 44
+                        Layout.preferredWidth: Theme.size(44)
                         text: change.modelData[0]
                         quiet: true
                     }
@@ -302,7 +302,7 @@ Section {
                     }
 
                     NumberField {
-                        Layout.preferredWidth: 52
+                        Layout.preferredWidth: Theme.size(52)
                         visible: change.current !== null
                         number: change.current?.durationMs ?? 300
                         minimum: 50

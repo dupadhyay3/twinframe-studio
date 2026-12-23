@@ -16,7 +16,7 @@ Item {
         field.selectAll();
     }
 
-    implicitHeight: 28
+    implicitHeight: Theme.size(28)
 
     Caption {
         anchors.fill: parent

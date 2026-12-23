@@ -72,6 +72,11 @@ Sheet {
         });
     }
 
+    // Shows at once, without Save.
+    function changeLook(values: var): void {
+        Backend.run("setLook", Object.assign({}, Backend.look, values));
+    }
+
     function addDestination(): void {
         change({
             destinations: draft.destinations.concat([
@@ -100,7 +105,7 @@ Sheet {
     }
 
     title: "Settings"
-    bodyWidth: 780
+    bodyWidth: Theme.size(780)
 
     component Row2: RowLayout {
         id: row
@@ -116,7 +121,7 @@ Sheet {
         spacing: 12
 
         Caption {
-            Layout.preferredWidth: 180
+            Layout.preferredWidth: Theme.size(180)
             text: row.label
         }
 
@@ -167,7 +172,7 @@ Sheet {
 
                 Segments {
                     visible: root.shows("What to stream and record: layout, horizontal, vertical, both, portrait")
-                    Layout.preferredWidth: 360
+                    Layout.preferredWidth: Theme.size(360)
                     options: root.layouts.concat([
                         {
                             label: "Both",
@@ -333,7 +338,7 @@ Sheet {
                         }
 
                         NumberField {
-                            Layout.preferredWidth: 90
+                            Layout.preferredWidth: Theme.size(90)
                             number: root.draft[quality.modelData.value].bitrate_kbps
                             minimum: 500
                             maximum: 51000
@@ -369,6 +374,44 @@ Sheet {
 
                     Item {
                         Layout.fillWidth: true
+                    }
+                }
+
+                Heading {
+                    text: "Look"
+                }
+
+                Row2 {
+                    label: "Colours"
+                    words: "look theme dark light mode"
+
+                    Segments {
+                        Layout.preferredWidth: Theme.size(360)
+                        options: [["Dark", "dark"], ["Light", "light"], ["Same as the computer", "system"]].map(([label, value]) => ({
+                                    label: label,
+                                    value: value
+                                }))
+                        value: Backend.look.theme
+                        onChosen: value => root.changeLook({
+                                theme: value
+                            })
+                    }
+                }
+
+                Row2 {
+                    label: "Text size"
+                    words: "look font large small zoom scale"
+
+                    Segments {
+                        Layout.preferredWidth: Theme.size(360)
+                        options: [100, 125, 150].map(percent => ({
+                                    label: percent + "%",
+                                    value: percent
+                                }))
+                        value: Backend.look.textPercent
+                        onChosen: value => root.changeLook({
+                                textPercent: value
+                            })
                     }
                 }
 
@@ -411,7 +454,7 @@ Sheet {
                         words: "hardware nvidia nvenc amd intel quick sync apple x264 processor"
 
                         Choice {
-                            Layout.preferredWidth: 220
+                            Layout.preferredWidth: Theme.size(220)
                             options: [["Best available", "auto"], ["NVIDIA", "nvenc"], ["AMD", "amf"], ["Intel Quick Sync", "qsv"], ["Apple", "videotoolbox"], ["Processor (x264)", "x264"]].map(([label, value]) => ({
                                         label: label,
                                         value: value
@@ -434,7 +477,7 @@ Sheet {
                         words: "gpu adapter black capture"
 
                         Choice {
-                            Layout.preferredWidth: 320
+                            Layout.preferredWidth: Theme.size(320)
                             options: Backend.gpus
                             value: Backend.gpu
                             Accessible.name: "Graphics card"
@@ -474,7 +517,7 @@ Sheet {
                         words: "split file size length minutes"
 
                         NumberField {
-                            Layout.preferredWidth: 90
+                            Layout.preferredWidth: Theme.size(90)
                             number: root.draft.split_minutes
                             minimum: 0
                             maximum: 1440
@@ -496,7 +539,7 @@ Sheet {
                         words: "latency late seconds sniping"
 
                         NumberField {
-                            Layout.preferredWidth: 90
+                            Layout.preferredWidth: Theme.size(90)
                             number: root.draft.delay_seconds
                             minimum: 0
                             maximum: 900
@@ -518,7 +561,7 @@ Sheet {
                         words: "sound quality"
 
                         NumberField {
-                            Layout.preferredWidth: 90
+                            Layout.preferredWidth: Theme.size(90)
                             number: root.draft.audio_bitrate_kbps
                             minimum: 64
                             maximum: 320
@@ -540,7 +583,7 @@ Sheet {
                         words: "buffer clip instant"
 
                         NumberField {
-                            Layout.preferredWidth: 90
+                            Layout.preferredWidth: Theme.size(90)
                             number: root.draft.replay_seconds
                             minimum: 0
                             maximum: 600

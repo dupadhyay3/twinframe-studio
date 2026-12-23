@@ -268,6 +268,45 @@ pub struct Preferences {
     pub safe_mode: bool,
     /// The number of the graphics card that draws and captures (LOW-03).
     pub gpu: u32,
+    pub look: Look,
+}
+
+/// Which colours the window has (UI-07).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Follows the system.
+    System,
+    #[default]
+    Dark,
+    Light,
+}
+
+/// How the window looks (UI-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Look {
+    pub theme: Theme,
+    pub text_percent: u32,
+}
+
+impl Look {
+    /// The text sizes that every screen has room for.
+    pub fn checked(self) -> Self {
+        Self {
+            text_percent: self.text_percent.clamp(100, 150),
+            ..self
+        }
+    }
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            theme: Theme::default(),
+            text_percent: 100,
+        }
+    }
 }
 
 impl Default for Preferences {
@@ -281,6 +320,7 @@ impl Default for Preferences {
             plugins_off: BTreeSet::new(),
             safe_mode: false,
             gpu: 0,
+            look: Look::default(),
         }
     }
 }

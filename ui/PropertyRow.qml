@@ -99,7 +99,7 @@ Loader {
                 }
 
                 NumberField {
-                    Layout.preferredWidth: 74
+                    Layout.preferredWidth: Theme.size(74)
                     number: root.value ?? 0
                     decimals: root.field.kind === "int" ? 0 : 2
                     minimum: root.field.min
@@ -224,7 +224,7 @@ Loader {
             Button {
                 id: swatch
 
-                implicitWidth: 74
+                implicitWidth: Theme.size(74)
                 implicitHeight: Theme.controlHeight
                 Accessible.name: root.field.label
                 onClicked: Backend.pick("colour", "", root.toColour(root.value), value => root.set(root.fromColour(value)))

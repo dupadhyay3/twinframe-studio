@@ -2,28 +2,34 @@ pragma Singleton
 
 import QtQuick
 
-// Shared colours, sizes and icons (UI-09). bridge.cpp has the same colours for
-// Qt Widgets.
+// Shared colours, sizes and icons (UI-09). bridge.cpp has the same colours, and
+// the same rule for when they are light, for Qt Widgets (UI-07).
 QtObject {
-    readonly property color window: "#17171c"
-    readonly property color panel: "#1f1f26"
-    readonly property color control: "#2a2a33"
-    readonly property color controlHover: "#363641"
-    readonly property color line: "#33333d"
-    readonly property color text: "#f2f2f5"
-    readonly property color quiet: "#a3a3b2"
-    readonly property color accent: "#6c63ff"
-    readonly property color live: "#e5334b"
-    readonly property color good: "#35c47c"
-    readonly property color warning: "#f0b13c"
+    readonly property string choice: Backend.look.theme
+    readonly property bool isLight: choice === "light" || choice === "system" && Application.styleHints.colorScheme === Qt.ColorScheme.Light
+
+    readonly property color window: isLight ? "#eeeef2" : "#17171c"
+    readonly property color panel: isLight ? "#ffffff" : "#1f1f26"
+    readonly property color control: isLight ? "#e4e4ea" : "#2a2a33"
+    readonly property color controlHover: isLight ? "#d6d6df" : "#363641"
+    readonly property color line: isLight ? "#c4c4cf" : "#33333d"
+    readonly property color text: isLight ? "#1b1b21" : "#f2f2f5"
+    readonly property color quiet: isLight ? "#5c5c69" : "#a3a3b2"
+    readonly property color accent: isLight ? "#5b51f0" : "#6c63ff"
+    readonly property color live: isLight ? "#cc1f38" : "#e5334b"
+    readonly property color good: isLight ? "#1f9d5b" : "#35c47c"
+    readonly property color warning: isLight ? "#a86a00" : "#f0b13c"
+    readonly property color error: isLight ? "#fbd9de" : "#721926"
+    // Text and icons on the accent and live colours.
+    readonly property color onStrong: "#ffffff"
 
     readonly property int gap: 8
     readonly property int radius: 6
-    readonly property int controlHeight: 32
-    readonly property int small: 12
-    readonly property int normal: 13
-    readonly property int large: 16
-    readonly property int title: 22
+    readonly property int controlHeight: size(32)
+    readonly property int small: size(12)
+    readonly property int normal: size(13)
+    readonly property int large: size(16)
+    readonly property int title: size(22)
 
     // Drawn in a 24x24 box with a 2 pixel line.
     readonly property var icons: ({
@@ -54,6 +60,11 @@ QtObject {
             replay: "M5 12A7 7 0 1 0 8 6.3M8 2V7H13",
             edit: "M5 19L6 15L16 5L19 8L9 18Z"
         })
+
+    // Grows with the text.
+    function size(pixels: real): int {
+        return Math.round(pixels * Backend.look.textPercent / 100);
+    }
 
     readonly property string fixedFont: ({
             windows: "Consolas",

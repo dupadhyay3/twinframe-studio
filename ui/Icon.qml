@@ -7,8 +7,8 @@ Item {
     property string name
     property color color: Theme.text
 
-    implicitWidth: 18
-    implicitHeight: 18
+    implicitWidth: Theme.size(18)
+    implicitHeight: Theme.size(18)
 
     Shape {
         width: 24

@@ -5,6 +5,7 @@ Button {
     id: root
 
     property color colour: Theme.control
+    readonly property color ink: Qt.colorEqual(colour, Theme.accent) || Qt.colorEqual(colour, Theme.live) ? Theme.onStrong : Theme.text
     property string iconName
     property string help
 
@@ -33,12 +34,14 @@ Button {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.iconName !== ""
                 name: root.iconName
+                color: root.ink
             }
 
             Caption {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.text !== ""
                 text: root.text
+                color: root.ink
                 font.weight: Font.Medium
             }
         }

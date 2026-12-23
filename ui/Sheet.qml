@@ -6,7 +6,7 @@ FocusScope {
     id: root
 
     required property string title
-    property int bodyWidth: 720
+    property int bodyWidth: Theme.size(720)
     property bool closable: true
     default property alias content: body.data
 

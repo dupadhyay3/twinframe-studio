@@ -47,7 +47,7 @@ ColumnLayout {
         }
 
         NumberField {
-            Layout.preferredWidth: 74
+            Layout.preferredWidth: Theme.size(74)
             number: root.about.syncOffsetMs
             minimum: -950
             maximum: 20000

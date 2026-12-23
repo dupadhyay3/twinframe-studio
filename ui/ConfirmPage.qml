@@ -11,7 +11,7 @@ Sheet {
 
     signal confirmed
 
-    bodyWidth: 460
+    bodyWidth: Theme.size(460)
 
     ColumnLayout {
         width: parent.width

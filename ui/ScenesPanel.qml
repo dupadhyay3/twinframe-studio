@@ -133,7 +133,7 @@ Section {
         }
 
         NumberField {
-            Layout.preferredWidth: 52
+            Layout.preferredWidth: Theme.size(52)
             visible: !Backend.transition.isCut
             number: Backend.transition.durationMs
             minimum: 50

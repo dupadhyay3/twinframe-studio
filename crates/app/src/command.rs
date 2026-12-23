@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::Value;
 use twinframe_core::{
-    Crop, FilterId, Flip, ItemId, Layout, Move, Rect, SceneId, Settings, SourceId,
+    Crop, FilterId, Flip, ItemId, Layout, Look, Move, Rect, SceneId, Settings, SourceId,
 };
 
 use crate::hotkeys::Action;
@@ -296,6 +296,8 @@ pub enum Command {
     SetSafeMode {
         on: bool,
     },
+    /// Changes the colours and the text size (UI-07).
+    SetLook(Look),
     PausePreviews {
         on: bool,
     },

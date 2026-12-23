@@ -72,6 +72,9 @@ TF_EXPORT void tf_app_destroy(void);
 // starting libobs and before loading modules. Returns false if the QML failed.
 TF_EXPORT bool tf_window_create(const char *qml_path, bool safe_mode);
 TF_EXPORT void tf_window_show(const struct tf_handlers *handlers);
+// Colours and text size of Qt Widgets. `theme` is 0 for the colours of the
+// system, 1 for dark and 2 for light.
+TF_EXPORT void tf_set_look(int theme, int text_percent);
 // Tells plugins that the app is closing and removes their docks.
 TF_EXPORT void tf_window_close(void);
 TF_EXPORT void tf_window_destroy(void);

@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use twinframe_core::{Layout, Point};
+use twinframe_core::{Layout, Look, Point};
 use twinframe_engine::OutputId;
 
 use crate::{
@@ -23,6 +23,7 @@ pub struct Session<'w> {
     app: RefCell<App>,
     queue: RefCell<VecDeque<Command>>,
     frontend: RefCell<Option<Frontend>>,
+    look: Cell<Option<Look>>,
     statistics_due: Cell<Instant>,
     window: &'w Window<'w>,
 }
@@ -33,6 +34,7 @@ impl<'w> Session<'w> {
             app: RefCell::new(app),
             queue: RefCell::default(),
             frontend: RefCell::default(),
+            look: Cell::default(),
             statistics_due: Cell::new(Instant::now()),
             window,
         }
@@ -58,7 +60,11 @@ impl<'w> Session<'w> {
         };
         let changes = app.changes();
         let frontend = frontend(&app);
+        let look = app.preferences.look.checked();
         drop(app);
+        if self.look.replace(Some(look)) != Some(look) {
+            self.window.set_look(look);
+        }
         if let Some(changes) = changes {
             self.window.update(&changes);
         }

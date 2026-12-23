@@ -45,7 +45,7 @@ Rectangle {
 
                 contentItem: Caption {
                     text: segment.modelData.label
-                    quiet: !segment.isCurrent
+                    color: segment.isCurrent ? Theme.onStrong : Theme.quiet
                     horizontalAlignment: Text.AlignHCenter
                 }
 

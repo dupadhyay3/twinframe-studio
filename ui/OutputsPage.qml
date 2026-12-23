@@ -60,7 +60,7 @@ Sheet {
     }
 
     title: "Streams and recordings"
-    bodyWidth: 640
+    bodyWidth: Theme.size(640)
 
     ColumnLayout {
         anchors.fill: parent
@@ -117,7 +117,7 @@ Sheet {
                 }
 
                 TextButton {
-                    Layout.preferredWidth: 90
+                    Layout.preferredWidth: Theme.size(90)
                     text: row.isLateStop ? "Stop now" : row.isOn ? "Stop" : "Start"
                     colour: row.isOn ? Theme.live : Theme.control
                     enabled: row.entry.output?.state !== "stopping" || row.isLateStop

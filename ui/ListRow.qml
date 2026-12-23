@@ -6,7 +6,7 @@ AbstractButton {
 
     property bool isCurrent: false
 
-    implicitHeight: 34
+    implicitHeight: Theme.size(34)
 
     background: Rectangle {
         radius: Theme.radius
