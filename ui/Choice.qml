@@ -15,6 +15,8 @@ ComboBox {
     font.pixelSize: Theme.normal
     model: options
     textRole: "label"
+    // For example a camera that is not plugged in.
+    displayText: currentIndex >= 0 ? currentText : value ? "Not available now" : "Choose"
     currentIndex: options.findIndex(option => option.value === value)
     palette.text: Theme.text
     palette.buttonText: Theme.text

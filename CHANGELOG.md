@@ -76,6 +76,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Export a scene collection with both layouts to a file, and import it on another computer (SRC-01).
 - If scenes or settings are damaged, for example by a power cut, the app uses the copy from its last start and tells you.
 - Record in a higher quality than the stream, and as HEVC or AV1 if the graphics card can encode it (OUT-01, OUT-03).
+- A [user guide](docs/guide.md) and a [list of tested plugins](docs/plugins.md) (PLG-06).
 
 ### Changed
 
@@ -120,3 +121,5 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - If the recording or replay of one layout cannot start, the other one still does (ORI-11).
 - What a remote control or plugin changes in the scenes now shows up in the app and is saved: scenes, sources and filters that it adds, deletes, renames or sorts, filters that it turns on, off or changes, and the audio delay (UX-08, PLG-02).
 - A scene collection or profile that was never changed no longer disappears when you open another one (SRC-01, UX-03).
+- Lists in the settings of a source show the right choice when nobody has changed it yet, such as "Text input mode", and say when a camera or other device is not there (SRC-02).
+- The level meters fall slowly, as in OBS. Before, they hardly showed the sound of videos and other files (AUD-01).

@@ -13,6 +13,7 @@ mod disk;
 mod hardware_test;
 mod hotkeys;
 mod keys;
+mod levels;
 mod log;
 mod plugins;
 mod running;

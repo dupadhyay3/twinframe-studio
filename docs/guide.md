@@ -1,0 +1,55 @@
+# User guide
+
+![The main window: scenes and sources on the left, both layouts in the middle, the settings of a source on the right](window.png)
+
+## Install
+
+1. Download the package for your computer. Until there is a release, use a test build: sign in to GitHub, open the newest successful run under [Actions](https://github.com/dupadhyay3/twinframe-studio/actions), and download "TwinFrame Studio, Windows x64" or "TwinFrame Studio, macOS arm64" at the bottom of the page. Unpack the ZIP.
+2. **Windows 10 or 11:** start the installer. The files are not signed, so Windows shows a warning: choose **More info**, then **Run anyway**.
+3. **macOS 26 or later, Apple Silicon:** open the disk image and drag the app to Applications. At the first start macOS refuses: open **System Settings, Privacy & Security** and choose **Open Anyway**. Allow the screen recording, the camera and the microphone when macOS asks. Screen recording needs a restart of the app.
+
+## First stream
+
+1. The first setup asks what you want to stream and tests your computer to find a quality that it can keep up. If you use OBS Studio, it can bring your scenes, channel and quality along.
+2. Press **+** next to **Sources** to add your screen, game or camera, and **+** next to **Audio** to add your microphone.
+3. Open **Settings**, add a channel and enter its stream key. The key is kept in the password store of your computer, never in a file.
+4. Press **Go Live**. The bar at the top shows the time, the bitrate and lost frames. **Record** works with or without a stream.
+
+## Horizontal and vertical
+
+Each scene has two layouts. They share the sources and the sound, but each has its own places and sizes.
+
+- Choose **Horizontal** or **Vertical** above the source list, or click a preview, to choose the layout that you change.
+- A source with the chain sign is in both layouts. Changing its text or camera changes both; moving it changes only one.
+- An empty vertical layout can be made from the horizontal one with one click.
+- **Settings, What to stream and record** decides which layouts run. Each channel gets one of the two.
+- **Streams and recordings** starts and stops each one by itself.
+
+Two layouts are more work than one. On a computer with a weak graphics card, start with 720p and 30 frames per second.
+
+## Useful to know
+
+| To do this | Do this |
+|---|---|
+| Find anything by name | Ctrl+K, on a Mac Cmd+K |
+| Keep a source at its place | Close the lock beside its name |
+| Place without snapping | Hold Ctrl while you drag |
+| Prepare a scene while viewers see another | **Studio Mode** |
+| Show chat beside the scenes | **Docks, Chat and Web Pages** |
+| Save the last minutes | Set **Replay length** in the advanced settings, then **Start replay** |
+| Appear in video calls (Windows) | Start the camera under **Streams and recordings** and choose "OBS Virtual Camera" in the other program |
+| Use a Stream Deck or phone app made for OBS | **Tools, WebSocket Server Settings** |
+| Run Lua or Python scripts | **Tools, Scripts** |
+| Set keyboard shortcuts | **Settings, Keyboard shortcuts** |
+| Move your scenes to another computer | **Settings, Advanced settings, Export scenes** |
+
+Plugins for OBS Studio are explained in [plugins.md](plugins.md).
+
+## If something is wrong
+
+- **Lost frames:** the bar at the bottom shows whether drawing or encoding is too slow. Click it to see which source takes the most time. Lower the frames per second first, or turn on **Weak computer** in the advanced settings.
+- **The screen capture is black:** on a laptop with two graphics cards, choose the other one in the advanced settings. On a Mac, check the permission for screen recording.
+- **"(missing file)" beside a source:** its picture or video was moved. Select the source and choose the file again.
+- **The app closes at the start:** start it again. A plugin that caused this is turned off and named. **Settings, Plugins** can also start the app without any.
+- **Scenes look wrong after a power cut:** the app keeps a copy from its last start and uses it if a file is damaged.
+- **Anything else:** **Settings, Show the log** has a button for the folder with the logs. Stream keys are not in them. Add the newest log when you [report a problem](https://github.com/dupadhyay3/twinframe-studio/issues).

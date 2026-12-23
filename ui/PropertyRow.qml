@@ -204,7 +204,12 @@ Loader {
             Choice {
                 Layout.fillWidth: true
                 options: root.field.options
-                value: root.value
+                // A setting that nobody has touched can be missing, as in OBS.
+                value: root.value ?? ({
+                        number: 0,
+                        string: "",
+                        boolean: false
+                    })[typeof options[0]?.value]
                 Accessible.name: root.field.label
                 onChosen: value => root.set(value)
             }

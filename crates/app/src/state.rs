@@ -141,11 +141,10 @@ impl App {
     }
 
     /// The loudest peak of each source since the last call, in dB.
-    pub fn levels(&self) -> String {
-        let levels: Map<String, Value> = self
-            .engine
-            .take_levels()
-            .map(|(id, peak)| (id.0.to_string(), json!(peak.clamp(-60.0, 0.0))))
+    pub fn levels(&mut self) -> String {
+        let shown = self.levels.show(self.engine.take_levels()).iter();
+        let levels: Map<String, Value> = shown
+            .map(|(id, level)| (id.0.to_string(), json!(level)))
             .collect();
         Value::Object(levels).to_string()
     }
