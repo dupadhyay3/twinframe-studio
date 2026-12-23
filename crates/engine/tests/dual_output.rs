@@ -100,7 +100,10 @@ fn records_and_streams_both_layouts() {
     add_colour(&mut model, second, Horizontal, BLUE);
     add_colour(&mut model, second, Vertical, BLUE);
     engine.apply(&model);
-    states.extend(wait(&mut engine, Duration::from_secs(2)));
+    // Without a GPU, `libobs` keeps the audio thread waiting while it draws, so
+    // sound can run more than a second late. It has to reach the end of the fade
+    // before the next switch.
+    states.extend(wait(&mut engine, Duration::from_secs(4)));
     // Back again, without the fade.
     let cut = Transition {
         kind: Transition::CUT.into(),
