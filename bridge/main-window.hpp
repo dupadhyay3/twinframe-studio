@@ -2,9 +2,11 @@
 
 #include "bridge.h"
 #include "frontend-api.hpp"
+#include "live-window.hpp"
 #include "web-docks.hpp"
 
 #include <QMainWindow>
+#include <QPointer>
 #include <QQuickWidget>
 
 #include <memory>
@@ -53,6 +55,9 @@ public:
 	void updateLevels(const QString &json);
 	void restore(const QByteArray &state);
 	void setCompact(bool on);
+	void interact(obs_source_t *source);
+	// Fills this screen with a layout, or shows it in a window without one.
+	void showLayout(int layout, QScreen *screen);
 
 	Preview *previews[2];
 	FrontendApi *api;
@@ -74,8 +79,11 @@ private:
 	QByteArray place() const;
 	void setPlace(const QByteArray &place);
 	void resetLayout();
+	void addLayoutMenu(QMenu *menu, int layout);
 
 	QQuickWidget *panel;
+	QPointer<LiveWindow> layoutWindows[2];
+	QPointer<LiveWindow> interaction;
 	QAction *compactAction;
 	// The place of the window and the docks before any change, and before the
 	// compact view.

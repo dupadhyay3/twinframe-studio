@@ -271,6 +271,15 @@ pub enum Command {
     StartReplay,
     StopReplay,
     SaveReplay,
+    /// Saves a picture of each layout in use, or of the source with this name.
+    TakeScreenshot {
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Opens a window where the user can click in a source, such as a web page.
+    Interact {
+        source: SourceId,
+    },
     /// Shows this layout in the virtual camera, or the edited one (VID-06).
     StartCamera {
         #[serde(default)]

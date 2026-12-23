@@ -127,6 +127,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | L | Slideshow, the other filters and transitions, ducking (SRC-08, VID-08, VID-09, AUD-07, AUD-09) | Phase 2 | Done on Linux |
 | M | Lua and Python scripts (UX-09, PLG-12); settings, texts and icons of plugins (PLG-02, PLG-10) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
 | N | Crash reports, a notice after a crash, and one copy at a time (UX-11) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
+| O | Screenshots, full-screen layouts, and clicking in web page sources (SRC-05, UX-02) | Phase 2 | Done on Linux with a stand-in for the web page; needs a run on GitHub Actions |
 
 ## 3. Phase 2
 

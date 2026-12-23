@@ -12,6 +12,7 @@
 #include <QMessageBox>
 #include <QQmlError>
 #include <QQuickItem>
+#include <QScreen>
 #include <QTimer>
 #include <QWindow>
 
@@ -129,6 +130,9 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode, const char *plugin
 	}
 
 	QMenu *file = menuBar()->addMenu(tr("File"));
+	file->addAction(tr("Save a Screenshot"), QKeySequence(QStringLiteral("Ctrl+Shift+S")), this,
+			[this] { command(QStringLiteral(R"({"do":"takeScreenshot"})")); });
+	file->addSeparator();
 	file->addAction(tr("Quit"), QKeySequence(QStringLiteral("Ctrl+Q")), this, &QWidget::close);
 	QMenu *edit = menuBar()->addMenu(tr("Edit"));
 	edit->addAction(tr("Undo"), QKeySequence::Undo, this, [this] { command(QStringLiteral(R"({"do":"undo"})")); });
@@ -148,6 +152,9 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode, const char *plugin
 	view->addAction(tr("Always on Top"), this, [this](bool on) {
 		    windowHandle()->setFlag(Qt::WindowStaysOnTopHint, on);
 	    })->setCheckable(true);
+	view->addSeparator();
+	addLayoutMenu(view->addMenu(tr("Show Horizontal")), 0);
+	addLayoutMenu(view->addMenu(tr("Show Vertical")), 1);
 	view->addSeparator();
 	view->addAction(tr("Reset the Layout"), this, &MainWindow::resetLayout);
 	QMenu *docks = menuBar()->addMenu(tr("Docks"));
@@ -244,6 +251,10 @@ void MainWindow::closePlugins()
 	const QByteArray state = compactAction->isChecked() ? fullPlace : place();
 	command(QStringLiteral(R"({"do":"saveWindow","state":"%1"})").arg(QString::fromLatin1(state)));
 	handlers = {};
+	// They use libobs, which ends before this window.
+	for (LiveWindow *live : {layoutWindows[0].data(), layoutWindows[1].data(), interaction.data()}) {
+		delete live;
+	}
 	pages->close();
 	api->close();
 }
@@ -276,6 +287,52 @@ void MainWindow::resetLayout()
 	setWindowState(windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen));
 	resize(usualSize);
 	restoreState(usualPlace);
+}
+
+void MainWindow::addLayoutMenu(QMenu *menu, int layout)
+{
+	// Screens can come and go.
+	connect(menu, &QMenu::aboutToShow, this, [this, menu, layout] {
+		menu->clear();
+		const QList<QScreen *> screens = QGuiApplication::screens();
+		for (int i = 0; i < screens.size(); i++) {
+			const QSize size = screens[i]->size() * screens[i]->devicePixelRatio();
+			const QString text = tr("On All of Screen %1 (%2 x %3)");
+			menu->addAction(text.arg(i + 1).arg(size.width()).arg(size.height()), this,
+					[this, layout, screen = QPointer(screens[i])] { showLayout(layout, screen); });
+		}
+		menu->addAction(tr("In a Window"), this, [this, layout] { showLayout(layout, nullptr); });
+		QAction *close =
+			menu->addAction(tr("Close (Esc)"), this, [this, layout] { delete layoutWindows[layout]; });
+		close->setEnabled(!layoutWindows[layout].isNull());
+	});
+}
+
+void MainWindow::showLayout(int layout, QScreen *screen)
+{
+	const OBSCanvas canvas = api->canvas(layout);
+	if (!canvas) {
+		return;
+	}
+	delete layoutWindows[layout];
+	auto *live = new LiveWindow(layout == 0 ? tr("Horizontal") : tr("Vertical"), canvas);
+	layoutWindows[layout] = live;
+	if (screen) {
+		live->setGeometry(screen->geometry());
+		live->setCursor(Qt::BlankCursor);
+		live->showFullScreen();
+	} else {
+		live->show();
+	}
+}
+
+void MainWindow::interact(obs_source_t *source)
+{
+	if (obs_source_get_output_flags(source) & OBS_SOURCE_INTERACTION) {
+		delete interaction;
+		interaction = new LiveWindow(this, source);
+		interaction->show();
+	}
 }
 
 void MainWindow::setCompact(bool on)

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Starts the built app with a red source, records both layouts, and checks the
-# window and the files. On Windows and macOS a blue web page covers the right
-# half, and a green one is in a dock. Nothing may cover the window. A Lua script
-# has to see each scene.
+# window and the files. A blue web page covers the right half, and a green one is
+# in a dock. Nothing may cover the window. A Lua script has to see each scene.
 #
 # Usage: scripts/test-app.sh APP [PLUGIN]
 # FFMPEG is the FFmpeg program to use. The app's files stay in build/test-app.
@@ -18,11 +17,6 @@ folder=$PWD/build/test-app
 rm -rf "$folder"
 mkdir -p "$folder/collections"
 
-if [[ $(uname -s) == Linux ]]; then
-  right="255 0 0" # Without a browser module.
-else
-  right="0 0 255"
-fi
 # Each scene collection has its own scripts.
 cat > "$folder/test.lua" << 'LUA'
 obs = obslua
@@ -56,7 +50,7 @@ cat > "$folder/collections/Default.json" << JSON
     "1": {"name": "Red", "kind": "color_source_v3", "settings": {
       "color": 4278190335, "width": 100, "height": 100}},
     "2": {"name": "Page", "kind": "browser_source", "settings": {
-      "url": "data:text/html,<body style='background:rgb(0,0,255)'>",
+      "url": "data:text/html,<body style='background:rgb(0,0,255)' onclick='this.style.background=\`rgb(255,255,0)\`'>",
       "width": 960, "height": 1080}}},
   "plugin_data": {"scripts-tool": [{"path": "$script", "settings": {}}]},
   "current": 5, "next_id": 20}}
@@ -157,13 +151,21 @@ ls -l "$folder/recordings"
 horizontal=("$folder"/recordings/*Horizontal.mp4)
 vertical=("$folder"/recordings/*Vertical.mp4)
 check "${horizontal[0]}" 8 "iw*0.25:ih:0:0" 255 0 0
-# shellcheck disable=SC2086 # Three numbers.
-check "${horizontal[0]}" 8 "iw*0.25:ih:iw*0.75:0" $right
+check "${horizontal[0]}" 8 "iw*0.25:ih:iw*0.75:0" 0 0 255
 check "${vertical[0]}" 8 "iw:ih:0:0" 255 0 0
 for file in "${horizontal[0]}" "${vertical[0]}"; do
   check "$file" 18 "iw:ih:0:0" 0 0 0
 done
 echo "The recordings are right."
+
+# The plugin takes one of the layout, and one of the web page after a click.
+if [[ $# -gt 1 ]]; then
+  layout=("$folder"/recordings/*Horizontal.png)
+  page=("$folder"/recordings/*Page.png)
+  check "${layout[0]}" 0 "iw*0.25:ih:0:0" 255 0 0
+  check "${page[0]}" 0 "iw:ih:0:0" 255 255 0
+  echo "The screenshots are right."
+fi
 
 # A crash must be in a report, and the next start must say so.
 if [[ $# -gt 1 ]]; then
@@ -175,7 +177,7 @@ if [[ $# -gt 1 ]]; then
   if [[ $(uname -s) == MINGW* ]]; then
     grep -q test-dock "$folder"/logs/*_crash.txt
   fi
-  "$app" --settings-folder "$folder" --smoke-test 3000 "${arguments[@]}"
+  "$app" --settings-folder "$folder" --smoke-test 3000 --record "${arguments[@]}"
   grep -q "did not close properly" "$folder"/logs/* || {
     echo "error: the app did not notice the crash" >&2
     exit 1

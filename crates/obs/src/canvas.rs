@@ -171,7 +171,7 @@ impl Canvas {
         }
     }
 
-    pub(crate) fn as_ptr(&self) -> *mut obs_sys::obs_canvas_t {
+    pub fn as_ptr(&self) -> *mut obs_sys::obs_canvas_t {
         self.raw.as_ptr()
     }
 }

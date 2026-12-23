@@ -64,6 +64,11 @@ impl<'w> Session<'w> {
                 self.ask_plugins(&mut app);
             }
             app.handle(command);
+            if let Some(source) = app.interacting.take()
+                && let Some(source) = app.engine.source(source)
+            {
+                self.window.interact(source);
+            }
             if *self.collection.borrow() != app.preferences.collection {
                 self.collection
                     .borrow_mut()
@@ -148,6 +153,8 @@ fn frontend(app: &App) -> Frontend {
         recording_paused: app.is_recording_paused(),
         replay: app.engine.output(|id| matches!(id, OutputId::Replay(_))),
         camera: app.engine.output(|id| matches!(id, OutputId::Camera(_))),
+        screenshot: app.last_picture.display().to_string(),
+        canvases: Layout::ALL.map(|layout| app.engine.canvas(layout).as_ptr()),
         recording_folder: app.recording_folder().display().to_string(),
         collections: app.names(COLLECTIONS),
         collection: app.preferences.collection.clone(),

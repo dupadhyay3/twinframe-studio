@@ -71,6 +71,28 @@ Section {
                 })
             }
 
+            RowLayout {
+                visible: root.filter === null && (root.about?.hasPicture ?? false)
+                spacing: 6
+
+                TextButton {
+                    visible: root.about?.canInteract ?? false
+                    text: "Click in the page"
+                    help: "Opens a window where you can click and type, for example to sign in"
+                    onClicked: Backend.run("interact", {
+                        source: root.about.source
+                    })
+                }
+
+                TextButton {
+                    text: "Save a screenshot"
+                    help: "Saves a picture of this source"
+                    onClicked: Backend.run("takeScreenshot", {
+                        name: root.about.name
+                    })
+                }
+            }
+
             GridLayout {
                 visible: root.showPlace
                 enabled: !(root.item?.locked ?? true)

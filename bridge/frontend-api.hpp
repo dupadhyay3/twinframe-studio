@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+class MainWindow;
+
 // Finds the texts of plugin windows, which name them by a key.
 class PluginTranslator : public QTranslator {
 public:
@@ -48,7 +50,7 @@ public:
 
 	// Plugins keep their settings in files in `folder`. `texts` is the text file
 	// of OBS.
-	FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, const char *folder,
+	FrontendApi(MainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, const char *folder,
 		    const char *profile, const char *texts, Command command);
 	~FrontendApi() override;
 
@@ -61,6 +63,9 @@ public:
 	void loadPluginData(const char *json);
 	// Adds what they want to keep to this JSON.
 	QByteArray savePluginData(const char *json);
+
+	// Empty until the first `update`.
+	OBSCanvas canvas(int layout);
 
 	void *obs_frontend_get_main_window() override { return window; }
 	void *obs_frontend_get_main_window_handle() override;
@@ -127,7 +132,8 @@ public:
 	config_t *obs_frontend_get_app_config() override { return appConfig; }
 	config_t *obs_frontend_get_user_config() override { return userConfig; }
 
-	void obs_frontend_open_projector(const char *, int, const char *, const char *) override {}
+	void obs_frontend_open_projector(const char *type, int monitor, const char *geometry,
+					 const char *name) override;
 	void obs_frontend_save() override { send("savePlugins"); }
 	void obs_frontend_defer_save_begin() override {}
 	void obs_frontend_defer_save_end() override {}
@@ -159,8 +165,8 @@ public:
 	void on_save(obs_data_t *settings) override;
 	void on_event(obs_frontend_event event) override;
 
-	void obs_frontend_take_screenshot() override {}
-	void obs_frontend_take_source_screenshot(obs_source_t *) override {}
+	void obs_frontend_take_screenshot() override { send("takeScreenshot"); }
+	void obs_frontend_take_source_screenshot(obs_source_t *source) override;
 
 	obs_output_t *obs_frontend_get_virtualcam_output() override { return get(camera); }
 	void obs_frontend_start_virtualcam() override { send("startCamera"); }
@@ -171,7 +177,7 @@ public:
 
 	void obs_frontend_open_source_properties(obs_source_t *) override {}
 	void obs_frontend_open_source_filters(obs_source_t *) override {}
-	void obs_frontend_open_source_interaction(obs_source_t *) override {}
+	void obs_frontend_open_source_interaction(obs_source_t *source) override;
 	void obs_frontend_open_sceneitem_edit_transform(obs_sceneitem_t *) override {}
 
 	char *obs_frontend_get_current_record_output_path() override { return copy(recordingFolder); }
@@ -180,7 +186,7 @@ public:
 	bool obs_frontend_is_theme_dark() override { return dark; }
 
 	char *obs_frontend_get_last_recording() override { return copy(lastRecording); }
-	char *obs_frontend_get_last_screenshot() override { return bstrdup(""); }
+	char *obs_frontend_get_last_screenshot() override { return copy(lastScreenshot); }
 	char *obs_frontend_get_last_replay() override { return copy(lastReplay); }
 
 	void obs_frontend_add_undo_redo_action(const char *, const undo_redo_cb, const undo_redo_cb, const char *,
@@ -190,7 +196,7 @@ public:
 
 	obs_canvas_t *obs_frontend_add_canvas(const char *, obs_video_info *, int) override { return nullptr; }
 	bool obs_frontend_remove_canvas(obs_canvas_t *) override { return false; }
-	void obs_frontend_get_canvases(obs_frontend_canvas_list *) override {}
+	void obs_frontend_get_canvases(obs_frontend_canvas_list *) override;
 
 	void obs_frontend_copy_sceneitem(obs_sceneitem_t *) override {}
 	bool obs_frontend_can_paste_sceneitem(bool) override { return false; }
@@ -224,7 +230,7 @@ private:
 	void select(const char *command, obs_source_t *scene);
 	void send(const char *name) { command(QByteArray("{\"do\":\"") + name + "\"}"); }
 
-	QMainWindow *window;
+	MainWindow *window;
 	QMenu *docks;
 	QMenu *tools;
 	QSet<QString> dockIds;
@@ -236,6 +242,8 @@ private:
 	std::atomic_bool dark = true;
 	std::string lastRecording;
 	std::string lastReplay;
+	std::string lastScreenshot;
+	OBSCanvas canvases[2];
 	OBSDataAutoRelease pluginData;
 	PluginTranslator translator;
 	size_t currentScene = 0;

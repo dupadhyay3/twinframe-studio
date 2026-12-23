@@ -58,6 +58,7 @@ Sheet {
         if (Backend.replays.length > 0) {
             add("Save the replay", "", "clip", send("saveReplay"));
         }
+        add("Save a screenshot", "", "picture image photo", send("takeScreenshot"));
         if (Backend.cameras.length > 0) {
             add("Stop the virtual camera", "", "webcam call", send("stopCamera"));
         } else if (Backend.hasCamera) {

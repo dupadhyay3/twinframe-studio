@@ -1,13 +1,17 @@
 #include "frontend-api.hpp"
 
+#include "main-window.hpp"
+
 #include <util/platform.h>
 
 #include <QAction>
 #include <QCoreApplication>
 #include <QDockWidget>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPalette>
+#include <QScreen>
 #include <QWidget>
 
 #include <algorithm>
@@ -76,7 +80,7 @@ const char *PluginTranslator::common(const char *key) const
 	return text_lookup_getstr(texts, key, &found) ? found : nullptr;
 }
 
-FrontendApi::FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, const char *folder,
+FrontendApi::FrontendApi(MainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, const char *folder,
 			 const char *profile, const char *texts, Command command)
 	: window(window),
 	  docks(docks),
@@ -304,6 +308,11 @@ void FrontendApi::update(const tf_frontend_state &state)
 		     state.camera ? OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED : OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED);
 
 		recordingFolder = state.recording_folder;
+		note(lastScreenshot != state.screenshot, OBS_FRONTEND_EVENT_SCREENSHOT_TAKEN);
+		lastScreenshot = state.screenshot;
+		for (int layout = 0; layout < 2; layout++) {
+			canvases[layout] = state.canvases[layout];
+		}
 		// Nothing has changed the first time.
 		const bool known = !collection.empty();
 		auto newCollections = names(state.collections);
@@ -348,6 +357,8 @@ void FrontendApi::close()
 		change(camera, nullptr);
 		// Must be gone before libobs is.
 		service = nullptr;
+		canvases[0] = nullptr;
+		canvases[1] = nullptr;
 	}
 
 	// Plugin widgets must be gone before libobs unloads the plugin code.
@@ -572,6 +583,42 @@ void FrontendApi::on_preload(obs_data_t *settings)
 void FrontendApi::on_save(obs_data_t *settings)
 {
 	runSaveCallbacks(saveCallbacks, settings, true);
+}
+
+OBSCanvas FrontendApi::canvas(int layout)
+{
+	const std::lock_guard lock(mutex);
+	return canvases[layout];
+}
+
+void FrontendApi::obs_frontend_get_canvases(obs_frontend_canvas_list *list)
+{
+	for (int layout = 0; layout < 2; layout++) {
+		if (obs_canvas_t *canvas = obs_canvas_get_ref(this->canvas(layout))) {
+			da_push_back(list->canvases, &canvas);
+		}
+	}
+}
+
+void FrontendApi::obs_frontend_take_source_screenshot(obs_source_t *source)
+{
+	source ? open("takeScreenshot", obs_source_get_name(source)) : send("takeScreenshot");
+}
+
+void FrontendApi::obs_frontend_open_source_interaction(obs_source_t *source)
+{
+	QMetaObject::invokeMethod(window, [this, source = OBSSource(source)] { window->interact(source); });
+}
+
+// Without those that show one source, or several scenes at once.
+void FrontendApi::obs_frontend_open_projector(const char *type, int monitor, const char *, const char *)
+{
+	const QByteArrayView view(type);
+	if (view.isEmpty() || view == "Preview" || view == "StudioProgram") {
+		QMetaObject::invokeMethod(window, [this, monitor] {
+			window->showLayout(0, QGuiApplication::screens().value(monitor));
+		});
+	}
 }
 
 void FrontendApi::on_event(obs_frontend_event event)

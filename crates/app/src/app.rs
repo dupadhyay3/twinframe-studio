@@ -5,6 +5,7 @@ use std::{
     ffi::c_void,
     fs,
     path::{Path, PathBuf},
+    thread::{self, JoinHandle},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -22,6 +23,7 @@ use twinframe_engine::{
 
 use crate::{
     benchmark::Benchmark,
+    bridge::save_picture,
     command::Command,
     hardware_test::{self, HardwareTest},
     hotkeys::{Action, Hotkeys},
@@ -54,6 +56,12 @@ pub struct App {
     /// Whether each problem was told since everything last stopped.
     told_slow: [bool; 2],
     pub displays: Option<[Display; 2]>,
+    /// Threads that save a picture and return its file.
+    pictures: Vec<JoinHandle<Result<PathBuf, String>>>,
+    /// Empty at first.
+    pub last_picture: PathBuf,
+    /// The window for this source has yet to open.
+    pub interacting: Option<SourceId>,
     pub engine: Engine,
 
     pub model: Collection,
@@ -255,6 +263,9 @@ impl App {
             network_watch: FrameWatch::default(),
             told_slow: [false; 2],
             displays: None,
+            pictures: Vec::new(),
+            last_picture: PathBuf::new(),
+            interacting: None,
             choices: source_choices(engine.core()),
             filter_kinds: engine.core().filter_kinds(),
             transition_kinds: engine.core().transition_kinds(),
@@ -647,6 +658,11 @@ impl App {
                 Ok(())
             }
             Command::SaveReplay => self.save_replay(),
+            Command::TakeScreenshot { name } => self.take_pictures(name.as_deref()),
+            Command::Interact { source } => {
+                self.interacting = Some(source);
+                Ok(())
+            }
             Command::StartCamera { layout } => self.start_camera(layout.unwrap_or(self.editing)),
             Command::StopCamera => {
                 self.stop_all(|id| matches!(id, OutputId::Camera(_)));
@@ -999,6 +1015,7 @@ impl App {
                 },
                 Action::App(AppAction::PutOnAir) => Command::PutOnAir,
                 Action::App(AppAction::SaveReplay) => Command::SaveReplay,
+                Action::App(AppAction::Screenshot) => Command::TakeScreenshot { name: None },
                 Action::Scene(scene) => Command::SelectScene { scene },
                 Action::Sound(source, SoundAction::Mute) => {
                     let Some(sound) = self.model.sources().get(&source) else {
@@ -1538,6 +1555,63 @@ impl App {
         Ok(())
     }
 
+    /// Saves a picture of each layout in use, or of one source.
+    fn take_pictures(&mut self, source: Option<&str>) -> Outcome {
+        let pictures: Vec<_> = if let Some(name) = source {
+            let mut sources = self.model.sources().iter();
+            let source = sources
+                .find(|(_, source)| source.name == name)
+                .and_then(|(&id, _)| self.engine.source(id))
+                .ok_or("This source has no picture.")?;
+            // Not every sign can be in a file name.
+            let name = name.replace(|sign: char| !sign.is_alphanumeric() && sign != '-', " ");
+            vec![(name, source.picture())]
+        } else {
+            let layouts = self.settings.layouts();
+            let picture = |layout| {
+                let name = match layout {
+                    Layout::Horizontal => "Horizontal",
+                    Layout::Vertical => "Vertical",
+                };
+                (name.into(), self.engine.canvas(layout).picture())
+            };
+            layouts.map(picture).collect()
+        };
+        let folder = self.recording_folder();
+        for (name, picture) in pictures {
+            let format = "TwinFrame %CCYY-%MM-%DD %hh-%mm-%ss";
+            let dated = self.core().dated_file_name(format, "png");
+            let file = folder.join(dated.replace(".png", &format!(" {name}.png")));
+            self.pictures.push(thread::spawn(move || {
+                let picture = picture.wait().ok_or("There was nothing to see.")?;
+                let is_saved = file
+                    .parent()
+                    .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
+                    && save_picture(&file, &picture);
+                is_saved
+                    .then(|| file.clone())
+                    .ok_or_else(|| format!("{} could not be written.", file.display()))
+            }));
+        }
+        Ok(())
+    }
+
+    fn keep_pictures(&mut self) {
+        let is_done = |thread: &mut JoinHandle<_>| thread.is_finished();
+        let done: Vec<_> = self.pictures.extract_if(.., is_done).collect();
+        for thread in done {
+            self.state_changed = true;
+            match thread.join() {
+                Ok(Ok(file)) => {
+                    self.tell(format!("Screenshot saved: {}", file.display()), false);
+                    self.last_picture = file;
+                }
+                Ok(Err(problem)) => self.tell(format!("No screenshot. {problem}"), true),
+                Err(_) => self.tell("The screenshot failed.", true),
+            }
+        }
+    }
+
     pub fn recording_folder(&self) -> PathBuf {
         self.settings
             .recording_folder
@@ -1828,6 +1902,7 @@ impl App {
         if self.is_save_due() {
             self.save_model();
         }
+        self.keep_pictures();
         if let Some(error) = self.saver.error() {
             self.tell(error.to_string(), true);
         }
@@ -1928,6 +2003,10 @@ impl App {
     /// Ends every output and waits, so that recordings are complete.
     pub fn finish(&mut self) {
         self.save_model();
+        // They use `libobs`.
+        for picture in self.pictures.drain(..) {
+            let _ = picture.join();
+        }
         self.stop_all(|_| true);
         if self.settings.delay_seconds > 0 {
             // Does not wait for the delay.
@@ -1936,7 +2015,7 @@ impl App {
         let start = Instant::now();
         while self.engine.any_running() && start.elapsed() < Duration::from_secs(10) {
             self.engine.poll();
-            std::thread::sleep(Duration::from_millis(10));
+            thread::sleep(Duration::from_millis(10));
         }
     }
 }

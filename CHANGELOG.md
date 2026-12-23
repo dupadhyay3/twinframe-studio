@@ -63,6 +63,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Plugins can read and change the transition, and find the last recording and replay (PLG-02).
 - After a crash, the next start says so and names the log. On Windows, a crash also leaves a report in the log folder (UX-11).
 - A second copy of the app no longer starts with the same settings, because it could overwrite the scenes of the first (UX-04).
+- Screenshots of the layouts in use (File menu, Ctrl+Shift+S, or your own shortcut) and of a single source, saved beside the recordings (UX-02, UX-06).
+- View, Show Horizontal or Show Vertical: a layout on all of a screen or in its own window. Esc closes it.
+- "Click in the page" for web page sources: a window where you can click and type, for example to sign in (SRC-05).
+- Plugins can take screenshots, open these windows and use both canvases (PLG-02, PLG-10).
 
 ### Changed
 

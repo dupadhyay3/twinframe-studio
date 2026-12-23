@@ -153,6 +153,13 @@ impl Source {
         flags & obs_sys::OBS_SOURCE_AUDIO != 0
     }
 
+    /// Whether the user can click in it, as in a web page.
+    pub fn can_interact(&self) -> bool {
+        // SAFETY: the source is alive.
+        let flags = unsafe { obs_sys::obs_source_get_output_flags(self.as_ptr()) };
+        flags & obs_sys::OBS_SOURCE_INTERACTION != 0
+    }
+
     /// The current picture size; zero while there is no picture.
     pub fn size(&self) -> (u32, u32) {
         // SAFETY: the source is alive.

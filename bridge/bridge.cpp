@@ -5,6 +5,7 @@
 #include <obs.h>
 
 #include <QApplication>
+#include <QImage>
 #include <QMessageBox>
 #include <QPalette>
 #include <QQuickWindow>
@@ -217,6 +218,17 @@ void tf_preview_size(int layout, uint32_t *width, uint32_t *height)
 	const QSize size = window->previews[layout]->pixelSize();
 	*width = size.width();
 	*height = size.height();
+}
+
+void tf_interact(obs_source_t *source)
+{
+	window->interact(source);
+}
+
+bool tf_save_picture(const char *file, const uint8_t *pixels, uint32_t width, uint32_t height)
+{
+	const QImage image(pixels, int(width), int(height), qsizetype(width) * 4, QImage::Format_RGBX8888);
+	return image.save(QString::fromUtf8(file));
 }
 
 int tf_dock_count(void)

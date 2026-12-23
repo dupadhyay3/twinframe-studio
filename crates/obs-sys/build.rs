@@ -93,6 +93,7 @@ fn generate(source: &Path, config_dir: &Path) {
     builder
         .allowlist_function("obs_.*|bnum_allocs|bfree|calldata_set_data")
         .allowlist_function("gs_(viewport|projection)_(push|pop)|gs_ortho|gs_set_viewport|gs_matrix_.*3?f?|gs_effect_.*|gs_draw_sprite|gs_enum_adapters")
+        .allowlist_function("gs_texrender_.*|gs_stage.*|gs_clear|gs_blend_.*")
         .allowlist_function(
             "signal_handler_(dis)?connect|calldata_get_data|proc_handler_call|video_output_get_.*",
         )
@@ -100,7 +101,7 @@ fn generate(source: &Path, config_dir: &Path) {
             "source_profiler_.*|os_generate_formatted_filename|os_cpu_usage_info_.*|os_get_proc_resident_size",
         )
         .allowlist_type("obs_.*")
-        .allowlist_var("OBS_.*|LIBOBS_.*|MODULE_.*|MAX_AUDIO_CHANNELS")
+        .allowlist_var("OBS_.*|GS_CLEAR_COLOR|LIBOBS_.*|MODULE_.*|MAX_AUDIO_CHANNELS")
         .default_enum_style(bindgen::EnumVariation::ModuleConsts)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .generate()

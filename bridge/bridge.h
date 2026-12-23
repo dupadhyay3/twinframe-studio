@@ -49,6 +49,10 @@ struct tf_frontend_state {
 	obs_output_t *replay;
 	obs_output_t *camera;
 	const char *recording_folder;
+	// The file of the newest screenshot, or an empty text.
+	const char *screenshot;
+	// The horizontal and the vertical one. They are only borrowed.
+	obs_canvas_t *canvases[2];
 	// The kind of transition that the edited scene has.
 	const char *transition;
 	int transition_ms;
@@ -118,6 +122,12 @@ TF_EXPORT void *tf_preview_handle(int layout);
 // The X11 display on Linux, otherwise null.
 TF_EXPORT void *tf_native_display(void);
 TF_EXPORT void tf_preview_size(int layout, uint32_t *width, uint32_t *height);
+
+// Shows a source in a window of its own, where the user can click and type in it.
+TF_EXPORT void tf_interact(obs_source_t *source);
+// Writes a picture with 4 bytes for each pixel, the last one unused, in the format
+// of the file name. Can be called on any thread. Returns false if it failed.
+TF_EXPORT bool tf_save_picture(const char *file, const uint8_t *pixels, uint32_t width, uint32_t height);
 
 // The number of docks added by plugins.
 TF_EXPORT int tf_dock_count(void);

@@ -9,8 +9,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use obs::NativeWindow;
-use obs_sys::{obs_output_t, obs_source_t};
+use obs::{NativeWindow, Picture};
+use obs_sys::{obs_canvas_t, obs_output_t, obs_source_t};
 use serde_json::{Map, Value};
 use twinframe_core::{Layout, Look, Point, Theme, WebPage};
 
@@ -40,6 +40,8 @@ struct RawFrontendState {
     replay: *mut obs_output_t,
     camera: *mut obs_output_t,
     recording_folder: *const c_char,
+    screenshot: *const c_char,
+    canvases: [*mut obs_canvas_t; 2],
     transition: *const c_char,
     transition_ms: c_int,
     collections: *const *const c_char,
@@ -84,6 +86,8 @@ unsafe extern "C" {
     fn tf_preview_handle(layout: c_int) -> *mut c_void;
     fn tf_native_display() -> *mut c_void;
     fn tf_preview_size(layout: c_int, width: *mut u32, height: *mut u32);
+    fn tf_interact(source: *mut obs_source_t);
+    fn tf_save_picture(file: *const c_char, pixels: *const u8, width: u32, height: u32) -> bool;
     fn tf_dock_count() -> c_int;
     fn tf_app_run(quit_after_ms: c_int) -> c_int;
 }
@@ -103,6 +107,24 @@ pub fn log(is_error: bool, text: &str) {
     let text = c_text(text);
     // SAFETY: the text outlives the call, which any thread can make.
     unsafe { tf_log(is_error, text.as_ptr()) }
+}
+
+/// Writes a picture in the format of the file name. Any thread can do this.
+pub fn save_picture(file: &Path, picture: &Picture) -> bool {
+    let Some(name) = file.to_str().and_then(|name| CString::new(name).ok()) else {
+        return false;
+    };
+    let size = picture.width as usize * picture.height as usize * 4;
+    assert_eq!(picture.pixels.len(), size, "a pixel has 4 bytes");
+    // SAFETY: the name and the pixels outlive the call, and the size is right.
+    unsafe {
+        tf_save_picture(
+            name.as_ptr(),
+            picture.pixels.as_ptr(),
+            picture.width,
+            picture.height,
+        )
+    }
 }
 
 /// What the window asks the application to do. Any of these can be called again
@@ -135,6 +157,8 @@ pub struct Frontend {
     pub replay: *mut obs_output_t,
     pub camera: *mut obs_output_t,
     pub recording_folder: String,
+    pub screenshot: String,
+    pub canvases: [*mut obs_canvas_t; 2],
     pub transition: String,
     pub transition_ms: u32,
     pub collections: Vec<String>,
@@ -315,7 +339,7 @@ impl Window<'_> {
     ///
     /// # Safety
     ///
-    /// The scenes and outputs must be alive.
+    /// The scenes, outputs and canvases must be alive.
     pub unsafe fn update_frontend(&self, state: &Frontend) {
         let list = |names: &[String]| names.iter().map(|name| c_text(name)).collect::<Vec<_>>();
         let pointers = |names: &[CString]| {
@@ -330,6 +354,7 @@ impl Window<'_> {
         let folder = c_text(&state.recording_folder);
         let (collection, profile) = (c_text(&state.collection), c_text(&state.profile));
         let transition = c_text(&state.transition);
+        let screenshot = c_text(&state.screenshot);
         let raw = RawFrontendState {
             scenes: state.scenes.as_ptr(),
             scene_count: state.scenes.len(),
@@ -342,6 +367,8 @@ impl Window<'_> {
             replay: state.replay,
             camera: state.camera,
             recording_folder: folder.as_ptr(),
+            screenshot: screenshot.as_ptr(),
+            canvases: state.canvases,
             transition: transition.as_ptr(),
             transition_ms: state.transition_ms.cast_signed(),
             collections: collections.0.as_ptr(),
@@ -349,9 +376,15 @@ impl Window<'_> {
             profiles: profiles.0.as_ptr(),
             profile: profile.as_ptr(),
         };
-        // SAFETY: the window exists. The caller guarantees the scenes and
-        // outputs, and the window takes its own references and copies the texts.
+        // SAFETY: the window exists. The caller guarantees the scenes, outputs and
+        // canvases, and the window takes its own references and copies the texts.
         unsafe { tf_update_frontend(&raw) }
+    }
+
+    /// Shows a source in a window of its own, where the user can click in it.
+    pub fn interact(&self, source: &obs::Source) {
+        // SAFETY: the window exists and takes its own reference.
+        unsafe { tf_interact(source.as_ptr()) }
     }
 
     /// The number of docks that plugins added.
