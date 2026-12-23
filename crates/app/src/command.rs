@@ -175,6 +175,11 @@ pub enum Command {
     },
     StartRecording,
     StopRecording,
+    /// Starts or stops the recording of one layout (ORI-12).
+    RecordLayout {
+        layout: Layout,
+        on: bool,
+    },
     StartReplay,
     StopReplay,
     SaveReplay,

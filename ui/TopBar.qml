@@ -11,6 +11,7 @@ Rectangle {
 
     signal settingsRequested
     signal confirmEndRequested
+    signal outputsRequested
 
     function duration(outputs: var): string {
         const seconds = Math.max(0, ...outputs.map(output => output.seconds));
@@ -110,6 +111,12 @@ Rectangle {
             text: root.isLive ? "End stream" : "Go Live"
             colour: root.isLive ? Theme.live : Theme.accent
             onClicked: root.isLive ? root.confirmEndRequested() : Backend.run("goLive")
+        }
+
+        TextButton {
+            text: root.isNarrow ? "Outputs" : "Streams and recordings"
+            help: "Start and stop each stream and recording on its own"
+            onClicked: root.outputsRequested()
         }
 
         IconButton {

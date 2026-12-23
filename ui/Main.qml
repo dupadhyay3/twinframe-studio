@@ -33,6 +33,7 @@ Rectangle {
         TopBar {
             Layout.fillWidth: true
             onSettingsRequested: root.page = settingsPage
+            onOutputsRequested: root.page = outputsPage
             onConfirmEndRequested: root.ask("End the stream?", "Your viewers will see that the stream has ended.", "End stream", () => Backend.run("endLive"))
         }
 
@@ -192,6 +193,14 @@ Rectangle {
             onLogRequested: root.page = logPage
             onHotkeysRequested: root.page = hotkeysPage
             onPluginsRequested: root.page = pluginsPage
+        }
+    }
+
+    Component {
+        id: outputsPage
+
+        OutputsPage {
+            onClosed: root.page = null
         }
     }
 

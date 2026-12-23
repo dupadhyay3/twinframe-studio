@@ -442,6 +442,11 @@ impl App {
                 self.stop_all(|id| matches!(id, OutputId::Recording(_)));
                 Ok(())
             }
+            Command::RecordLayout { layout, on: true } => self.record(layout),
+            Command::RecordLayout { layout, on: false } => {
+                self.engine.stop(OutputId::Recording(layout));
+                Ok(())
+            }
             Command::StartReplay => self.start_replay(),
             Command::StopReplay => {
                 self.stop_all(|id| matches!(id, OutputId::Replay(_)));
@@ -1002,14 +1007,20 @@ impl App {
     }
 
     fn start_recording(&mut self) -> Outcome {
-        self.require_no_test()?;
-        let folder = self.recording_folder();
         for layout in self.settings.layouts() {
-            self.engine
-                .start_recording(layout, &self.settings, &folder)
-                .map_err(text)?;
+            // It can have been started on its own.
+            if !self.is_running(|id| id == OutputId::Recording(layout)) {
+                self.record(layout)?;
+            }
         }
         Ok(())
+    }
+
+    fn record(&mut self, layout: Layout) -> Outcome {
+        self.require_no_test()?;
+        let folder = self.recording_folder();
+        let started = self.engine.start_recording(layout, &self.settings, &folder);
+        started.map(|_| ()).map_err(text)
     }
 
     fn start_replay(&mut self) -> Outcome {

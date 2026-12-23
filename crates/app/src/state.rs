@@ -387,16 +387,17 @@ impl App {
     }
 
     fn output(&self, status: &OutputStatus) -> Value {
-        let (kind, destination) = match status.id {
-            OutputId::Recording(_) => ("recording", None),
-            OutputId::Replay(_) => ("replay", None),
-            OutputId::Test(_) => ("test", None),
-            OutputId::Stream(id) => ("stream", Some(id)),
+        let (kind, destination, layout) = match status.id {
+            OutputId::Recording(layout) => ("recording", None, Some(layout)),
+            OutputId::Replay(layout) => ("replay", None, Some(layout)),
+            OutputId::Test(layout) => ("test", None, Some(layout)),
+            OutputId::Stream(id) => ("stream", Some(id), None),
         };
         let traffic = &self.state.traffic[&status.id];
         json!({
             "kind": kind,
             "destination": destination,
+            "layout": layout,
             "name": self.output_name(status.id),
             "state": match status.state {
                 OutputState::Starting => "starting",
