@@ -11,6 +11,7 @@ QtObject {
     property int scene: 0
     property string layout: "horizontal"
     property var items: []
+    property var groups: []
     property var selected: null
     property var existing: []
     property var showableScenes: []

@@ -64,6 +64,24 @@ pub enum Command {
     Unlink {
         item: ItemId,
     },
+    /// Moves an item into a group of its layout, or out of its group.
+    SetGroup {
+        item: ItemId,
+        group: Option<ItemId>,
+    },
+    /// Starts a group with this item.
+    AddGroup {
+        item: ItemId,
+    },
+    /// Separates the items of a group.
+    Ungroup {
+        group: ItemId,
+    },
+    RenameGroup {
+        group: ItemId,
+        name: String,
+    },
+    // These work for items and for groups.
     SetVisible {
         item: ItemId,
         on: bool,

@@ -96,6 +96,8 @@ struct File {
     #[serde(default)]
     transitions: Vec<ObsSource>,
     #[serde(default)]
+    groups: Vec<ObsSource>,
+    #[serde(default)]
     resolution: Vector,
     #[serde(flatten)]
     other: Map<String, Value>,
@@ -266,6 +268,12 @@ pub fn import_obs(json: &str) -> Result<Import, ImportError> {
     })
 }
 
+fn obs_items(scene: &ObsSource) -> impl Iterator<Item = ObsItem> + '_ {
+    let items = scene.settings.get("items").and_then(Value::as_array);
+    let items = items.into_iter().flatten();
+    items.filter_map(|item| ObsItem::deserialize(item).ok())
+}
+
 fn find_scene<'a>(file: &'a File, uuid: &str, name: &str) -> Option<&'a ObsSource> {
     let mut scenes = file.sources.iter().filter(|source| source.id == "scene");
     scenes.find(|source| source.is(uuid, name))
@@ -309,17 +317,20 @@ struct Importer<'a> {
 
 impl<'a> Importer<'a> {
     fn scene(&mut self, file: &File, scene: &ObsSource, id: SceneId) {
-        let items = scene.settings.get("items").and_then(Value::as_array);
-        for item in items.into_iter().flatten() {
-            let Ok(item) = ObsItem::deserialize(item) else {
+        let mut groups = Vec::new();
+        let mut placed = Vec::new();
+        for item in obs_items(scene) {
+            let found = |group: &&ObsSource| group.is(&item.source_uuid, &item.name);
+            if let Some(group) = file.groups.iter().find(found) {
+                groups.push((item, group));
                 continue;
-            };
+            }
             if let Some(nested) = find_scene(file, &item.source_uuid, &item.name) {
                 self.nested(id, nested, &item, file.resolution);
                 continue;
             }
-            // Groups are in a list of their own, so they are not found here. OBS
-            // also saves their sources as ordinary items, at the right place.
+            // OBS also saves the sources of a group as ordinary items, at the
+            // right place.
             let mut sources = file.sources.iter();
             let Some(index) = sources.position(|s| s.is(&item.source_uuid, &item.name)) else {
                 continue;
@@ -331,7 +342,36 @@ impl<'a> Importer<'a> {
             self.known.insert(index, source);
             let added = self.collection.add_item(id, Layout::Horizontal, source);
             self.place(id, added, &item, file.resolution, false);
+            placed.extend(added.map(|added| (item, added)));
         }
+        for (item, group) in groups {
+            let members: Vec<_> = obs_items(group)
+                .filter_map(|member| {
+                    let mut placed = placed.iter();
+                    let found = placed.find(|(item, _)| {
+                        item.source_uuid == member.source_uuid && item.name == member.name
+                    });
+                    Some(found?.1)
+                })
+                .collect();
+            self.bundle(id, &item, &members);
+        }
+    }
+
+    fn bundle(&mut self, scene: SceneId, item: &ObsItem, members: &[ItemId]) {
+        let Some((&first, others)) = members.split_first() else {
+            return;
+        };
+        let made = self.collection.make_bundle(scene, first, &item.name);
+        // Refused for an empty name.
+        let made = made.or_else(|_| self.collection.make_bundle(scene, first, "Group"));
+        let Ok(bundle) = made else { return };
+        // These only fail for items that do not exist.
+        for &member in others {
+            let _ = self.collection.join_bundle(scene, member, bundle);
+        }
+        let _ = self.collection.set_visible(scene, bundle, item.visible);
+        let _ = self.collection.set_locked(scene, bundle, item.locked);
     }
 
     fn nested(&mut self, scene: SceneId, nested: &ObsSource, item: &ObsItem, resolution: Vector) {
@@ -500,11 +540,13 @@ mod tests {
             "transition_duration": 500,
             "transitions": [{"name": "Wipe", "id": "wipe_transition", "settings": {"a": 1}}],
             "AuxAudioDevice1": {"name": "Mic", "id": "mic", "volume": 0.5, "muted": true},
-            "groups": [{"name": "Group", "id": "group", "settings": {}}],
+            "groups": [{"name": "Group", "uuid": "g", "id": "group", "settings": {"items": [
+                {"name": "Camera", "source_uuid": "c"},
+            ]}}],
             "sources": [
                 {"name": "Game", "uuid": "s2", "id": "scene", "settings": {"items": [
                     item("Camera", json!({"source_uuid": "c", "rot": 90.0, "pos": {"x": 640.0, "y": 0.0}})),
-                    item("Group", json!({"source_uuid": "g"})),
+                    item("Group", json!({"source_uuid": "g", "visible": false})),
                     item("Start", json!({"source_uuid": "s1"})),
                 ]}},
                 {"name": "Start", "uuid": "s1", "id": "scene", "settings": {"items": [
@@ -548,7 +590,11 @@ mod tests {
         assert!(!item.visible && item.locked);
         assert_eq!(item.crop.left, 8);
 
-        let other = &collection.current().horizontal.items[0];
+        let group = &collection.current().horizontal;
+        let other = &group.items[0];
+        assert_eq!(group.bundles[0].name, "Group");
+        assert_eq!(group.bundles.len(), 1);
+        assert!(other.visible && !group.is_shown(other));
         assert_eq!(item.source, other.source, "scenes share the camera");
         let camera = &collection.sources()[&item.source];
         assert_eq!((&camera.kind[..], camera.sync_offset_ms), ("cam_v2", 20));

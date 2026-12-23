@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use obs::{Canvas, Data, Meter, Obs, Placement, Show};
 use serde_json::{Map, Value};
 use twinframe_core::{
-    Collection, Filter, FilterId, Item, ItemId, Layout, Scene, SceneId, Source, SourceId,
+    Collection, Filter, FilterId, Group, Item, ItemId, Layout, Scene, SceneId, Source, SourceId,
     Transition,
 };
 
@@ -377,7 +377,7 @@ impl LiveScene {
             if self.name != model.name {
                 group.scene.set_name(&model.name);
             }
-            group.apply(&model.group(layout).items, |scene, item| {
+            group.apply(model.group(layout), |scene, item| {
                 match collection.sources().get(&item.source)?.scene {
                     Some(shown) => scene.add_scene(live.scene(shown, layout)?),
                     None => scene.add(live.source(item.source)?),
@@ -390,20 +390,21 @@ impl LiveScene {
 
 impl LiveGroup {
     /// `add` puts the source of a new item into the scene.
-    fn apply(&mut self, model: &[Item], add: impl Fn(&obs::Scene, &Item) -> Option<obs::Item>) {
+    fn apply(&mut self, model: &Group, add: impl Fn(&obs::Scene, &Item) -> Option<obs::Item>) {
         let mut before: Vec<_> = std::mem::take(&mut self.items);
         let old_order: Vec<_> = before.iter().map(|live| live.id).collect();
-        for item in model {
+        for item in &model.items {
+            let visible = model.is_shown(item);
             let known = before
                 .iter()
                 .position(|live| live.id == item.id && live.source == item.source);
             let live = match known {
                 Some(index) => {
                     let mut live = before.swap_remove(index);
-                    live.apply(item);
+                    live.apply(item, visible);
                     Some(live)
                 }
-                None => add(&self.scene, item).map(|live| LiveItem::new(live, item)),
+                None => add(&self.scene, item).map(|live| LiveItem::new(live, item, visible)),
             };
             self.items.extend(live);
         }
@@ -417,28 +418,28 @@ impl LiveGroup {
 }
 
 impl LiveItem {
-    fn new(item: obs::Item, model: &Item) -> Self {
+    fn new(item: obs::Item, model: &Item, visible: bool) -> Self {
         let placement = placement(model);
         item.place(&placement);
-        item.set_visible(model.visible);
+        item.set_visible(visible);
         Self {
             id: model.id,
             source: model.source,
             placement,
-            visible: model.visible,
+            visible,
             item,
         }
     }
 
-    fn apply(&mut self, model: &Item) {
+    fn apply(&mut self, model: &Item, visible: bool) {
         let placement = placement(model);
         if self.placement != placement {
             self.item.place(&placement);
             self.placement = placement;
         }
-        if self.visible != model.visible {
-            self.item.set_visible(model.visible);
-            self.visible = model.visible;
+        if self.visible != visible {
+            self.item.set_visible(visible);
+            self.visible = visible;
         }
     }
 }

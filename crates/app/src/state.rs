@@ -100,26 +100,57 @@ impl App {
             .iter()
             .map(|scene| json!({"id": scene.id, "name": scene.name}))
             .collect();
-        // The front is at the top of the list, as in other editors.
-        let items: Vec<_> = current
-            .group(self.editing)
-            .items
-            .iter()
-            .rev()
-            .map(|item| {
-                let source = &model.sources()[&item.source];
-                json!({
+        let layout = current.group(self.editing);
+        // The front is at the top of the list, as in other editors. A group is
+        // above its items.
+        let mut items = Vec::new();
+        let mut last = None;
+        for item in layout.items.iter().rev() {
+            if item.bundle != last {
+                last = item.bundle;
+                items.extend(last.and_then(|id| layout.bundle(id)).map(|bundle| {
+                    json!({
+                        "id": bundle.id,
+                        "isGroup": true,
+                        "name": bundle.name,
+                        "visible": bundle.visible,
+                        "locked": bundle.locked,
+                        "shown": bundle.visible,
+                        "linked": false,
+                        "available": true,
+                    })
+                }));
+            }
+            let source = &model.sources()[&item.source];
+            items.push(json!({
                     "id": item.id,
+                    "group": item.bundle,
+                    "shown": layout.is_shown(item),
                     "source": item.source,
                     "name": source.name,
                     "visible": item.visible,
                     "locked": item.locked,
                     "linked": current.is_linked(item.source),
                     "available": source.scene.is_some() || self.engine.source(item.source).is_some(),
-                })
-            })
+            }));
+        }
+        let groups: Vec<_> = layout
+            .bundles
+            .iter()
+            .map(|bundle| json!({"id": bundle.id, "name": bundle.name}))
             .collect();
         let selected = self.selected.and_then(|id| {
+            if let Ok((_, bundle)) = model.bundle(current.id, id) {
+                return Some(json!({
+                    "id": id,
+                    "isGroup": true,
+                    "name": bundle.name,
+                    "rect": self.bundle_box(id)?.1,
+                    "locked": layout.members(id).any(|item| layout.is_locked(item)),
+                    // Only single sources can be in both layouts.
+                    "linked": true,
+                }));
+            }
             let (_, item) = model.item(current.id, id).ok()?;
             Some(json!({
                 "id": item.id,
@@ -128,11 +159,12 @@ impl App {
                 "rect": item.rect,
                 "crop": item.crop,
                 "rotation": item.rotation,
-                "locked": item.locked,
+                "group": item.bundle,
+                "locked": layout.is_locked(item),
                 "linked": current.is_linked(item.source),
             }))
         });
-        let here = &current.group(self.editing).items;
+        let here = &layout.items;
         let existing: Vec<_> = model
             .sources()
             .iter()
@@ -155,6 +187,7 @@ impl App {
             ("scene", json!(current.id)),
             ("layout", json!(self.editing)),
             ("items", json!(items)),
+            ("groups", json!(groups)),
             ("selected", json!(selected)),
             ("existing", json!(existing)),
             ("mixer", json!(self.mixer())),

@@ -36,6 +36,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A message with the reason and the log folder when the app cannot start (UX-11, UI-04).
 - A search field in the settings, which also finds advanced settings and common other names (UI-04).
 - Up to six audio tracks in recordings: choose the tracks of each sound in its settings (AUD-05).
+- Put sources in a group to move, resize, hide, lock and reorder them together, separately in each layout. Imports from OBS keep their groups (SRC-06, EDT-05, UX-04).
 - Show a scene inside another scene, each layout with its own version of it. Imports from OBS keep these too (SRC-06, UX-04).
 - Import a profile from OBS Studio: channel, quality, encoder, recording folder and replay. The stream key goes to the system's password store (UX-04, OUT-04).
 - Remote control with tools for OBS, such as Stream Deck and phone apps: turn it on under Tools, WebSocket Server Settings. They can switch scenes, start and stop the outputs, show and hide sources, and change the sound. Changes to the settings and place of a source are not kept yet (UX-08, PLG-11).

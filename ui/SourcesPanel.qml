@@ -11,6 +11,16 @@ Section {
     signal addRequested
     signal createVerticalRequested
 
+    // Groups whose sources are not listed.
+    property var closed: ({})
+    readonly property var rows: Backend.items.filter(item => !closed[item.group])
+
+    function toggle(group: int): void {
+        const next = Object.assign({}, closed);
+        next[group] = !next[group];
+        closed = next;
+    }
+
     title: "Sources"
     actions: IconButton {
         iconName: "add"
@@ -75,7 +85,7 @@ Section {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            model: Backend.items.length
+            model: root.rows.length
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
 
@@ -83,20 +93,23 @@ Section {
                 id: row
 
                 required property int index
-                readonly property var item: Backend.items[index] ?? {
+                readonly property var item: root.rows[index] ?? {
                     id: 0,
                     source: 0,
                     name: "",
                     visible: true,
+                    shown: true,
                     locked: false,
                     linked: false,
                     available: true
                 }
                 readonly property bool showsAll: isCurrent || hovered
+                readonly property bool isGroup: item.isGroup ?? false
+                readonly property bool isClosed: root.closed[item.id] ?? false
 
                 width: ListView.view.width
                 isCurrent: Backend.selected?.id === item.id
-                Accessible.name: item.name
+                Accessible.name: isGroup ? "Group " + item.name : item.name
                 onClicked: Backend.run("selectItem", {
                     item: item.id
                 })
@@ -104,6 +117,8 @@ Section {
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_F2) {
                         name.edit();
+                    } else if (row.isGroup && event.key === (row.isClosed ? Qt.Key_Right : Qt.Key_Left)) {
+                        root.toggle(row.item.id);
                     } else if (event.key === Qt.Key_Delete) {
                         Backend.run("removeItem", {
                             item: item.id
@@ -116,8 +131,15 @@ Section {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 6
+                    anchors.leftMargin: row.item.group ? 24 : 6
                     spacing: 0
+
+                    IconButton {
+                        visible: row.isGroup
+                        iconName: row.isClosed ? "right" : "down"
+                        help: row.isClosed ? "Show its sources" : "Hide its sources from the list"
+                        onClicked: root.toggle(row.item.id)
+                    }
 
                     IconButton {
                         iconName: row.item.visible ? "visible" : "hidden"
@@ -135,11 +157,20 @@ Section {
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
                         name: row.item.name + (row.item.available ? "" : " (missing plugin)")
-                        opacity: row.item.visible && row.item.available ? 1 : 0.55
-                        onRenamed: text => Backend.run("renameSource", {
-                                source: row.item.source,
-                                name: text
-                            })
+                        opacity: row.item.shown && row.item.available ? 1 : 0.55
+                        onRenamed: text => {
+                            if (row.isGroup) {
+                                Backend.run("renameGroup", {
+                                    group: row.item.id,
+                                    name: text
+                                });
+                            } else {
+                                Backend.run("renameSource", {
+                                    source: row.item.source,
+                                    name: text
+                                });
+                            }
+                        }
                     }
 
                     IconButton {

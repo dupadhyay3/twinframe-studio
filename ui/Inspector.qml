@@ -12,6 +12,7 @@ Section {
     readonly property var about: Backend.about
     readonly property var filter: about?.filters.find(entry => entry.id === Backend.form?.filter) ?? null
     readonly property bool showPlace: item !== null && filter === null
+    readonly property bool isGroup: item?.isGroup ?? false
 
     title: filter?.name ?? about?.name ?? item?.name ?? "Change between scenes"
     actions: IconButton {
@@ -99,6 +100,7 @@ Section {
                 }
 
                 Caption {
+                    visible: !root.isGroup
                     Layout.columnSpan: 4
                     text: "Cut off (left, top, right, bottom)"
                     quiet: true
@@ -110,9 +112,10 @@ Section {
                     NumberField {
                         required property string modelData
 
+                        visible: !root.isGroup
                         Layout.fillWidth: true
                         Layout.preferredWidth: 50
-                        number: root.item?.crop[modelData] ?? 0
+                        number: root.item?.crop?.[modelData] ?? 0
                         minimum: 0
                         Accessible.name: "Cut off " + modelData
                         onEntered: number => root.setCrop(modelData, number)
@@ -120,6 +123,7 @@ Section {
                 }
 
                 RowLayout {
+                    visible: !root.isGroup
                     Layout.columnSpan: 2
                     Layout.fillWidth: true
 
@@ -151,6 +155,69 @@ Section {
                         item: root.item.id
                     })
                 }
+            }
+
+            RowLayout {
+                visible: root.showPlace && !root.isGroup
+                Layout.fillWidth: true
+
+                Caption {
+                    Layout.preferredWidth: 44
+                    text: "Group"
+                    quiet: true
+                }
+
+                Choice {
+                    readonly property int create: -1
+
+                    Layout.fillWidth: true
+                    options: [
+                        {
+                            label: "Not in a group",
+                            value: null
+                        },
+                        ...Backend.groups.map(group => ({
+                                    label: group.name,
+                                    value: group.id
+                                })),
+                        {
+                            label: "New group",
+                            value: create
+                        }
+                    ]
+                    value: root.item?.group ?? null
+                    Accessible.name: "Group"
+                    onChosen: value => {
+                        if (value === create) {
+                            Backend.run("addGroup", {
+                                item: root.item.id
+                            });
+                        } else {
+                            Backend.run("setGroup", {
+                                item: root.item.id,
+                                group: value
+                            });
+                        }
+                    }
+                }
+            }
+
+            Caption {
+                visible: root.showPlace && root.isGroup
+                Layout.fillWidth: true
+                text: "Select another source and choose this group to add it."
+                quiet: true
+                wrapMode: Text.WordWrap
+            }
+
+            TextButton {
+                visible: root.showPlace && root.isGroup
+                Layout.fillWidth: true
+                text: "Separate the group"
+                help: "Keeps its sources where they are"
+                onClicked: Backend.run("ungroup", {
+                    group: root.item.id
+                })
             }
 
             Rectangle {

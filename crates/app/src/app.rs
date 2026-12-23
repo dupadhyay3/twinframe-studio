@@ -9,10 +9,10 @@ use std::{
 use obs::{CpuMeter, Display, Gpu, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
-    AppAction, Collection, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId, Layout,
-    ModelError, Point, Preferences, Rect, SceneId, Settings, Shortcut, SoundAction, SourceId,
-    StoreError, Stored, Transition, Unplaced, import_obs, import_obs_profile, load, named_file,
-    picture_rect,
+    AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
+    Layout, ModelError, Point, Preferences, Rect, SceneId, Settings, Shortcut, SoundAction,
+    SourceId, StoreError, Stored, Transition, Unplaced, import_obs, import_obs_profile, load,
+    named_file, picture_rect,
 };
 use twinframe_engine::{
     Engine, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
@@ -84,7 +84,21 @@ pub struct Form {
     pub properties: Properties,
 }
 
-/// What a settings form is about.
+/// Applies a new width or height to both sides, because turned items of a group
+/// cannot follow just one.
+fn same_shape(from: Rect, to: Rect) -> Rect {
+    let factor = if to.width == from.width {
+        to.height / from.height
+    } else {
+        to.width / from.width
+    };
+    Rect {
+        width: from.width * factor,
+        height: from.height * factor,
+        ..to
+    }
+}
+
 /// The size of an item's picture; zero while there is none.
 fn picture_size(
     engine: &Engine,
@@ -98,6 +112,7 @@ fn picture_size(
     }
 }
 
+/// What a settings form is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Source(SourceId),
@@ -320,6 +335,25 @@ impl App {
                 self.select(Some(item));
                 Ok(())
             }
+            Command::SetGroup { item, group } => self.edit(None, |model| match group {
+                Some(group) => model.join_bundle(scene, item, group),
+                None => model.leave_bundle(scene, item),
+            }),
+            Command::AddGroup { item } => {
+                let mut added = None;
+                self.edit(None, |model| {
+                    added = Some(model.make_bundle(scene, item, "Group")?);
+                    Ok(())
+                })?;
+                self.select(added);
+                Ok(())
+            }
+            Command::Ungroup { group } => {
+                self.edit(None, |model| model.dissolve_bundle(scene, group))
+            }
+            Command::RenameGroup { group, name } => {
+                self.edit(None, |model| model.rename_bundle(scene, group, &name))
+            }
             Command::SetVisible { item, on } => {
                 self.edit(None, |model| model.set_visible(scene, item, on))
             }
@@ -330,8 +364,14 @@ impl App {
                 self.edit(None, |model| model.reorder(scene, item, to))
             }
             Command::SetRect { item, rect } => {
-                let key = format!("rect {}", item.0);
-                self.edit(Some(key), |model| model.set_rect(scene, item, rect))
+                let key = Some(format!("rect {}", item.0));
+                match self.bundle_box(item) {
+                    Some((_, from)) => {
+                        let to = same_shape(from, rect);
+                        self.edit(key, |model| model.place_bundle(scene, item, from, to))
+                    }
+                    None => self.edit(key, |model| model.set_rect(scene, item, rect)),
+                }
             }
             Command::SetCrop { item, crop } => {
                 let key = format!("crop {}", item.0);
@@ -341,10 +381,17 @@ impl App {
                 let key = format!("rotation {}", item.0);
                 self.edit(Some(key), |model| model.set_rotation(scene, item, degrees))
             }
-            Command::Fill { item } => self.edit(None, |model| {
-                let (layout, _) = model.item(scene, item)?;
-                model.set_rect(scene, item, Rect::full(layout))
-            }),
+            Command::Fill { item } => match self.bundle_box(item) {
+                Some((layout, from)) => {
+                    let size = (from.width as u32, from.height as u32);
+                    let to = picture_rect(Rect::full(layout), size, Crop::default());
+                    self.edit(None, |model| model.place_bundle(scene, item, from, to))
+                }
+                None => self.edit(None, |model| {
+                    let (layout, _) = model.item(scene, item)?;
+                    model.set_rect(scene, item, Rect::full(layout))
+                }),
+            },
             Command::Nudge { dx, dy } => self.nudge(dx, dy),
             Command::CreateVertical { replace } => self.create_vertical(replace),
             Command::RenameSource { source, name } => {
@@ -610,7 +657,7 @@ impl App {
         self.unsaved_since.get_or_insert_with(Instant::now);
         let scene = self.model.current().id;
         if let Some(item) = self.selected
-            && !matches!(self.model.item(scene, item), Ok((layout, _)) if layout == self.editing)
+            && self.model.layout_of(scene, item) != Ok(self.editing)
         {
             self.deselect();
         }
@@ -698,16 +745,18 @@ impl App {
 
     fn select(&mut self, item: Option<ItemId>) {
         let scene = self.model.current().id;
-        let found = item.and_then(|item| {
-            let (layout, found) = self.model.item(scene, item).ok()?;
-            Some((layout, found.id, found.source))
-        });
-        let Some((layout, item, source)) = found else {
+        let found = item.and_then(|id| Some((id, self.model.layout_of(scene, id).ok()?)));
+        let Some((id, layout)) = found else {
             return self.deselect();
         };
         self.editing = layout;
-        self.selected = Some(item);
-        let target = Target::Source(source);
+        self.selected = Some(id);
+        let Ok((_, item)) = self.model.item(scene, id) else {
+            // A group has no settings of its own.
+            self.form = None;
+            return;
+        };
+        let target = Target::Source(item.source);
         if self.form.as_ref().is_none_or(|form| form.target != target) {
             self.open_form(target);
         }
@@ -865,14 +914,51 @@ impl App {
         }
     }
 
+    /// The layout of a group in the current scene, and the box around its items
+    /// on the canvas. None for a single item.
+    pub fn bundle_box(&self, id: ItemId) -> Option<(Layout, Rect)> {
+        let current = self.model.current();
+        let (layout, _) = self.model.bundle(current.id, id).ok()?;
+        let boxes = self.boxes(layout, |item| item.bundle == Some(id));
+        Some((layout, ItemBox::around(id, &boxes)?.rect))
+    }
+
+    /// Finds what the mouse takes. An item of a group stands for the whole
+    /// group, unless the user selected one of its items in the list.
+    fn grab(&self, layout: Layout, point: Point, reach: f32) -> Option<Grab> {
+        let group = self.model.current().group(layout);
+        let mut boxes = self.boxes(layout, |item| {
+            group.is_shown(item) && !group.is_locked(item)
+        });
+        let whole = |id: ItemId| {
+            let is_free = |item: &Item| !group.is_locked(item);
+            let (_, rect) = self.bundle_box(id)?;
+            group.members(id).all(is_free).then_some(ItemBox {
+                id,
+                rect,
+                rotation: 0.0,
+            })
+        };
+        // At the back, so that its empty parts can be dragged too.
+        boxes.splice(0..0, self.selected.and_then(whole));
+        let grab = Grab::at(point, &boxes, self.selected, reach)?;
+        let bundle_of = |id: ItemId| group.items.iter().find(|item| item.id == id)?.bundle;
+        match bundle_of(grab.item) {
+            Some(bundle) if self.selected.and_then(bundle_of) != Some(bundle) => {
+                // None if one of its items is locked, which holds the others.
+                Grab::at(point, &[whole(bundle)?], None, reach)
+            }
+            _ => Some(grab),
+        }
+    }
+
     /// Handles the mouse at a window position, in physical pixels.
     pub fn mouse(&mut self, layout: Layout, mouse: Mouse, position: Point, snap: bool) {
         let (point, scale) = self.on_canvas(layout, position);
         match mouse {
             Mouse::Press => {
                 self.editing = layout;
-                let boxes = self.boxes(layout, |item| item.visible && !item.locked);
-                let grab = Grab::at(point, &boxes, self.selected, HANDLE_REACH * scale);
+                let grab = self.grab(layout, point, HANDLE_REACH * scale);
                 self.select(grab.map(|grab| grab.item));
                 self.drag = grab.map(|grab| Drag {
                     grab,
@@ -883,8 +969,12 @@ impl App {
                 let Some(drag) = &self.drag else { return };
                 let snap = if snap { SNAP_DISTANCE * scale } else { 0.0 };
                 let rect = drag.grab.drag(point, layout, snap);
-                let scene = self.model.current().id;
-                if self.model.set_rect(scene, drag.grab.item, rect).is_ok() {
+                let (scene, item) = (self.model.current().id, drag.grab.item);
+                let placed = match self.bundle_box(item) {
+                    Some((_, from)) => self.model.place_bundle(scene, item, from, rect),
+                    None => self.model.set_rect(scene, item, rect),
+                };
+                if placed.is_ok() {
                     self.engine.apply(&self.model);
                 }
             }
@@ -905,7 +995,16 @@ impl App {
         let Some(item) = self.selected else {
             return Ok(());
         };
+        let bundle = self.bundle_box(item);
         self.edit(Some(format!("nudge {}", item.0)), |model| {
+            if let Some((_, from)) = bundle {
+                let to = Rect {
+                    x: from.x + dx,
+                    y: from.y + dy,
+                    ..from
+                };
+                return model.place_bundle(scene, item, from, to);
+            }
             let mut rect = model.item(scene, item)?.1.rect;
             rect.x += dx;
             rect.y += dy;
@@ -918,9 +1017,15 @@ impl App {
             return;
         };
         for layout in Layout::ALL {
-            let selected = self
-                .boxes(layout, |item| Some(item.id) == self.selected)
-                .pop();
+            let boxes = self.boxes(layout, |item| {
+                self.selected == Some(item.id)
+                    || self.selected == item.bundle && item.bundle.is_some()
+            });
+            let selected = match (self.selected, &boxes[..]) {
+                (Some(id), [one]) if one.id == id => Some(*one),
+                (Some(id), _) => ItemBox::around(id, &boxes),
+                (None, _) => None,
+            };
             let outline = selected.map(|item| Outline {
                 rect: [item.rect.x, item.rect.y, item.rect.width, item.rect.height],
                 rotation: item.rotation,

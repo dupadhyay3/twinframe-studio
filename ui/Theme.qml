@@ -31,6 +31,7 @@ QtObject {
             remove: "M5 7H19M10 7V4H14V7M7 7L8 20H16L17 7",
             up: "M6 15L12 9L18 15",
             down: "M6 9L12 15L18 9",
+            right: "M9 6L15 12L9 18",
             visible: "M2 12C6 5 18 5 22 12C18 19 6 19 2 12ZM9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12",
             hidden: "M2 12C6 5 18 5 22 12C18 19 6 19 2 12ZM4 20L20 4",
             locked: "M6 11H18V20H6ZM8 11V8A4 4 0 0 1 16 8V11",

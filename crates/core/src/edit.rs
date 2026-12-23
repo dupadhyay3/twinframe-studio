@@ -34,6 +34,23 @@ pub struct Grab {
 const CORNERS: [(f32, f32); 4] = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
 
 impl ItemBox {
+    /// The smallest upright box around others.
+    pub fn around(id: ItemId, boxes: &[Self]) -> Option<Self> {
+        let corners = || boxes.iter().flat_map(Self::corners);
+        let (x, y) = corners().reduce(|a, b| (a.0.min(b.0), a.1.min(b.1)))?;
+        let (right, bottom) = corners().reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))?;
+        Some(Self {
+            id,
+            rect: Rect {
+                x,
+                y,
+                width: right - x,
+                height: bottom - y,
+            },
+            rotation: 0.0,
+        })
+    }
+
     fn middle(&self) -> Point {
         middle(self.rect)
     }
@@ -202,6 +219,32 @@ mod tests {
         [a.x - b.x, a.y - b.y, a.width - b.width, a.height - b.height]
             .iter()
             .all(|difference| difference.abs() < 0.01)
+    }
+
+    #[test]
+    fn a_box_goes_around_turned_items() {
+        let rect = Rect {
+            x: 100.0,
+            y: 100.0,
+            width: 200.0,
+            height: 100.0,
+        };
+        let boxes = [0.0, 90.0].map(|rotation| ItemBox {
+            id: ItemId(1),
+            rect,
+            rotation,
+        });
+        let around = ItemBox::around(ItemId(2), &boxes).unwrap().rect;
+        let expected = Rect {
+            x: 100.0,
+            y: 50.0,
+            width: 200.0,
+            height: 200.0,
+        };
+        assert!((around.x - expected.x).abs() < 0.01 && (around.y - expected.y).abs() < 0.01);
+        assert!((around.width - expected.width).abs() < 0.01);
+        assert!((around.height - expected.height).abs() < 0.01);
+        assert_eq!(ItemBox::around(ItemId(2), &[]), None);
     }
 
     #[test]

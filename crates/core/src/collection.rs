@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
+    ops::Range,
 };
 
 use serde::{Deserialize, Serialize};
@@ -53,7 +54,7 @@ id!(
     SourceId
 );
 id!(
-    /// Identifies one use of a source in a layout.
+    /// Identifies one use of a source in a layout, or a bundle of them.
     ItemId
 );
 id!(
@@ -202,12 +203,86 @@ pub struct Item {
     pub rotation: f32,
     pub visible: bool,
     pub locked: bool,
+    /// The [`Bundle`] that it is part of.
+    #[serde(default)]
+    pub bundle: Option<ItemId>,
+}
+
+/// Items of one layout that the user handles as one (SRC-06, EDT-05). The user
+/// calls this a group. Its items are next to each other in the drawing order,
+/// and it has at least one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bundle {
+    pub id: ItemId,
+    pub name: String,
+    /// Hides all its items if false.
+    pub visible: bool,
+    pub locked: bool,
 }
 
 /// The sources of one layout, from back to front.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub items: Vec<Item>,
+    #[serde(default)]
+    pub bundles: Vec<Bundle>,
+}
+
+impl Group {
+    pub fn bundle(&self, id: ItemId) -> Option<&Bundle> {
+        self.bundles.iter().find(|bundle| bundle.id == id)
+    }
+
+    pub fn members(&self, bundle: ItemId) -> impl Iterator<Item = &Item> {
+        let items = self.items.iter();
+        items.filter(move |item| item.bundle == Some(bundle))
+    }
+
+    fn bundle_of(&self, item: &Item) -> Option<&Bundle> {
+        self.bundle(item.bundle?)
+    }
+
+    /// Whether neither the item nor its bundle is hidden.
+    pub fn is_shown(&self, item: &Item) -> bool {
+        item.visible && self.bundle_of(item).is_none_or(|bundle| bundle.visible)
+    }
+
+    /// Whether the item or its bundle is locked.
+    pub fn is_locked(&self, item: &Item) -> bool {
+        item.locked || self.bundle_of(item).is_some_and(|bundle| bundle.locked)
+    }
+
+    /// Where an item or a bundle is in the drawing order.
+    fn range(&self, id: ItemId) -> Option<Range<usize>> {
+        let is_part = |item: &Item| item.id == id || item.bundle == Some(id);
+        let start = self.items.iter().position(is_part)?;
+        let length = self.items[start..].iter().take_while(|i| is_part(i));
+        Some(start..start + length.count())
+    }
+
+    /// Like [`Self::range`] for whatever is at an index: its bundle, or itself.
+    fn range_at(&self, index: usize) -> Range<usize> {
+        let item = &self.items[index];
+        self.range(item.bundle.unwrap_or(item.id))
+            .expect("the item is in the list")
+    }
+
+    /// Forgets bundles without items, and puts the items of the others together.
+    fn tidy(&mut self) {
+        let items = &mut self.items;
+        self.bundles
+            .retain(|bundle| items.iter().any(|item| item.bundle == Some(bundle.id)));
+        for item in items.iter_mut() {
+            let bundles = &self.bundles;
+            item.bundle = item.bundle.filter(|id| bundles.iter().any(|b| b.id == *id));
+        }
+        for bundle in &self.bundles {
+            let is_part = |item: &Item| item.bundle == Some(bundle.id);
+            let start = items.iter().position(is_part).unwrap_or(0);
+            // Stable, so everything else keeps its order.
+            items[start..].sort_by_key(|item| !is_part(item));
+        }
+    }
 }
 
 /// One entry of the scene list, with a layout for each orientation (ORI-02).
@@ -499,6 +574,7 @@ impl Collection {
             rotation: 0.0,
             visible: true,
             locked: false,
+            bundle: None,
         });
         Ok(id)
     }
@@ -552,12 +628,144 @@ impl Collection {
             .map(|(&id, _)| id)
     }
 
-    /// Removes an item from its layout only (ORI-05).
+    /// Removes an item, or a bundle with its items, from its layout only (ORI-05).
     pub fn remove_item(&mut self, scene: SceneId, item: ItemId) -> Result<(), ModelError> {
-        let (layout, index) = self.find(scene, item)?;
-        self.scene_mut(scene)?.group_mut(layout).items.remove(index);
+        let (layout, range) = self.find_range(scene, item)?;
+        self.scene_mut(scene)?.group_mut(layout).items.drain(range);
         self.drop_unused_sources();
         Ok(())
+    }
+
+    /// Makes a bundle of one item. Others can join it.
+    pub fn make_bundle(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        name: &str,
+    ) -> Result<ItemId, ModelError> {
+        let name = clean_name(name)?;
+        self.leave_bundle(scene, item)?;
+        let (layout, index) = self.find(scene, item)?;
+        let id = ItemId(self.new_id());
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        let name = free_name(name, |name| group.bundles.iter().any(|b| b.name == name));
+        group.bundles.push(Bundle {
+            id,
+            name,
+            visible: true,
+            locked: false,
+        });
+        group.items[index].bundle = Some(id);
+        Ok(id)
+    }
+
+    /// Moves an item into a bundle of the same layout, in front of the others.
+    pub fn join_bundle(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        bundle: ItemId,
+    ) -> Result<(), ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        if group.bundle(bundle).is_none() {
+            return Err(ModelError::NoItem);
+        }
+        let mut item = group.items.remove(index);
+        item.bundle = Some(bundle);
+        // Without others, the item was the only one and stays where it is.
+        let end = group.range(bundle).map_or(index, |range| range.end);
+        group.items.insert(end, item);
+        group.tidy();
+        Ok(())
+    }
+
+    /// Takes an item out of its bundle, if it is in one.
+    pub fn leave_bundle(&mut self, scene: SceneId, item: ItemId) -> Result<(), ModelError> {
+        let (layout, index) = self.find(scene, item)?;
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        let end = group.range_at(index).end;
+        group.items[index].bundle = None;
+        group.items[index..end].rotate_left(1);
+        group.tidy();
+        Ok(())
+    }
+
+    /// Makes the items of a bundle separate again.
+    pub fn dissolve_bundle(&mut self, scene: SceneId, bundle: ItemId) -> Result<(), ModelError> {
+        let layout = self.bundle(scene, bundle)?.0;
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        for item in &mut group.items {
+            item.bundle = item.bundle.filter(|id| *id != bundle);
+        }
+        group.tidy();
+        Ok(())
+    }
+
+    pub fn rename_bundle(
+        &mut self,
+        scene: SceneId,
+        bundle: ItemId,
+        name: &str,
+    ) -> Result<(), ModelError> {
+        let name = clean_name(name)?;
+        self.bundle_mut(scene, bundle)?.name = name;
+        Ok(())
+    }
+
+    /// Moves and resizes all items of a bundle, as `from` becomes `to`.
+    pub fn place_bundle(
+        &mut self,
+        scene: SceneId,
+        bundle: ItemId,
+        from: Rect,
+        to: Rect,
+    ) -> Result<(), ModelError> {
+        let layout = self.bundle(scene, bundle)?.0;
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        if group.members(bundle).any(|item| group.is_locked(item)) {
+            return Err(ModelError::Locked);
+        }
+        let (across, down) = (to.width / from.width, to.height / from.height);
+        let place = |rect: Rect| Rect {
+            x: to.x + (rect.x - from.x) * across,
+            y: to.y + (rect.y - from.y) * down,
+            width: rect.width * across,
+            height: rect.height * down,
+        };
+        if !group
+            .members(bundle)
+            .all(|item| place(item.rect).is_valid())
+        {
+            return Err(ModelError::InvalidValue);
+        }
+        for item in &mut group.items {
+            if item.bundle == Some(bundle) {
+                item.rect = place(item.rect);
+            }
+        }
+        Ok(())
+    }
+
+    /// The layout and bundle for an ID in a scene.
+    pub fn bundle(&self, scene: SceneId, id: ItemId) -> Result<(Layout, &Bundle), ModelError> {
+        let scene = self.scene(scene)?;
+        Layout::ALL
+            .into_iter()
+            .find_map(|layout| Some((layout, scene.group(layout).bundle(id)?)))
+            .ok_or(ModelError::NoItem)
+    }
+
+    /// The layout with this item or bundle.
+    pub fn layout_of(&self, scene: SceneId, id: ItemId) -> Result<Layout, ModelError> {
+        Ok(self.find_range(scene, id)?.0)
+    }
+
+    fn bundle_mut(&mut self, scene: SceneId, id: ItemId) -> Result<&mut Bundle, ModelError> {
+        let layout = self.bundle(scene, id)?.0;
+        let bundles = &mut self.scene_mut(scene)?.group_mut(layout).bundles;
+        let bundle = bundles.iter_mut().find(|bundle| bundle.id == id);
+        bundle.ok_or(ModelError::NoItem)
     }
 
     /// Also uses an item's source in the other layout (EDT-10).
@@ -587,7 +795,12 @@ impl Collection {
         if !replace && !current.vertical.items.is_empty() {
             return Err(ModelError::NotEmpty);
         }
+        // Everything gets a new place, so groups would make no sense.
         let mut items: Vec<Item> = current.horizontal.items.clone();
+        for item in &mut items {
+            item.visible = current.horizontal.is_shown(item);
+            item.bundle = None;
+        }
         let stacks =
             |item: &Item| item.visible && !is_background(item, &self.sources[&item.source]);
         let mut stacked: Vec<ItemId> = items.iter().filter(|i| stacks(i)).map(|i| i.id).collect();
@@ -612,7 +825,10 @@ impl Collection {
         for item in &mut items {
             item.id = ItemId(self.new_id());
         }
-        self.scene_mut(scene)?.vertical.items = items;
+        self.scene_mut(scene)?.vertical = Group {
+            items,
+            bundles: Vec::new(),
+        };
         self.drop_unused_sources();
         Ok(())
     }
@@ -685,39 +901,60 @@ impl Collection {
         Ok(())
     }
 
+    /// Shows or hides an item or a bundle.
     pub fn set_visible(
         &mut self,
         scene: SceneId,
         item: ItemId,
         visible: bool,
     ) -> Result<(), ModelError> {
-        self.item_mut(scene, item)?.visible = visible;
+        match self.item_mut(scene, item) {
+            Ok(item) => item.visible = visible,
+            Err(_) => self.bundle_mut(scene, item)?.visible = visible,
+        }
         Ok(())
     }
 
+    /// Locks or unlocks an item or a bundle.
     pub fn set_locked(
         &mut self,
         scene: SceneId,
         item: ItemId,
         locked: bool,
     ) -> Result<(), ModelError> {
-        self.item_mut(scene, item)?.locked = locked;
+        match self.item_mut(scene, item) {
+            Ok(item) => item.locked = locked,
+            Err(_) => self.bundle_mut(scene, item)?.locked = locked,
+        }
         Ok(())
     }
 
-    /// Changes the drawing order within the item's own layout.
+    /// Changes the drawing order within the item's own layout, or within its
+    /// bundle. A bundle moves with all its items.
     pub fn reorder(&mut self, scene: SceneId, item: ItemId, to: Move) -> Result<(), ModelError> {
-        let (layout, index) = self.find(scene, item)?;
-        let items = &mut self.scene_mut(scene)?.group_mut(layout).items;
-        let last = items.len() - 1;
-        let target = match to {
-            Move::Forward => (index + 1).min(last),
-            Move::Backward => index.saturating_sub(1),
-            Move::Front => last,
-            Move::Back => 0,
+        let (layout, own) = self.find_range(scene, item)?;
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        let bundle = group.items[own.start].bundle.filter(|id| *id != item);
+        let all = match bundle {
+            Some(bundle) => group.range(bundle).ok_or(ModelError::NoItem)?,
+            None => 0..group.items.len(),
         };
-        let item = items.remove(index);
-        items.insert(target, item);
+        // What it changes places with.
+        let next_to = |index: usize| match bundle {
+            Some(_) => index..index + 1,
+            None => group.range_at(index),
+        };
+        let other = match to {
+            Move::Forward if own.end < all.end => next_to(own.end),
+            Move::Backward if own.start > all.start => next_to(own.start - 1),
+            Move::Front => own.end..all.end,
+            Move::Back => all.start..own.start,
+            _ => return Ok(()),
+        };
+        let start = own.start.min(other.start);
+        let end = own.end.max(other.end);
+        let first = if own.start == start { own } else { other };
+        group.items[start..end].rotate_left(first.len());
         Ok(())
     }
 
@@ -888,10 +1125,11 @@ impl Collection {
         let sources = &self.sources;
         for scene in &mut self.scenes {
             for layout in Layout::ALL {
-                scene
-                    .group_mut(layout)
+                let group = scene.group_mut(layout);
+                group
                     .items
                     .retain(|item| sources.contains_key(&item.source) && item.rect.is_valid());
+                group.tidy();
             }
         }
         self.global_audio.retain(|id| sources.contains_key(id));
@@ -905,9 +1143,11 @@ impl Collection {
             .scenes
             .iter()
             .flat_map(|scene| {
-                let items = Layout::ALL
-                    .into_iter()
-                    .flat_map(|layout| scene.group(layout).items.iter().map(|item| item.id.0));
+                let items = Layout::ALL.into_iter().flat_map(|layout| {
+                    let group = scene.group(layout);
+                    let items = group.items.iter().map(|item| item.id.0);
+                    items.chain(group.bundles.iter().map(|bundle| bundle.id.0))
+                });
                 items.chain([scene.id.0])
             })
             .chain(self.sources.keys().map(|id| id.0))
@@ -952,11 +1192,11 @@ impl Collection {
     }
 
     fn unlocked_item(&mut self, scene: SceneId, item: ItemId) -> Result<&mut Item, ModelError> {
-        let item = self.item_mut(scene, item)?;
-        if item.locked {
+        let (layout, found) = self.item(scene, item)?;
+        if self.scene(scene)?.group(layout).is_locked(found) {
             return Err(ModelError::Locked);
         }
-        Ok(item)
+        self.item_mut(scene, item)
     }
 
     fn find(&self, scene: SceneId, item: ItemId) -> Result<(Layout, usize), ModelError> {
@@ -970,7 +1210,22 @@ impl Collection {
             .ok_or(ModelError::NoItem)
     }
 
+    /// The layout of an item or a bundle, and its place in the drawing order.
+    fn find_range(&self, scene: SceneId, id: ItemId) -> Result<(Layout, Range<usize>), ModelError> {
+        let scene = self.scene(scene)?;
+        Layout::ALL
+            .into_iter()
+            .find_map(|layout| Some((layout, scene.group(layout).range(id)?)))
+            .ok_or(ModelError::NoItem)
+    }
+
+    /// Call this after items were removed. Also forgets empty bundles.
     fn drop_unused_sources(&mut self) {
+        for scene in &mut self.scenes {
+            for layout in Layout::ALL {
+                scene.group_mut(layout).tidy();
+            }
+        }
         let (scenes, global_audio) = (&self.scenes, &self.global_audio);
         self.sources.retain(|id, _| {
             global_audio.contains(id)
@@ -1074,6 +1329,68 @@ mod tests {
         let (collection, ..) = with_camera();
         assert_eq!(collection.current().horizontal.items.len(), 1);
         assert!(collection.current().vertical.items.is_empty());
+    }
+
+    fn names(collection: &Collection) -> Vec<&str> {
+        let items = &collection.current().horizontal.items;
+        let name = |item: &Item| &collection.sources()[&item.source].name[..];
+        items.iter().map(name).collect()
+    }
+
+    #[test]
+    fn a_bundle_is_handled_as_one() {
+        let mut collection = Collection::default();
+        let scene = collection.current().id;
+        let [a, b, c, d] = ["a", "b", "c", "d"].map(|name| {
+            let added = collection.add_source(scene, Horizontal, name, "image", Map::new());
+            added.unwrap()
+        });
+        let bundle = collection.make_bundle(scene, a, "Pair").unwrap();
+        collection.join_bundle(scene, c, bundle).unwrap();
+        assert_eq!(names(&collection), ["a", "c", "b", "d"]);
+
+        // Moves past others as a whole, and inside itself.
+        collection.reorder(scene, bundle, Move::Forward).unwrap();
+        assert_eq!(names(&collection), ["b", "a", "c", "d"]);
+        collection.reorder(scene, d, Move::Backward).unwrap();
+        assert_eq!(names(&collection), ["b", "d", "a", "c"]);
+        collection.reorder(scene, a, Move::Front).unwrap();
+        collection.reorder(scene, a, Move::Forward).unwrap();
+        assert_eq!(names(&collection), ["b", "d", "c", "a"]);
+        collection.reorder(scene, bundle, Move::Back).unwrap();
+        assert_eq!(names(&collection), ["c", "a", "b", "d"]);
+
+        // Half the size, at the right.
+        let full = Rect::full(Horizontal);
+        let half = Rect {
+            x: 960.0,
+            y: 0.0,
+            width: 960.0,
+            height: 540.0,
+        };
+        collection.place_bundle(scene, bundle, full, half).unwrap();
+        assert_eq!(collection.item(scene, a).unwrap().1.rect, half);
+        assert_eq!(collection.item(scene, b).unwrap().1.rect, full);
+
+        // Hides and locks its items, which keep their own state.
+        collection.set_visible(scene, bundle, false).unwrap();
+        collection.set_locked(scene, bundle, true).unwrap();
+        let group = &collection.current().horizontal;
+        let item = collection.item(scene, a).unwrap().1;
+        assert!(item.visible && !group.is_shown(item));
+        assert_eq!(collection.set_rect(scene, a, full), Err(ModelError::Locked));
+
+        // Ends with its last item.
+        collection.leave_bundle(scene, c).unwrap();
+        assert_eq!(names(&collection), ["a", "c", "b", "d"]);
+        collection.leave_bundle(scene, a).unwrap();
+        assert!(collection.current().horizontal.bundles.is_empty());
+
+        let bundle = collection.make_bundle(scene, b, "Pair").unwrap();
+        collection.join_bundle(scene, d, bundle).unwrap();
+        collection.remove_item(scene, bundle).unwrap();
+        assert_eq!(names(&collection), ["a", "c"]);
+        assert_eq!(collection.sources().len(), 2);
     }
 
     #[test]
