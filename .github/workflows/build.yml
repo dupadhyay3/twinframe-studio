@@ -157,6 +157,43 @@ jobs:
               build/bridge/test-dock.so
           fi
 
+      # Prints pictures of the window as text, for each way to draw it. To be
+      # removed when the window is known to draw well.
+      - name: Show how the window draws
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          app="build/TwinFrame Studio.app/Contents/MacOS/twinframe-studio"
+          if [[ $RUNNER_OS == Windows ]]; then
+            app=build/obs/rundir/RelWithDebInfo/bin/64bit/twinframe-studio.exe
+          fi
+          ffmpeg=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+          show() { # NAME VARIABLE...
+            local name=$1
+            shift
+            rm -rf build/window
+            env "$@" "$app" --settings-folder "$PWD/build/window" --smoke-test 16000 > "build/$name.log" 2>&1 &
+            local running=$!
+            sleep 11
+            if [[ $RUNNER_OS == Windows ]]; then
+              "$ffmpeg" -v error -y -f gdigrab -i desktop -frames:v 1 build/screen.png || true
+            else
+              screencapture -x build/screen.png || true
+            fi
+            "$ffmpeg" -v error -y -i build/screen.png -vf scale=960:-1 -q:v 6 build/screen.jpg || true
+            wait "$running" || echo "ended with $?"
+            echo "== $name"
+            grep -E "rhi|scenegraph|belongs to|Device loss|Failed to present" "build/$name.log" | head -25 || true
+            echo "PICTURE $name $(base64 < build/screen.jpg | tr -d '\r\n')"
+          }
+          export QT_LOGGING_RULES="qt.rhi.general=true;qt.scenegraph.general=true"
+          show normal A=1
+          show software QT_QUICK_BACKEND=software
+          if [[ $RUNNER_OS == Windows ]]; then
+            show warp QSG_RHI_PREFER_SOFTWARE_RENDERER=1
+            show d3d12 QSG_RHI_BACKEND=d3d12
+          fi
+
       - name: Keep the recordings
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
