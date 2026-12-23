@@ -8,7 +8,8 @@ use crate::{Obs, from_c};
 const GRAPHICS_MODULE: &CStr = if cfg!(target_os = "windows") {
     c"libobs-d3d11"
 } else if cfg!(target_os = "macos") {
-    c"libobs-opengl"
+    // Without an ending, `libobs` would add `.so`.
+    c"libobs-opengl.dylib"
 } else {
     c"libobs-opengl.so.30"
 };
