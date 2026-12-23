@@ -77,6 +77,23 @@ if(APPLE)
   target_link_libraries(twinframe-bridge PRIVATE "-framework AppKit")
 endif()
 
+# The icon and version of the program. Cargo links this file into it.
+if(WIN32)
+  file(STRINGS ../Cargo.toml version_line REGEX "^version = " LIMIT_COUNT 1)
+  string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" APP_VERSION "${version_line}")
+  string(REPLACE "." "," APP_VERSION_NUMBERS "${APP_VERSION}")
+  cmake_path(SET PACKAGING_DIR NORMALIZE "${CMAKE_CURRENT_SOURCE_DIR}/../packaging")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ../Cargo.toml)
+  configure_file(../packaging/windows.rc.in app.rc @ONLY)
+  add_custom_command(
+    OUTPUT app.res
+    COMMAND rc /nologo /fo app.res app.rc
+    DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/app.rc" "${PACKAGING_DIR}/icon.ico"
+    VERBATIM
+  )
+  add_custom_target(app-resources ALL DEPENDS app.res)
+endif()
+
 if(BUILD_TEST_PLUGIN)
   add_library(test-dock MODULE tests/test-dock/test-dock.cpp)
   target_link_libraries(test-dock PRIVATE obs-libs Qt6::Widgets)

@@ -134,6 +134,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | S | Quality and format of recordings (OUT-01, OUT-03) | Phase 2 | Done on Linux with x264; HEVC and AV1 need real graphics cards |
 | T | Changes of remote controls and plugins to scenes, sources and filters (UX-08, PLG-02) | Phase 2 | Tried by hand on Linux with `obs-websocket`; its test runs on Linux only |
 | U | User guide, list of tested plugins (PLG-06), VST 2 (AUD-06), level meters (AUD-01) | Phase 2 | Done on Linux; needs a run on GitHub Actions. Plugins from others need real computers |
+| V | Icon and version details of the app (PLT-05) | Phase 2 | Done; needs a run on GitHub Actions |
 
 ## 3. Phase 2
 

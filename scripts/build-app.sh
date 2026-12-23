@@ -46,7 +46,8 @@ case "$(uname -s)" in
     contents="build/TwinFrame Studio.app/Contents"
     rm -rf "build/TwinFrame Studio.app"
     mkdir -p "$contents"/{MacOS,Frameworks,PlugIns}
-    cat > "$contents/Info.plist" <<'PLIST'
+    version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+    cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -55,11 +56,23 @@ case "$(uname -s)" in
   <key>CFBundleIdentifier</key><string>io.github.dupadhyay3.twinframe-studio</string>
   <key>CFBundleName</key><string>TwinFrame Studio</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSAppNapIsDisabled</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSCameraReactionEffectGesturesEnabledDefault</key><false/>
   <key>NSCameraUsageDescription</key><string>Shows your camera in your scenes.</string>
   <key>NSMicrophoneUsageDescription</key><string>Adds your microphone to your stream.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Reaches streaming servers, cameras and remote controls in your network.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>A web page in the app asks for Bluetooth. The app itself does not need it.</string>
 </dict>
 </plist>
 PLIST
+    mkdir -p "$contents/Resources"
+    cp packaging/icon.icns "$contents/Resources/"
     cp target/release/twinframe-studio "$contents/MacOS/"
     cp build/bridge/libtwinframe-bridge.dylib "$contents/Frameworks/"
     cp -R build/obs/libobs/$config/libobs.framework "$contents/Frameworks/"
@@ -74,7 +87,6 @@ PLIST
       \( -name '*obslua.so' -o -name '*obspython.so' \) -exec cp {} "$contents/PlugIns/" \;
     find build/obs/shared/obs-scripting -path "*/$config/*" \
       -name 'obs-scripting.dylib' -exec cp {} "$contents/Frameworks/" \;
-    mkdir -p "$contents/Resources"
     find build/obs/shared/obs-scripting -path "*/$config/*" -name obspython.py \
       -exec cp {} "$contents/Resources/" \;
     test -f "$contents/PlugIns/obslua.so"

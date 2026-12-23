@@ -13,6 +13,8 @@ OutFile "${OUTPUT}"
 InstallDir "$PROGRAMFILES64\${NAME}"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
+!define MUI_ICON "icon.ico"
+!define MUI_UNICON "icon.ico"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${NAME}"
 VIAddVersionKey "ProductVersion" "${VERSION}"

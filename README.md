@@ -1,3 +1,5 @@
+<img src="packaging/icon.png" width="96" alt="">
+
 # TwinFrame Studio
 
 > **Made by a streamer, for streamers.**

@@ -77,6 +77,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - If scenes or settings are damaged, for example by a power cut, the app uses the copy from its last start and tells you.
 - Record in a higher quality than the stream, and as HEVC or AV1 if the graphics card can encode it (OUT-01, OUT-03).
 - A [user guide](docs/guide.md) and a [list of tested plugins](docs/plugins.md) (PLG-06).
+- An icon, and a version and name that Windows and macOS show. macOS says why the app asks for your network (PLT-05).
 
 ### Changed
 

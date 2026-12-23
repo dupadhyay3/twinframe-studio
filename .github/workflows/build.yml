@@ -161,10 +161,15 @@ jobs:
             for bits in 32 64; do
               MSYS2_ARG_CONV_EXCL='*' reg query "$CAMERA" /ve "/reg:$bits"
             done
+            details=$(powershell -NoProfile -Command \
+              "(Get-Item '$(cygpath -w "$app")').VersionInfo | Format-List")
+            echo "$details"
+            grep -q 'FileDescription *: TwinFrame Studio' <<< "$details"
           else
             hdiutil attach build/package/*.dmg -mountpoint "$RUNNER_TEMP/disk"
             cp -R "$RUNNER_TEMP/disk/TwinFrame Studio.app" /Applications/
             app="/Applications/TwinFrame Studio.app/Contents/MacOS/twinframe-studio"
+            test -f "/Applications/TwinFrame Studio.app/Contents/Resources/icon.icns"
           fi
           test -x "$app"
           echo "app=$app" >> "$GITHUB_ENV"

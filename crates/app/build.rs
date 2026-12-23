@@ -11,6 +11,9 @@ fn main() {
     let mut dir = root.join("build/bridge");
     let os = env::var("CARGO_CFG_TARGET_OS").expect("set by Cargo");
     if os == "windows" {
+        let resources = dir.join("app.res");
+        println!("cargo::rerun-if-changed={}", resources.display());
+        println!("cargo::rustc-link-arg-bins={}", resources.display());
         dir.push("RelWithDebInfo");
     }
     assert!(
