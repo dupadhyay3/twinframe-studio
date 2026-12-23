@@ -1650,6 +1650,10 @@ impl App {
     pub fn finish(&mut self) {
         self.save_model();
         self.stop_all(|_| true);
+        if self.settings.delay_seconds > 0 {
+            // Does not wait for the delay.
+            self.stop_all(|id| matches!(id, OutputId::Stream(_)));
+        }
         let start = Instant::now();
         while self.engine.any_running() && start.elapsed() < Duration::from_secs(10) {
             self.engine.poll();

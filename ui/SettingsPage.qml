@@ -277,7 +277,7 @@ Sheet {
                                 Layout.fillWidth: true
                                 visible: card.entry.service === "custom"
                                 text: card.entry.custom_server
-                                placeholderText: "Server, such as rtmp://example.com/live"
+                                placeholderText: "Server, such as rtmp://example.com/live, srt://example.com:9000 or a WHIP address"
                                 onEditingFinished: root.changeDestination(card.index, {
                                     custom_server: text
                                 })
@@ -286,8 +286,15 @@ Sheet {
                             Field {
                                 Layout.fillWidth: true
                                 echoMode: TextInput.Password
-                                placeholderText: Backend.savedKeys.includes(card.entry.id) ? "Stream key saved. Type here to replace it." : "Stream key"
-                                Accessible.name: "Stream key"
+                                readonly property string keyName: {
+                                    if (card.entry.service !== "custom" || card.entry.custom_server.startsWith("rtmp")) {
+                                        return "Stream key";
+                                    }
+                                    return card.entry.custom_server.startsWith("http") ? "Access token, if the server needs one" : "Stream ID, if the server needs one";
+                                }
+
+                                placeholderText: Backend.savedKeys.includes(card.entry.id) ? "Saved. Type here to replace it." : keyName
+                                Accessible.name: keyName
                                 onTextEdited: root.keys[card.entry.id] = text
                             }
                         }
@@ -480,6 +487,28 @@ Sheet {
                         Caption {
                             Layout.fillWidth: true
                             text: "minutes after the last one, 0 for one file"
+                            quiet: true
+                        }
+                    }
+
+                    Row2 {
+                        label: "Stream delay"
+                        words: "latency late seconds sniping"
+
+                        NumberField {
+                            Layout.preferredWidth: 90
+                            number: root.draft.delay_seconds
+                            minimum: 0
+                            maximum: 900
+                            Accessible.name: "Stream delay in seconds"
+                            onEntered: number => root.change({
+                                    delay_seconds: Math.round(number)
+                                })
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "seconds, 0 for none"
                             quiet: true
                         }
                     }

@@ -118,7 +118,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | C | Interface: scenes, sources, previews, mixer, settings, Go Live and Record, first setup, shortcuts, log, plugins | M2, M6 | Done on Linux |
 | D | Installable builds for Windows and macOS | M7 | Scripts written; they need a first run on GitHub Actions |
 | E | The other P0 features: groups and nested scenes (SRC-06), several recording tracks (AUD-05), browser source (SRC-05), remote control (UX-08), import of OBS profiles (UX-04), searchable settings (UI-04) | M2, M5, M6 | Done on Linux, except the browser source, which Linux builds do not have |
-| F | Recording and streaming extras: pause, new file, chapters, stream delay, SRT and WHIP (OUT-07, OUT-09, OUT-10, OUT-12) | Phase 2 | In progress |
+| F | Recording and streaming extras: pause, new file, chapters, stream delay, SRT and WHIP (OUT-07, OUT-09, OUT-10, OUT-12) | Phase 2 | Done on Linux, except WHIP, which Linux builds do not have |
 
 ## 3. Phase 2
 

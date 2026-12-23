@@ -92,6 +92,8 @@ Sheet {
                     layout: ""
                 }
                 readonly property bool isOn: entry.output !== undefined
+                // The delay still goes out, unless the user stops it again.
+                readonly property bool isLateStop: entry.kind === "stream" && entry.output?.state === "stopping" && Backend.settings.delay_seconds > 0
                 readonly property string fullName: entry.name + " (" + entry.layout + ")"
 
                 width: ListView.view.width - 14
@@ -116,9 +118,9 @@ Sheet {
 
                 TextButton {
                     Layout.preferredWidth: 90
-                    text: row.isOn ? "Stop" : "Start"
+                    text: row.isLateStop ? "Stop now" : row.isOn ? "Stop" : "Start"
                     colour: row.isOn ? Theme.live : Theme.control
-                    enabled: row.entry.output?.state !== "stopping"
+                    enabled: row.entry.output?.state !== "stopping" || row.isLateStop
                     Accessible.name: text + " " + row.fullName
                     onClicked: {
                         const [command, values] = row.isOn ? row.entry.stop : row.entry.start;

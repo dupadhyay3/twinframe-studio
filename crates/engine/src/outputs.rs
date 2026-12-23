@@ -7,12 +7,13 @@ use std::{
 
 use obs::{AudioEncoder, Canvas, Data, Obs, Output, OutputEvent, StopReason, VideoEncoder};
 use obs_sys::obs_output_t;
-use twinframe_core::{Destination, Encoder, Layout, Settings, Source};
+use twinframe_core::{Destination, Encoder, Layout, Protocol, Settings, Source};
 
 use crate::EngineError;
 
 const FILE_NAME: &str = "TwinFrame %CCYY-%MM-%DD %hh-%mm-%ss";
 const X264: &str = "obs_x264";
+const AAC: &str = "ffmpeg_aac";
 
 /// Identifies something that can be started and stopped on its own (ORI-10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,8 +79,14 @@ struct Request<'a> {
     data: Data,
     /// The audio tracks, one bit each.
     tracks: u8,
-    /// Server and stream key.
-    server: Option<(&'a str, &'a str)>,
+    stream: Option<Stream<'a>>,
+}
+
+struct Stream<'a> {
+    server: &'a str,
+    key: &'a str,
+    protocol: Protocol,
+    delay_seconds: u32,
 }
 
 impl Default for Outputs {
@@ -129,7 +136,7 @@ impl Outputs {
             kind: "mp4_output",
             data,
             tracks,
-            server: None,
+            stream: None,
         };
         self.start(canvas, settings, request)?;
         Ok(file)
@@ -159,7 +166,7 @@ impl Outputs {
             kind: "replay_buffer",
             data,
             tracks,
-            server: None,
+            stream: None,
         };
         self.start(canvas, settings, request)
     }
@@ -176,7 +183,7 @@ impl Outputs {
             kind: "null_output",
             data: Data::new(),
             tracks: 1,
-            server: None,
+            stream: None,
         };
         self.start(canvas, settings, request)
     }
@@ -262,7 +269,8 @@ impl Outputs {
         settings: &Settings,
         key: &str,
     ) -> Result<(), OutputError> {
-        if key.trim().is_empty() {
+        let protocol = destination.protocol().ok_or(OutputError::NoDestination)?;
+        if key.trim().is_empty() && protocol.needs_key() {
             return Err(OutputError::NoKey);
         }
         // A lower bitrate would also reach everything that shares the encoder.
@@ -272,20 +280,33 @@ impl Outputs {
         let request = Request {
             id: OutputId::Stream(destination.id),
             layout: destination.layout,
-            kind: "rtmp_output",
+            kind: match protocol {
+                Protocol::Rtmp => "rtmp_output",
+                Protocol::MpegTs => "ffmpeg_mpegts_muxer",
+                Protocol::Whip => "whip_output",
+            },
             data: Data::new().flag("dyn_bitrate", alone),
             tracks: 1,
-            server: Some((destination.server(), key.trim())),
+            stream: Some(Stream {
+                server: destination.server(),
+                key: key.trim(),
+                protocol,
+                delay_seconds: settings.delay_seconds,
+            }),
         };
         self.start(canvas, settings, request)
     }
 
+    /// A stream with a delay still sends what waits. A second call ends it now.
     pub(crate) fn stop(&mut self, id: OutputId) {
-        if let Some(running) = self.running.get_mut(&id)
-            && running.state != OutputState::Stopping
-        {
+        let Some(running) = self.running.get_mut(&id) else {
+            return;
+        };
+        if running.state != OutputState::Stopping {
             running.state = OutputState::Stopping;
             running.output.stop();
+        } else if matches!(id, OutputId::Stream(_)) {
+            running.output.stop_now();
         }
     }
 
@@ -374,7 +395,8 @@ impl Outputs {
 
     /// Everything of one layout shares a video encoder, unless the settings keep
     /// recordings apart. All share the audio encoders, except recordings: audio is
-    /// cheap to encode, and a pause must not reach the others.
+    /// cheap to encode, and a pause must not reach the others. WebRTC needs another
+    /// kind of audio.
     fn try_start(
         &mut self,
         canvas: &Canvas,
@@ -389,15 +411,21 @@ impl Outputs {
         if shares && others.any(|r| r.shares && r.state == OutputState::Paused) {
             return Err(OutputError::Paused);
         }
+        let is_whip = |stream: &Stream<'_>| stream.protocol == Protocol::Whip;
+        let codec = if request.stream.as_ref().is_some_and(is_whip) {
+            // Browsers play no AAC over WebRTC.
+            Some("ffmpeg_opus")
+        } else {
+            is_recording.then_some(AAC)
+        };
         let audio = (0..self.audio.len())
             .filter(|track| request.tracks & (1 << track) != 0)
             .map(|track| {
-                if is_recording {
-                    let name = format!("{} recording track {}", label(layout), track + 1);
-                    audio_encoder(core, settings, &name, track)
-                } else {
-                    self.shared_audio_encoder(core, settings, track)
-                }
+                let Some(codec) = codec else {
+                    return self.shared_audio_encoder(core, settings, track);
+                };
+                let name = format!("{:?} track {}", request.id, track + 1);
+                audio_encoder(core, settings, codec, &name, track)
             })
             .collect::<Option<Vec<_>>>()
             .ok_or(OutputError::Encoder)?;
@@ -428,10 +456,18 @@ impl Outputs {
             )
             .ok_or(OutputError::Unavailable)?;
             output.set_encoders(video, audio.clone());
-            if let Some((server, key)) = request.server
-                && !output.set_server(server, key)
-            {
-                return Err(OutputError::Unavailable);
+            if let Some(stream) = &request.stream {
+                let (service, key_name) = match stream.protocol {
+                    Protocol::Rtmp | Protocol::MpegTs => ("rtmp_custom", "key"),
+                    Protocol::Whip => ("whip_custom", "bearer_token"),
+                };
+                let data = Data::new()
+                    .text("server", stream.server)
+                    .text(key_name, stream.key);
+                if !output.set_service(service, &data) {
+                    return Err(OutputError::Unavailable);
+                }
+                output.set_delay(stream.delay_seconds);
             }
             if output.start() {
                 self.running.insert(
@@ -459,7 +495,7 @@ impl Outputs {
     ) -> Option<AudioEncoder> {
         let encoder = &mut self.audio[track];
         if encoder.is_none() {
-            *encoder = audio_encoder(core, settings, &format!("Track {}", track + 1), track);
+            *encoder = audio_encoder(core, settings, AAC, &format!("Track {}", track + 1), track);
         }
         encoder.clone()
     }
@@ -481,11 +517,12 @@ impl Running {
 fn audio_encoder(
     core: &Obs,
     settings: &Settings,
+    kind: &str,
     name: &str,
     track: usize,
 ) -> Option<AudioEncoder> {
     let data = Data::new().int("bitrate", i64::from(settings.audio_bitrate_kbps));
-    AudioEncoder::new(core, "ffmpeg_aac", name, &data, track)
+    AudioEncoder::new(core, kind, name, &data, track)
 }
 
 fn label(layout: Layout) -> &'static str {
@@ -524,6 +561,16 @@ fn video_encoder(
         .int("bitrate", i64::from(output.bitrate_kbps))
         // Streaming services ask for a key frame every two seconds.
         .int("keyint_sec", 2);
+    let mut destinations = settings.destinations.iter();
+    // Pictures that refer to later ones stutter over WebRTC, and each key frame
+    // must be complete.
+    let data = if destinations
+        .any(|d| d.layout == layout && d.enabled && d.protocol() == Some(Protocol::Whip))
+    {
+        data.int("bf", 0).flag("repeat_headers", true)
+    } else {
+        data
+    };
     let data = match kind {
         _ if !settings.low_end => data,
         "obs_nvenc_h264_tex" => data.text("preset", "p2").text("multipass", "disabled"),

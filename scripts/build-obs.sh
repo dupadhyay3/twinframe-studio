@@ -36,6 +36,12 @@ fi
 
 if [[ $preset == ubuntu ]]; then
   args+=(-DENABLE_BROWSER=OFF)
+  # FFmpeg uses this copy of the library. With another one in the same program,
+  # both corrupt the memory of the other.
+  srt="$(ldconfig -p | awk '/libsrt-gnutls\.so/ { print $NF; exit }')"
+  if [[ -n $srt ]]; then
+    args+=(-DLibsrt_LIBRARY="$srt")
+  fi
 else
   args+=(-DENABLE_BROWSER=ON)
 fi

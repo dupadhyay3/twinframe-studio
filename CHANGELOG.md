@@ -43,6 +43,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Import a profile from OBS Studio: channel, quality, encoder, recording folder and replay. The stream key goes to the system's password store (UX-04, OUT-04).
 - Remote control with tools for OBS, such as Stream Deck and phone apps: turn it on under Tools, WebSocket Server Settings. They can switch scenes, start and stop the outputs, show, hide, move and change sources, and change the sound. The app saves these changes and can undo them (UX-08, PLG-11).
 - Pause and resume recordings, continue in a new file at any time or after a set number of minutes, and mark chapters. Each has a keyboard shortcut. To pause while live, turn on "Encode recordings separately" (OUT-03, OUT-09, OUT-10, PLG-02).
+- Stream over SRT, RIST and WebRTC (WHIP) by entering such an address as the server, also when it comes with an OBS profile. WebRTC has not been tried with a real server yet (OUT-07, UX-04).
+- Stream delay of up to 15 minutes. Ending the stream still sends the rest; end it again to stop at once (OUT-12).
 
 ### Changed
 

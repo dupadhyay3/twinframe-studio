@@ -8,7 +8,9 @@ use std::{
 
 use serde::Deserialize;
 
-use crate::{Destination, Encoder, Layout, OutputMode, OutputSettings, Service, Settings};
+use crate::{
+    Destination, Encoder, Layout, OutputMode, OutputSettings, Protocol, Service, Settings,
+};
 
 /// The outcome of [`import_obs_profile`]. It has no `Debug`, because the stream
 /// key must never reach a log.
@@ -35,6 +37,8 @@ struct ServiceSettings {
     service: String,
     server: String,
     key: String,
+    /// The key of a WebRTC service.
+    bearer_token: String,
     use_auth: bool,
 }
 
@@ -134,7 +138,7 @@ pub fn import_obs_profile(
         match destination(&file, layout, id) {
             Some(destination) => {
                 settings.destinations.push(destination);
-                key = file.settings.key;
+                key = file.settings.key + &file.settings.bearer_token;
             }
             None => notes.push("Your channel could not come along. Add it in the settings.".into()),
         }
@@ -156,15 +160,15 @@ fn destination(file: &ServiceFile, layout: Layout, id: u64) -> Option<Destinatio
         use_auth,
         ..
     } = &file.settings;
-    let rtmp = server.starts_with("rtmp://") || server.starts_with("rtmps://");
-    let custom = file.r#type == "rtmp_custom";
+    let known = Protocol::of_server(server).is_some();
+    let custom = matches!(file.r#type.as_str(), "rtmp_custom" | "whip_custom");
     let service = match name.as_str() {
         "Twitch" if !custom => Service::Twitch,
         "Facebook Live" if !custom => Service::Facebook,
         // The HLS variant uses the same stream key.
         name if !custom && name.starts_with("YouTube") => Service::YouTube,
         // There is no place for a user name and password.
-        _ if rtmp && !(custom && *use_auth) => Service::Custom,
+        _ if known && !(custom && *use_auth) => Service::Custom,
         _ => return None,
     };
     Some(Destination {
@@ -322,9 +326,20 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_webrtc_channel() {
+        let service = r#"{"type":"whip_custom","settings":{
+            "server":"https://example.com/whip","bearer_token":"t"}}"#;
+        let import = import_obs_profile("", Some(service), None, 1);
+        let destination = &import.settings.destinations[0];
+        assert_eq!(destination.server(), "https://example.com/whip");
+        assert!(import.key == "t");
+        assert!(import.notes.is_empty());
+    }
+
+    #[test]
     fn explains_a_channel_that_cannot_come_along() {
         let services = [
-            r#"{"type":"whip_custom","settings":{"server":"https://example.com"}}"#,
+            r#"{"type":"rtmp_custom","settings":{"server":"ftp://example.com"}}"#,
             r#"{"type":"rtmp_custom","settings":{"server":"rtmp://a.b","use_auth":true}}"#,
         ];
         for service in services {

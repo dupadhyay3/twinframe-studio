@@ -34,7 +34,15 @@ Rectangle {
             Layout.fillWidth: true
             onSettingsRequested: root.page = settingsPage
             onOutputsRequested: root.page = outputsPage
-            onConfirmEndRequested: root.ask("End the stream?", "Your viewers will see that the stream has ended.", "End stream", () => Backend.run("endLive"))
+            onConfirmEndRequested: {
+                const end = () => Backend.run("endLive");
+                const delay = Backend.settings.delay_seconds;
+                if (delay > 0 && Backend.streams.every(stream => stream.state === "stopping")) {
+                    root.ask("End the stream now?", "Your viewers will miss what the delay still holds.", "End now", end);
+                } else {
+                    root.ask("End the stream?", delay > 0 ? "Your viewers still see the last " + delay + " seconds. Then the stream ends." : "Your viewers will see that the stream has ended.", "End stream", end);
+                }
+            }
         }
 
         Rectangle {

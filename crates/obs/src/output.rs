@@ -146,16 +146,30 @@ impl Output {
         self.encoders = Some((video.clone(), audio));
     }
 
-    /// Sends the stream to a server. The key goes to `libobs` only. Call this
-    /// before the output starts.
-    pub fn set_server(&mut self, server: &str, key: &str) -> bool {
-        let Some(service) = Service::new(server, key) else {
+    /// Sends the stream to a server. `kind` is a `libobs` service type such as
+    /// `rtmp_custom`. The key is in its settings and goes to `libobs` only. Call
+    /// this before the output starts.
+    pub fn set_service(&mut self, kind: &str, settings: &Data) -> bool {
+        let Some(service) = Service::new(kind, settings) else {
             return false;
         };
         // SAFETY: both are alive, and the output keeps the service below.
         unsafe { obs_sys::obs_output_set_service(self.raw.as_ptr(), service.0.as_ptr()) };
         self.service = Some(service);
         true
+    }
+
+    /// Sends everything later, also after a reconnection. Call this before the
+    /// output starts.
+    pub fn set_delay(&self, seconds: u32) {
+        // SAFETY: the output is alive.
+        unsafe {
+            obs_sys::obs_output_set_delay(
+                self.raw.as_ptr(),
+                seconds,
+                obs_sys::OBS_OUTPUT_DELAY_PRESERVE,
+            );
+        }
     }
 
     /// Starts in the background; an event tells when it runs. Returns `false`
@@ -169,6 +183,12 @@ impl Output {
     pub fn stop(&self) {
         // SAFETY: the output is alive.
         unsafe { obs_sys::obs_output_stop(self.raw.as_ptr()) }
+    }
+
+    /// Stops without sending what still waits in the delay.
+    pub fn stop_now(&self) {
+        // SAFETY: the output is alive.
+        unsafe { obs_sys::obs_output_force_stop(self.raw.as_ptr()) }
     }
 
     pub fn is_active(&self) -> bool {
@@ -269,12 +289,12 @@ impl Drop for Output {
 struct Service(NonNull<obs_sys::obs_service_t>);
 
 impl Service {
-    fn new(server: &str, key: &str) -> Option<Self> {
-        let settings = Data::new().text("server", server).text("key", key);
+    fn new(kind: &str, settings: &Data) -> Option<Self> {
+        let kind = c_text(kind);
         // SAFETY: `libobs` copies the strings and settings.
         NonNull::new(unsafe {
             obs_sys::obs_service_create_private(
-                c"rtmp_custom".as_ptr(),
+                kind.as_ptr(),
                 c"stream".as_ptr(),
                 settings.as_ptr(),
             )

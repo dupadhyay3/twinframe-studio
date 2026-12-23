@@ -65,6 +65,39 @@ impl Service {
     }
 }
 
+/// How a stream reaches its server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    /// RTMP or RTMPS (OUT-04).
+    Rtmp,
+    /// SRT or RIST (OUT-07).
+    MpegTs,
+    /// WebRTC (OUT-07).
+    Whip,
+}
+
+impl Protocol {
+    /// `None` for an address that this app cannot stream to.
+    pub fn of_server(server: &str) -> Option<Self> {
+        let (scheme, address) = server.split_once("://")?;
+        if address.is_empty() {
+            return None;
+        }
+        match scheme.to_ascii_lowercase().as_str() {
+            "rtmp" | "rtmps" => Some(Self::Rtmp),
+            "srt" | "rist" => Some(Self::MpegTs),
+            "https" | "http" => Some(Self::Whip),
+            _ => None,
+        }
+    }
+
+    /// Whether the server always asks for a key. Others can have it in their
+    /// address or need none.
+    pub fn needs_key(self) -> bool {
+        self == Self::Rtmp
+    }
+}
+
 /// One place that a layout is streamed to (ORI-09, OUT-08). The stream key is
 /// kept in the OS credential store and is never part of this.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +116,10 @@ pub struct Destination {
 impl Destination {
     pub fn server(&self) -> &str {
         self.service.server().unwrap_or(&self.custom_server)
+    }
+
+    pub fn protocol(&self) -> Option<Protocol> {
+        Protocol::of_server(self.server())
     }
 }
 
@@ -140,6 +177,8 @@ pub struct Settings {
     pub separate_recording: bool,
     /// Starts a new recording file after this time. Zero keeps one file (OUT-09).
     pub split_minutes: u32,
+    /// How much later viewers see the stream (OUT-12).
+    pub delay_seconds: u32,
 }
 
 impl Default for Settings {
@@ -157,6 +196,7 @@ impl Default for Settings {
             replay_seconds: 0,
             separate_recording: false,
             split_minutes: 0,
+            delay_seconds: 0,
         }
     }
 }
@@ -192,11 +232,11 @@ impl Settings {
         if self.split_minutes > 24 * 60 {
             return Err(SettingsError::Split);
         }
-        for destination in &self.destinations {
-            let server = destination.server();
-            if !(server.starts_with("rtmp://") || server.starts_with("rtmps://")) {
-                return Err(SettingsError::Server);
-            }
+        if self.delay_seconds > 15 * 60 {
+            return Err(SettingsError::Delay);
+        }
+        if self.destinations.iter().any(|d| d.protocol().is_none()) {
+            return Err(SettingsError::Server);
         }
         for layout in Layout::ALL {
             let output = self.output(layout);
@@ -254,6 +294,7 @@ pub enum SettingsError {
     Server,
     Replay,
     Split,
+    Delay,
 }
 
 impl fmt::Display for SettingsError {
@@ -265,7 +306,11 @@ impl fmt::Display for SettingsError {
             Self::VideoBitrate => "Choose a video bitrate from 500 to 51000 kbps.",
             Self::Replay => "Choose a replay of up to 10 minutes.",
             Self::Split => "Choose a new recording file after 24 hours or less.",
-            Self::Server => "Enter a server address that starts with rtmp:// or rtmps://.",
+            Self::Server => {
+                "Enter a server address that starts with rtmp://, rtmps://, srt://, rist:// or, \
+                 for WebRTC, https://."
+            }
+            Self::Delay => "Choose a stream delay of up to 15 minutes.",
         })
     }
 }
@@ -306,11 +351,18 @@ mod tests {
             name: "Mine".into(),
             layout: Layout::Vertical,
             service: Service::Custom,
-            custom_server: "https://example.com".into(),
+            custom_server: "ftp://example.com".into(),
             enabled: true,
         });
         assert_eq!(settings.validate(), Err(SettingsError::Server));
-        settings.destinations[0].custom_server = "rtmp://example.com/live".into();
-        assert_eq!(settings.validate(), Ok(()));
+        for (server, protocol) in [
+            ("rtmp://example.com/live", Protocol::Rtmp),
+            ("srt://example.com:9000?mode=caller", Protocol::MpegTs),
+            ("https://example.com/whip", Protocol::Whip),
+        ] {
+            settings.destinations[0].custom_server = server.into();
+            assert_eq!(settings.validate(), Ok(()));
+            assert_eq!(settings.destinations[0].protocol(), Some(protocol));
+        }
     }
 }
