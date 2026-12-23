@@ -114,7 +114,9 @@ jobs:
           fi
           python3 -m venv "$RUNNER_TEMP/venv"
           bin=$(ls -d "$RUNNER_TEMP"/venv/{bin,Scripts} 2> /dev/null || true)
-          "$bin/python" -m pip install aqtinstall==3.3.0
+          # The newest release, 3.3.0, cannot find Qt 6.11 for Windows.
+          "$bin/python" -m pip install \
+            git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
           "$bin/python" -m aqt install-qt "${system[@]}" --outputdir "$qt"
           echo "QT_DIR=$qt/6.11.1/$folder" >> "$GITHUB_ENV"
           echo "bin=$bin" >> "$GITHUB_ENV"
