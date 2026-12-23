@@ -225,6 +225,12 @@ pub struct Item {
     /// The [`Bundle`] that it is part of.
     #[serde(default)]
     pub bundle: Option<ItemId>,
+    /// How it appears and vanishes when it is shown or hidden; `None` is at
+    /// once (SRC-12).
+    #[serde(default)]
+    pub appear: Option<Transition>,
+    #[serde(default)]
+    pub vanish: Option<Transition>,
 }
 
 impl Item {
@@ -634,6 +640,8 @@ impl Collection {
             visible: true,
             locked: false,
             bundle: None,
+            appear: None,
+            vanish: None,
         });
         Ok(id)
     }
@@ -1001,6 +1009,24 @@ impl Collection {
         match self.item_mut(scene, item) {
             Ok(item) => item.visible = visible,
             Err(_) => self.bundle_mut(scene, item)?.visible = visible,
+        }
+        Ok(())
+    }
+
+    /// Sets how an item appears, or how it vanishes if `show` is false.
+    pub fn set_item_transition(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        show: bool,
+        transition: Option<Transition>,
+    ) -> Result<(), ModelError> {
+        let transition = transition.map(Transition::checked).transpose()?;
+        let item = self.item_mut(scene, item)?;
+        if show {
+            item.appear = transition;
+        } else {
+            item.vanish = transition;
         }
         Ok(())
     }

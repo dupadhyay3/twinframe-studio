@@ -33,6 +33,8 @@ QtObject {
             isCut: false,
             hasForm: false
         })
+    // The ways in which a source can appear or vanish.
+    property var itemTransitions: []
     property var savedKeys: []
     property var settings: ({
             mode: "horizontal",

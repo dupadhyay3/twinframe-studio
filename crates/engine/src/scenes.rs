@@ -82,6 +82,8 @@ struct LiveItem {
     /// The same, as `libobs` returns it.
     transform: Transform,
     visible: bool,
+    /// How it appears and vanishes. The item keeps them too.
+    transitions: [Option<Transition>; 2],
     item: obs::Item,
 }
 
@@ -140,7 +142,7 @@ impl Scenes {
         for scene in model.scenes() {
             // Taken out while it changes. It never shows itself.
             if let Some(mut live) = self.scenes.remove(&scene.id) {
-                live.apply(scene, model, self);
+                live.apply(core, scene, model, self);
                 self.scenes.insert(scene.id, live);
             }
         }
@@ -149,7 +151,7 @@ impl Scenes {
             if held.live.is_none() {
                 held.live = LiveScene::new(canvases, &held.model);
                 if let Some(live) = &mut held.live {
-                    live.apply(&held.model, model, self);
+                    live.apply(core, &held.model, model, self);
                 }
             }
             self.held = Some(held);
@@ -476,13 +478,13 @@ impl LiveScene {
         })
     }
 
-    fn apply(&mut self, model: &Scene, collection: &Collection, live: &Scenes) {
+    fn apply(&mut self, core: &Obs, model: &Scene, collection: &Collection, live: &Scenes) {
         for layout in Layout::ALL {
             let group = &mut self.groups[layout as usize];
             if self.name != model.name {
                 group.scene.set_name(&model.name);
             }
-            group.apply(model.group(layout), |scene, item| {
+            group.apply(core, model.group(layout), |scene, item| {
                 match collection.sources().get(&item.source)?.scene {
                     Some(shown) => scene.add_scene(live.scene(shown, layout)?),
                     None => scene.add(live.source(item.source)?),
@@ -495,7 +497,12 @@ impl LiveScene {
 
 impl LiveGroup {
     /// `add` puts the source of a new item into the scene.
-    fn apply(&mut self, model: &Group, add: impl Fn(&obs::Scene, &Item) -> Option<obs::Item>) {
+    fn apply(
+        &mut self,
+        core: &Obs,
+        model: &Group,
+        add: impl Fn(&obs::Scene, &Item) -> Option<obs::Item>,
+    ) {
         let mut before: Vec<_> = std::mem::take(&mut self.items);
         let old_order: Vec<_> = before.iter().map(|live| live.id).collect();
         for item in &model.items {
@@ -504,13 +511,13 @@ impl LiveGroup {
                 .iter()
                 .position(|live| live.id == item.id && live.source == item.source);
             let live = match known {
-                Some(index) => {
-                    let mut live = before.swap_remove(index);
-                    live.apply(item, visible);
-                    Some(live)
-                }
+                Some(index) => Some(before.swap_remove(index)),
                 None => add(&self.scene, item).map(|live| LiveItem::new(live, item, visible)),
             };
+            let live = live.map(|mut live| {
+                live.apply(core, item, visible);
+                live
+            });
             self.items.extend(live);
         }
         drop(before);
@@ -533,11 +540,31 @@ impl LiveItem {
             placement,
             transform: item.transform(),
             visible,
+            transitions: [None, None],
             item,
         }
     }
 
-    fn apply(&mut self, model: &Item, visible: bool) {
+    fn apply(&mut self, core: &Obs, model: &Item, visible: bool) {
+        for (index, wanted) in [&model.appear, &model.vanish].into_iter().enumerate() {
+            let live = &mut self.transitions[index];
+            if live == wanted {
+                continue;
+            }
+            let source = wanted.as_ref().and_then(|wanted| {
+                let settings = data(&wanted.settings);
+                let source = obs::Source::new_private(core, &wanted.kind, "Item", &settings)?;
+                Some((source, wanted.duration_ms))
+            });
+            let transition = source
+                .as_ref()
+                .map(|(source, duration)| (source, *duration));
+            self.item.set_transition(index == 0, transition);
+            if let Some((source, _)) = source {
+                source.release();
+            }
+            live.clone_from(wanted);
+        }
         let placement = placement(&model.place());
         if self.placement != placement {
             self.item.place(&placement);

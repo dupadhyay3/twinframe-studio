@@ -1,4 +1,4 @@
-use std::ptr::NonNull;
+use std::ptr::{self, NonNull};
 
 use crate::{Obs, Source, c_text};
 
@@ -159,6 +159,18 @@ impl Item {
                 obs_sys::obs_source_get_width(source),
                 obs_sys::obs_source_get_height(source),
             )
+        }
+    }
+
+    /// Sets how the item appears, or how it vanishes if `show` is false. Each
+    /// item needs its own transitions.
+    pub fn set_transition(&self, show: bool, transition: Option<(&Source, u32)>) {
+        let (source, duration) =
+            transition.map_or((ptr::null_mut(), 0), |(source, ms)| (source.as_ptr(), ms));
+        // SAFETY: both are alive, and the item takes its own reference.
+        unsafe {
+            obs_sys::obs_sceneitem_set_transition(self.raw.as_ptr(), show, source);
+            obs_sys::obs_sceneitem_set_transition_duration(self.raw.as_ptr(), show, duration);
         }
     }
 

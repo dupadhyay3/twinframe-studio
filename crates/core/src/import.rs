@@ -154,6 +154,8 @@ struct ObsSource {
     mixers: u32,
     #[serde(default)]
     filters: Vec<ObsSource>,
+    #[serde(default)]
+    private_settings: Own,
 }
 
 fn all_tracks() -> u32 {
@@ -193,6 +195,10 @@ struct ObsItem {
     /// The size of the OBS canvas.
     #[serde(default)]
     scale_ref: Vector,
+    #[serde(default)]
+    show_transition: Own,
+    #[serde(default)]
+    hide_transition: Own,
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]
@@ -273,9 +279,15 @@ pub fn import_obs(json: &str) -> Result<Import, ImportError> {
         let id = importer.source(&source);
         importer.collection.push_global_audio(id);
     }
-    if let Some(transition) = transition(&file) {
-        // Fails for a time that OBS does not allow either.
-        let _ = importer.collection.set_transition(transition);
+    let shared = transition(&file, &file.current_transition, file.transition_duration);
+    // These only fail for a time that OBS does not allow either.
+    let _ = importer.collection.set_transition(shared);
+    for (scene, id) in &importer.scenes {
+        let own = &scene.private_settings;
+        if let Some(name) = own.transition.as_str().filter(|name| !name.is_empty()) {
+            let own = transition(&file, name, own.duration);
+            let _ = importer.collection.set_scene_transition(*id, Some(own));
+        }
     }
     let mut collection = importer.collection;
     if let Some(scene) = current {
@@ -299,22 +311,22 @@ fn find_scene<'a>(file: &'a File, uuid: &str, name: &str) -> Option<&'a ObsSourc
     scenes.find(|source| source.is(uuid, name))
 }
 
-fn transition(file: &File) -> Option<Transition> {
-    let duration_ms = match file.transition_duration {
+/// The transition that OBS lists under a name.
+fn transition(file: &File, name: &str, duration_ms: u32) -> Transition {
+    let duration_ms = match duration_ms {
         0 => Transition::default().duration_ms,
         duration => duration,
     };
     // Cut and Fade are part of OBS, so they are not in the list.
-    if file.current_transition == "Cut" {
-        return Some(Transition {
+    if name == "Cut" {
+        return Transition {
             kind: Transition::CUT.into(),
             duration_ms,
             settings: Map::new(),
-        });
+        };
     }
-    let mut transitions = file.transitions.iter();
-    let found = transitions.find(|transition| transition.name == file.current_transition);
-    Some(match found {
+    let found = file.transitions.iter().find(|entry| entry.name == name);
+    match found {
         Some(found) => Transition {
             kind: found.kind().into(),
             duration_ms,
@@ -324,7 +336,31 @@ fn transition(file: &File) -> Option<Transition> {
             duration_ms,
             ..Transition::default()
         },
-    })
+    }
+}
+
+/// How OBS saves a transition of an item or a scene.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Own {
+    versioned_id: String,
+    /// The settings of an item's transition, or the name of a scene's.
+    transition: Value,
+    #[serde(alias = "transition_duration")]
+    duration: u32,
+}
+
+impl Own {
+    fn of_item(&self) -> Option<Transition> {
+        (!self.versioned_id.is_empty()).then(|| Transition {
+            kind: self.versioned_id.clone(),
+            duration_ms: match self.duration {
+                0 => Transition::default().duration_ms,
+                duration => duration,
+            },
+            settings: self.transition.as_object().cloned().unwrap_or_default(),
+        })
+    }
 }
 
 struct Importer<'a> {
@@ -522,6 +558,13 @@ impl<'a> Importer<'a> {
         let _ = self.collection.set_flip(scene, id, flip);
         let _ = self.collection.set_visible(scene, id, item.visible);
         let _ = self.collection.set_locked(scene, id, item.locked);
+        for (show, own) in [
+            (true, &item.show_transition),
+            (false, &item.hide_transition),
+        ] {
+            let own = own.of_item();
+            let _ = self.collection.set_item_transition(scene, id, show, own);
+        }
     }
 }
 
@@ -575,11 +618,15 @@ mod tests {
                     item("Group", json!({"source_uuid": "g", "visible": false})),
                     item("Start", json!({"source_uuid": "s1"})),
                 ]}},
-                {"name": "Start", "uuid": "s1", "id": "scene", "settings": {"items": [
+                {"name": "Start", "uuid": "s1", "id": "scene",
+                 "private_settings": {"transition": "Cut", "transition_duration": 100}, "settings": {"items": [
                     item("Camera", json!({
                         "source_uuid": "c", "bounds_type": 2, "bounds": {"x": 640.0, "y": 360.0},
                         "pos": {"x": 1280.0, "y": 720.0}, "align": 10, "visible": false,
                         "locked": true, "crop_left": 8,
+                        "show_transition": {"duration": 0},
+                        "hide_transition": {"id": "slide", "versioned_id": "slide",
+                            "transition": {"direction": "up"}, "duration": 700},
                     })),
                 ]}},
                 {"name": "Camera", "uuid": "c", "id": "cam", "versioned_id": "cam_v2",
@@ -631,6 +678,13 @@ mod tests {
         assert_eq!((mic.volume, mic.muted), (0.5, true));
         assert_eq!(collection.transition().kind, "wipe_transition");
         assert_eq!(collection.transition().duration_ms, 500);
+        let own = collection.scenes()[0].transition.as_ref().unwrap();
+        assert_eq!((&own.kind[..], own.duration_ms), (Transition::CUT, 100));
+        assert_eq!(collection.current().transition, None);
+        assert_eq!(item.appear, None);
+        let vanish = item.vanish.as_ref().unwrap();
+        assert_eq!((&vanish.kind[..], vanish.duration_ms), ("slide", 700));
+        assert_eq!(vanish.settings["direction"], "up");
     }
 
     #[test]

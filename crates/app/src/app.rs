@@ -182,6 +182,16 @@ impl Target {
     }
 }
 
+/// A transition with the settings of the old one, if they fit.
+fn changed(old: Option<&Transition>, kind: String, duration_ms: u32) -> Transition {
+    let settings = old.filter(|old| old.kind == kind);
+    Transition {
+        settings: settings.map(|old| old.settings.clone()).unwrap_or_default(),
+        kind,
+        duration_ms,
+    }
+}
+
 /// Changes the transition of the current scene, or that of all scenes if it has
 /// none of its own.
 fn set_transition(model: &mut Collection, transition: Transition) -> Result<(), ModelError> {
@@ -444,6 +454,20 @@ impl App {
                 let key = format!("rotation {}", item.0);
                 self.edit(Some(key), |model| model.set_rotation(scene, item, degrees))
             }
+            Command::SetItemTransition {
+                item,
+                show,
+                kind,
+                duration_ms,
+            } => {
+                let kind = kind.map(|kind| self.known_kind(&kind)).transpose()?;
+                self.edit(None, |model| {
+                    let (_, old) = model.item(scene, item)?;
+                    let old = if show { &old.appear } else { &old.vanish };
+                    let transition = kind.map(|kind| changed(old.as_ref(), kind, duration_ms));
+                    model.set_item_transition(scene, item, show, transition)
+                })
+            }
             Command::SetFlip { item, flip } => {
                 self.edit(None, |model| model.set_flip(scene, item, flip))
             }
@@ -522,16 +546,7 @@ impl App {
                 let kind = self.known_kind(&kind)?;
                 self.edit(None, |model| {
                     let old = model.transition_to(model.current());
-                    let settings = if old.kind == kind {
-                        old.settings.clone()
-                    } else {
-                        Map::new()
-                    };
-                    let transition = Transition {
-                        kind,
-                        duration_ms,
-                        settings,
-                    };
+                    let transition = changed(Some(old), kind, duration_ms);
                     set_transition(model, transition)
                 })
             }

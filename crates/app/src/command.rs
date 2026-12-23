@@ -122,6 +122,14 @@ pub enum Command {
         item: ItemId,
         degrees: f32,
     },
+    /// How an item appears, or vanishes if `show` is false (SRC-12). No kind is
+    /// at once.
+    SetItemTransition {
+        item: ItemId,
+        show: bool,
+        kind: Option<String>,
+        duration_ms: u32,
+    },
     SetFlip {
         item: ItemId,
         flip: Flip,

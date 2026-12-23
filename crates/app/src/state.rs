@@ -55,6 +55,11 @@ impl State {
     }
 }
 
+/// How an item appears or vanishes.
+fn change(transition: &Transition) -> Value {
+    json!({"kind": transition.kind, "durationMs": transition.duration_ms})
+}
+
 impl App {
     /// What changed for the interface since the last call.
     pub fn changes(&mut self) -> Option<String> {
@@ -177,6 +182,8 @@ impl App {
                 "crop": item.crop,
                 "rotation": item.rotation,
                 "flip": item.flip,
+                "appear": item.appear.as_ref().map(change),
+                "vanish": item.vanish.as_ref().map(change),
                 "group": item.bundle,
                 "locked": layout.is_locked(item),
                 "linked": current.is_linked(item.source),
@@ -211,6 +218,7 @@ impl App {
             ("existing", json!(existing)),
             ("mixer", json!(self.mixer())),
             ("transition", self.transition()),
+            ("itemTransitions", json!(self.item_transitions())),
             ("verticalEmpty", json!(current.vertical.items.is_empty())),
             (
                 "horizontalEmpty",
@@ -310,6 +318,15 @@ impl App {
             "filters": filters,
             "filterChoices": choices,
         }))
+    }
+
+    /// Without those that do nothing until they have settings.
+    fn item_transitions(&self) -> Vec<Value> {
+        let kinds = self.transition_kinds.iter();
+        kinds
+            .filter(|kind| kind.id != Transition::CUT && kind.id != "obs_stinger_transition")
+            .map(|kind| json!({"value": kind.id, "label": kind.name}))
+            .collect()
     }
 
     fn transition(&self) -> Value {

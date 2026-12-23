@@ -261,6 +261,58 @@ Section {
                 }
             }
 
+            // What viewers see when the source is shown or hidden (SRC-12).
+            Repeater {
+                model: root.showPlace && !root.isGroup ? [["Show", "appear"], ["Hide", "vanish"]] : []
+
+                RowLayout {
+                    id: change
+
+                    required property var modelData
+                    readonly property var current: root.item?.[modelData[1]] ?? null
+
+                    function send(kind: var, duration: int): void {
+                        Backend.run("setItemTransition", {
+                            item: root.item.id,
+                            show: modelData[1] === "appear",
+                            kind: kind,
+                            durationMs: duration
+                        });
+                    }
+
+                    Layout.fillWidth: true
+
+                    Caption {
+                        Layout.preferredWidth: 44
+                        text: change.modelData[0]
+                        quiet: true
+                    }
+
+                    Choice {
+                        Layout.fillWidth: true
+                        options: [
+                            {
+                                label: "At once",
+                                value: null
+                            },
+                            ...Backend.itemTransitions]
+                        value: change.current?.kind ?? null
+                        Accessible.name: change.modelData[0]
+                        onChosen: value => change.send(value, change.current?.durationMs ?? 300)
+                    }
+
+                    NumberField {
+                        Layout.preferredWidth: 52
+                        visible: change.current !== null
+                        number: change.current?.durationMs ?? 300
+                        minimum: 50
+                        maximum: 20000
+                        Accessible.name: change.modelData[0] + " time in milliseconds"
+                        onEntered: number => change.send(change.current.kind, Math.round(number))
+                    }
+                }
+            }
+
             Caption {
                 visible: root.showPlace && root.isGroup
                 Layout.fillWidth: true

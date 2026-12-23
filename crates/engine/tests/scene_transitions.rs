@@ -61,6 +61,30 @@ fn changes_scenes_as_wanted() {
         the_transition_changes_without_a_gap(engine, &mut model);
     });
     assert!(colours.iter().all(|colour| colour[1] > 240), "{colours:?}");
+
+    let colours = record(&mut engine, &settings, &folder.join("item"), |engine| {
+        an_item_vanishes_slowly(engine, &mut model);
+    });
+    let fading = colours
+        .iter()
+        .filter(|colour| (30..225).contains(&colour[1]));
+    let fading = fading.count();
+    assert!((15..35).contains(&fading), "{fading} frames");
+    assert_eq!(colours.last().unwrap()[1], 0);
+}
+
+/// SRC-12.
+fn an_item_vanishes_slowly(engine: &mut Engine, model: &mut Collection) {
+    let scene = model.current().id;
+    let item = model.current().horizontal.items[0].id;
+    let fade = transition("fade_transition", 1000);
+    model
+        .set_item_transition(scene, item, false, Some(fade))
+        .unwrap();
+    engine.apply(model);
+    model.set_visible(scene, item, false).unwrap();
+    engine.apply(model);
+    wait(engine, Duration::from_secs(2));
 }
 
 fn a_scene_appears_in_its_own_way(
