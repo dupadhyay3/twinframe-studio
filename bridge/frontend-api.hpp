@@ -231,6 +231,9 @@ private:
 	// Creates a source of each kind of transition that modules offer. Plugins
 	// only use them as names: the engine has its own.
 	void findTransitions();
+	// Remote controls and plugins start these actions by the names that OBS gives
+	// its hotkeys. They have no keys: those of the user are the app's own (UX-02).
+	void addHotkeys();
 	size_t transition() const;
 	void sendTransition(const std::string &kind, int duration);
 	config_t *profileConfigOf(const std::string &name);
@@ -264,6 +267,16 @@ private:
 	Command command;
 	std::vector<OBSSource> scenes;
 	std::vector<OBSSource> transitions;
+	struct Hotkey {
+		obs_hotkey_id id;
+		// It does nothing unless this has the value that it changes.
+		const std::atomic_bool &state;
+		bool before;
+		std::function<void()> run;
+	};
+	const std::atomic_bool always = true;
+	// Each stays in its place, because libobs points to it.
+	std::deque<Hotkey> hotkeys;
 	std::string transitionKind;
 	std::atomic_int transitionDuration = 0;
 	// Runs until the scene on air has fully appeared.

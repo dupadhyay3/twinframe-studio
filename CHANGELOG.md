@@ -135,3 +135,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - What plugins keep for a profile follows when it gets another name, and is deleted with it (UX-03, PLG-02).
 - Remote controls and plugins can start the replay and the virtual camera, not only stop them (UX-08, PLG-02).
 - Remote controls and plugins can change the recording folder, the size of the horizontal output and the frame rate, and find the current ones where OBS has them (UX-08, PLG-02).
+- Remote controls such as Stream Deck and phone apps can start actions by the hotkey names of OBS, such as `OBSBasic.StartRecording`, and by those of sources and plugins. Before, the app said yes and did nothing. The hotkeys of plugins now also run where plugins expect it (UX-08, UX-02, PLG-02).

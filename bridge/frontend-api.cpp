@@ -266,6 +266,57 @@ size_t FrontendApi::transition() const
 	return std::distance(transitions.begin(), found);
 }
 
+void FrontendApi::addHotkeys()
+{
+	// As in OBS, every hotkey runs on the thread of the interface, where plugins
+	// expect it. Without this, libobs also ignores those that remote controls ask for.
+	const auto route = [](void *data, obs_hotkey_id id, bool isPress) {
+		QMetaObject::invokeMethod(
+			static_cast<FrontendApi *>(data)->window,
+			[id, isPress] { obs_hotkey_trigger_routed_callback(id, isPress); }, Qt::QueuedConnection);
+	};
+	obs_hotkey_set_callback_routing_func(route, this);
+	obs_hotkey_enable_callback_rerouting(true);
+	const auto add = [this](const char *name, const char *label, const std::atomic_bool &state, bool before,
+				std::function<void()> run) {
+		Hotkey &hotkey = hotkeys.emplace_back(Hotkey{0, state, before, std::move(run)});
+		const auto pressed = [](void *data, obs_hotkey_id, obs_hotkey_t *, bool isPress) {
+			const Hotkey &hotkey = *static_cast<Hotkey *>(data);
+			if (isPress && hotkey.state == hotkey.before) {
+				hotkey.run();
+			}
+		};
+		hotkey.id = obs_hotkey_register_frontend(name, label, pressed, &hotkey);
+	};
+	add("OBSBasic.StartStreaming", "Go live", streaming.active, false, [this] { send("goLive"); });
+	add("OBSBasic.StopStreaming", "End the stream", streaming.active, true, [this] { send("endLive"); });
+	add("OBSBasic.ForceStopStreaming", "End the stream now", streaming.active, true, [this] { send("endLive"); });
+	add("OBSBasic.StartRecording", "Start recording", recording.active, false, [this] { send("startRecording"); });
+	add("OBSBasic.StopRecording", "Stop recording", recording.active, true, [this] { send("stopRecording"); });
+	add("OBSBasic.PauseRecording", "Pause recording", recording.active, true,
+	    [this] { send("pauseRecording", true); });
+	add("OBSBasic.UnpauseRecording", "Resume recording", recording.active, true,
+	    [this] { send("pauseRecording", false); });
+	add("OBSBasic.SplitFile", "Continue recording in a new file", recording.active, true,
+	    [this] { obs_frontend_recording_split_file(); });
+	add("OBSBasic.AddChapterMarker", "Add a chapter to the recording", recording.active, true,
+	    [this] { obs_frontend_recording_add_chapter(nullptr); });
+	add("OBSBasic.StartReplayBuffer", "Start the replay", replay.active, false, [this] { send("startReplay"); });
+	add("OBSBasic.StopReplayBuffer", "Stop the replay", replay.active, true, [this] { send("stopReplay"); });
+	add("OBSBasic.SaveReplayBuffer", "Save the replay", replay.active, true, [this] { send("saveReplay"); });
+	add("OBSBasic.StartVirtualCam", "Start the virtual camera", camera.active, false,
+	    [this] { send("startCamera"); });
+	add("OBSBasic.StopVirtualCam", "Stop the virtual camera", camera.active, true, [this] { send("stopCamera"); });
+	add("OBSBasic.EnablePreview", "Show the previews", previewsPaused, true,
+	    [this] { send("pausePreviews", false); });
+	add("OBSBasic.DisablePreview", "Pause the previews", previewsPaused, false,
+	    [this] { send("pausePreviews", true); });
+	add("OBSBasic.EnablePreviewProgram", "Start Studio Mode", studio, false, [this] { send("setStudio", true); });
+	add("OBSBasic.DisablePreviewProgram", "End Studio Mode", studio, true, [this] { send("setStudio", false); });
+	add("OBSBasic.Transition", "Put the edited scene on air", studio, true, [this] { send("putOnAir"); });
+	add("OBSBasic.Screenshot", "Save a screenshot", always, true, [this] { send("takeScreenshot"); });
+}
+
 void FrontendApi::obs_frontend_get_transitions(obs_frontend_source_list *sources)
 {
 	const std::lock_guard lock(mutex);
@@ -371,6 +422,9 @@ void FrontendApi::setIdle(std::mutex &mutex, Running &running, bool wanted, cons
 
 void FrontendApi::update(const tf_frontend_state &state)
 {
+	if (hotkeys.empty()) {
+		addHotkeys();
+	}
 	setIdle(mutex, replay, state.has_replay && !state.replay, "replay_buffer");
 	setIdle(mutex, camera, state.has_camera && !state.camera, "virtualcam_output");
 	const auto names = [](const char *const *list) {
@@ -520,6 +574,11 @@ void FrontendApi::close()
 {
 	transitionEnd.stop();
 	settingsCheck.stop();
+	obs_hotkey_set_callback_routing_func(nullptr, nullptr);
+	for (const Hotkey &hotkey : hotkeys) {
+		obs_hotkey_unregister(hotkey.id);
+	}
+	hotkeys.clear();
 	on_event(OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN);
 	on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
 	on_event(OBS_FRONTEND_EVENT_EXIT);
