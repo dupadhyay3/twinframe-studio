@@ -31,6 +31,8 @@ struct RawFrontendState {
     scenes: *const *mut obs_source_t,
     scene_count: usize,
     current_scene: usize,
+    studio: bool,
+    preview_scene: usize,
     streaming: *mut obs_output_t,
     recording: *mut obs_output_t,
     recording_paused: bool,
@@ -99,6 +101,8 @@ pub trait Handlers {
 pub struct Frontend {
     pub scenes: Vec<*mut obs_source_t>,
     pub current_scene: usize,
+    /// The edited scene, in Studio Mode.
+    pub preview_scene: Option<usize>,
     /// One running output of each kind, or null.
     pub streaming: *mut obs_output_t,
     pub recording: *mut obs_output_t,
@@ -218,6 +222,8 @@ impl Window<'_> {
             scenes: state.scenes.as_ptr(),
             scene_count: state.scenes.len(),
             current_scene: state.current_scene,
+            studio: state.preview_scene.is_some(),
+            preview_scene: state.preview_scene.unwrap_or(0),
             streaming: state.streaming,
             recording: state.recording,
             recording_paused: state.recording_paused,

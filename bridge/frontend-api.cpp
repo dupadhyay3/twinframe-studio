@@ -82,10 +82,17 @@ void FrontendApi::update(const tf_frontend_state &state)
 			service = obs_service_create_private("rtmp_custom", "Stream", nullptr);
 		}
 		const OBSSource before = scenes.empty() ? OBSSource() : scenes[currentScene];
+		const OBSSource previewBefore = studio && previewScene < scenes.size() ? scenes[previewScene]
+										       : OBSSource();
 		note(newScenes != scenes, OBS_FRONTEND_EVENT_SCENE_LIST_CHANGED);
 		scenes.swap(newScenes);
 		currentScene = state.current_scene;
 		note(currentScene < scenes.size() && scenes[currentScene] != before, OBS_FRONTEND_EVENT_SCENE_CHANGED);
+		note(studio.exchange(state.studio) != state.studio,
+		     state.studio ? OBS_FRONTEND_EVENT_STUDIO_MODE_ENABLED : OBS_FRONTEND_EVENT_STUDIO_MODE_DISABLED);
+		previewScene = state.preview_scene;
+		note(state.studio && previewScene < scenes.size() && scenes[previewScene] != previewBefore,
+		     OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED);
 
 		note(change(streaming, state.streaming),
 		     state.streaming ? OBS_FRONTEND_EVENT_STREAMING_STARTED : OBS_FRONTEND_EVENT_STREAMING_STOPPED);
@@ -126,6 +133,7 @@ void FrontendApi::close()
 		const std::lock_guard lock(mutex);
 		scenes.swap(oldScenes);
 		currentScene = 0;
+		studio = false;
 		change(streaming, nullptr);
 		change(recording, nullptr);
 		change(replay, nullptr);
@@ -161,8 +169,12 @@ void FrontendApi::open(const char *name, const char *file)
 
 void FrontendApi::obs_frontend_recording_pause(bool pause)
 {
-	const QJsonObject message{{QStringLiteral("do"), QStringLiteral("pauseRecording")},
-				  {QStringLiteral("on"), pause}};
+	send("pauseRecording", pause);
+}
+
+void FrontendApi::send(const char *name, bool on)
+{
+	const QJsonObject message{{QStringLiteral("do"), QString::fromUtf8(name)}, {QStringLiteral("on"), on}};
 	command(QJsonDocument(message).toJson(QJsonDocument::Compact));
 }
 
@@ -217,7 +229,18 @@ obs_source_t *FrontendApi::obs_frontend_get_current_scene()
 	return currentScene < scenes.size() ? obs_source_get_ref(scenes[currentScene]) : nullptr;
 }
 
+obs_source_t *FrontendApi::obs_frontend_get_current_preview_scene()
+{
+	const std::lock_guard lock(mutex);
+	return studio && previewScene < scenes.size() ? obs_source_get_ref(scenes[previewScene]) : nullptr;
+}
+
 void FrontendApi::obs_frontend_set_current_scene(obs_source_t *source)
+{
+	select("selectSceneAt", source);
+}
+
+void FrontendApi::select(const char *name, obs_source_t *source)
 {
 	qlonglong index;
 	{
@@ -228,7 +251,7 @@ void FrontendApi::obs_frontend_set_current_scene(obs_source_t *source)
 		}
 		index = std::distance(scenes.begin(), scene);
 	}
-	command("{\"do\":\"selectSceneAt\",\"index\":" + QByteArray::number(index) + "}");
+	command(QByteArray("{\"do\":\"") + name + "\",\"index\":" + QByteArray::number(index) + "}");
 }
 
 void *FrontendApi::obs_frontend_add_tools_menu_qaction(const char *name)

@@ -37,7 +37,11 @@ struct tf_frontend_state {
 	// The scenes, in order. They are only borrowed.
 	obs_source_t *const *scenes;
 	size_t scene_count;
+	// The scene on air.
 	size_t current_scene;
+	// The edited scene, in Studio Mode.
+	bool studio;
+	size_t preview_scene;
 	// One running output of each kind, or null. They are only borrowed.
 	obs_output_t *streaming;
 	obs_output_t *recording;

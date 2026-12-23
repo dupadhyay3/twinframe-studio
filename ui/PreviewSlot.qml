@@ -34,7 +34,7 @@ Item {
 
         width: parent.width
         height: 24
-        text: (root.layoutIndex === 0 ? "Horizontal 16:9" : "Vertical 9:16") + (root.isEdited ? ", editing" : "")
+        text: (root.layoutIndex === 0 ? "Horizontal 16:9" : "Vertical 9:16") + (Backend.studio?.viewed ? ", on air" : root.isEdited ? ", editing" : "")
         quiet: !root.isEdited
         font.pixelSize: Theme.small
         horizontalAlignment: Text.AlignHCenter

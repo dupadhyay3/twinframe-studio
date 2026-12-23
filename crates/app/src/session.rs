@@ -77,15 +77,17 @@ impl<'w> Session<'w> {
 }
 
 fn frontend(app: &App) -> Frontend {
-    let shown = app.model.current().id;
     let scenes: Vec<_> = app
         .model
         .scenes()
         .iter()
         .filter_map(|scene| Some((scene.id, app.engine.scene(scene.id, Layout::Horizontal)?)))
         .collect();
+    let index = |id| scenes.iter().position(|(scene, _)| *scene == id);
+    let edited = app.model.current().id;
     Frontend {
-        current_scene: scenes.iter().position(|(id, _)| *id == shown).unwrap_or(0),
+        current_scene: index(app.on_air()).unwrap_or(0),
+        preview_scene: app.studio.as_ref().map(|_| index(edited).unwrap_or(0)),
         scenes: scenes.iter().map(|(_, scene)| scene.source()).collect(),
         streaming: app.engine.output(|id| matches!(id, OutputId::Stream(_))),
         recording: app.engine.output(|id| matches!(id, OutputId::Recording(_))),

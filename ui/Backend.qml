@@ -58,6 +58,8 @@ QtObject {
     // The test of the computer, or null.
     property var hardwareTest: null
     property bool previewsPaused: false
+    // What viewers see in Studio Mode, or null.
+    property var studio: null
     property bool setupDone: true
     property var outputs: []
     property var statistics: ({})

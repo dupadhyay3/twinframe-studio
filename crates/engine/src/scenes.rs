@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
+use std::{
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
+    time::{Duration, Instant},
+};
 
 use obs::{Canvas, Data, Meter, Obs, Placement, Show, Transform};
 use serde_json::{Map, Value};
@@ -6,6 +9,8 @@ use twinframe_core::{
     Collection, Crop, Filter, FilterId, Flip, Group, Item, ItemId, Layout, Place, Scene, SceneId,
     Source, SourceId, Transition, aligned, flipped_align,
 };
+
+const LONGEST_TRANSITION: Duration = Duration::from_secs(21);
 
 /// Something that a plugin changed in `libobs` itself.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -26,7 +31,27 @@ pub(crate) struct Scenes {
     /// One for each canvas; `None` for a cut or a missing plugin.
     transition: Option<LiveTransition>,
     silent: BTreeSet<SourceId>,
-    shown: Option<SceneId>,
+    /// What is on air instead of the current scene (VID-04).
+    held: Option<Held>,
+    /// How many scenes were held so far.
+    held_count: u64,
+    /// The one before, which a transition can still show until this time.
+    before: Option<(LiveScene, Instant)>,
+    shown: Option<Shown>,
+}
+
+/// A copy of a scene that does not follow its changes. Its sources do.
+#[derive(Debug)]
+struct Held {
+    number: u64,
+    model: Scene,
+    live: Option<LiveScene>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    Scene(SceneId),
+    Held(u64),
 }
 
 #[derive(Debug)]
@@ -121,12 +146,28 @@ impl Scenes {
         }
 
         self.apply_transition(core, model.transition());
-        let current = model.current().id;
+        if let Some(mut held) = self.held.take() {
+            if held.live.is_none() {
+                held.live = LiveScene::new(canvases, &held.model);
+                if let Some(live) = &mut held.live {
+                    live.apply(&held.model, model, self);
+                }
+            }
+            self.held = Some(held);
+        }
+        let current = match &self.held {
+            Some(held) => Shown::Held(held.number),
+            None => Shown::Scene(model.current().id),
+        };
         if self.shown != Some(current) {
+            let scene = |layout: Layout| match &self.held {
+                Some(held) => Some(&held.live.as_ref()?.groups[layout as usize].scene),
+                None => self.scene(model.current().id, layout),
+            };
             let duration = model.transition().duration_ms;
             let show = Layout::ALL.map(|layout| Show {
                 canvas: &canvases[layout as usize],
-                scene: self.scene(current, layout),
+                scene: scene(layout),
                 // The first scene appears at once.
                 transition: self
                     .transition
@@ -140,9 +181,32 @@ impl Scenes {
         self.apply_global_audio(core, model);
 
         // Removed last, so that the new scene is already chosen.
+        let now = Instant::now();
+        if self.before.as_ref().is_some_and(|(_, until)| *until < now) {
+            self.before = None;
+        }
         self.scenes.retain(|id, _| model.scene(*id).is_ok());
         self.sources
             .retain(|id, _| model.sources().contains_key(id));
+    }
+
+    /// Keeps a copy of a scene on air from the next [`Self::apply`] on, or shows
+    /// the current scene again.
+    pub(crate) fn hold(&mut self, scene: Option<Scene>) {
+        if let Some(live) = self.held.take().and_then(|held| held.live) {
+            self.before = Some((live, Instant::now() + LONGEST_TRANSITION));
+        }
+        self.held_count += 1;
+        let number = self.held_count;
+        self.held = scene.map(|scene| Held {
+            number,
+            model: Scene {
+                // Names are unique in `libobs`.
+                name: format!("{} (on air {number})", scene.name),
+                ..scene
+            },
+            live: None,
+        });
     }
 
     pub(crate) fn take_outside_changes(&mut self) -> Vec<OutsideChange> {

@@ -10,9 +10,9 @@ use obs::{CpuMeter, Display, Gpu, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
-    Layout, ModelError, Place, Point, Preferences, Rect, SceneId, Settings, Shortcut, SoundAction,
-    SourceId, StoreError, Stored, Transition, Unplaced, import_obs, import_obs_profile, load,
-    named_file, picture_rect,
+    Layout, ModelError, Place, Point, Preferences, Rect, Scene, SceneId, Settings, Shortcut,
+    SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, import_obs,
+    import_obs_profile, load, named_file, picture_rect,
 };
 use twinframe_engine::{
     Engine, OutputError, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
@@ -64,6 +64,8 @@ pub struct App {
     pub log: String,
     saver: Saver,
 
+    /// While viewers see something else than the edited scene (VID-04).
+    pub studio: Option<Studio>,
     pub editing: Layout,
     pub selected: Option<ItemId>,
     /// An item whose place was copied.
@@ -82,6 +84,13 @@ pub struct App {
     pub state: State,
     pub state_changed: bool,
     pub cpu: Option<CpuMeter>,
+}
+
+/// What viewers see in Studio Mode.
+pub struct Studio {
+    pub on_air: Scene,
+    /// Whether the previews show it too, instead of the edited scene.
+    pub is_viewed: bool,
 }
 
 pub struct Form {
@@ -227,6 +236,7 @@ impl App {
             log_file,
             log: String::new(),
             saver: Saver::new(),
+            studio: None,
             editing: Layout::Horizontal,
             selected: None,
             copied: None,
@@ -292,14 +302,46 @@ impl App {
             Command::SelectScene { scene } => self.select_scene(scene),
             Command::SelectSceneAt { index } => {
                 let scene = self.model.scenes().get(index).ok_or(ModelError::NoScene);
+                let scene = scene.map_err(text)?.clone();
+                if self.studio.is_some() {
+                    self.put_on_air(scene);
+                    return Ok(());
+                }
+                self.select_scene(scene.id)
+            }
+            Command::SelectPreviewAt { index } => {
+                if self.studio.is_none() {
+                    return Ok(());
+                }
+                let scene = self.model.scenes().get(index).ok_or(ModelError::NoScene);
                 let scene = scene.map_err(text)?.id;
                 self.select_scene(scene)
+            }
+            Command::SetStudio { on } => {
+                self.set_studio(on);
+                Ok(())
+            }
+            Command::PutOnAir => {
+                if self.studio.is_some() {
+                    self.put_on_air(self.model.current().clone());
+                }
+                Ok(())
+            }
+            Command::ViewOnAir { on } => {
+                if let Some(studio) = &mut self.studio {
+                    studio.is_viewed = on;
+                    self.drag = None;
+                    self.update_previews();
+                }
+                Ok(())
             }
             Command::AddScene { name } => {
                 self.edit(None, |model| {
                     let scene = model.add_scene(&name)?;
                     model.select(scene)
                 })?;
+                self.view_edited();
+                self.update_previews();
                 self.deselect();
                 Ok(())
             }
@@ -684,6 +726,54 @@ impl App {
         // First, so that a push-to-talk microphone is never heard too early.
         self.engine.set_silent(self.hotkeys.silent(&self.model));
         self.engine.apply(&self.model);
+        self.update_previews();
+    }
+
+    /// The scene that viewers see. It can be deleted while it is on air.
+    pub fn on_air(&self) -> SceneId {
+        let studio = self.studio.as_ref();
+        studio.map_or(self.model.current().id, |studio| studio.on_air.id)
+    }
+
+    fn set_studio(&mut self, on: bool) {
+        match (on, &self.studio) {
+            (true, None) => self.put_on_air(self.model.current().clone()),
+            (false, Some(_)) => {
+                // Viewers keep the scene that they see. Fails if it is deleted.
+                let _ = self.model.select(self.on_air());
+                self.studio = None;
+                self.engine.hold(None);
+                self.drag = None;
+                self.model_changed();
+            }
+            _ => {}
+        }
+    }
+
+    fn put_on_air(&mut self, scene: Scene) {
+        self.engine.hold(Some(scene.clone()));
+        self.studio = Some(Studio {
+            on_air: scene,
+            is_viewed: false,
+        });
+        self.apply();
+    }
+
+    /// Whoever chooses a scene wants to see it.
+    fn view_edited(&mut self) {
+        if let Some(studio) = &mut self.studio {
+            studio.is_viewed = false;
+        }
+    }
+
+    /// Lets the previews show the edited scene in Studio Mode, and what is on
+    /// air otherwise.
+    fn update_previews(&self) {
+        let is_edited = self.studio.as_ref().is_some_and(|studio| !studio.is_viewed);
+        for (layout, display) in Layout::ALL.iter().zip(self.displays.iter().flatten()) {
+            let scene = self.engine.scene(self.model.current().id, *layout);
+            display.set_scene(scene.filter(|_| is_edited));
+        }
     }
 
     fn model_changed(&mut self) {
@@ -757,6 +847,10 @@ impl App {
                 Action::App(AppAction::AddChapter) => Command::AddChapter {
                     name: String::new(),
                 },
+                Action::App(AppAction::Studio) => Command::SetStudio {
+                    on: self.studio.is_none(),
+                },
+                Action::App(AppAction::PutOnAir) => Command::PutOnAir,
                 Action::App(AppAction::SaveReplay) => Command::SaveReplay,
                 Action::Scene(scene) => Command::SelectScene { scene },
                 Action::Sound(source, SoundAction::Mute) => {
@@ -775,6 +869,7 @@ impl App {
 
     fn select_scene(&mut self, scene: twinframe_core::SceneId) -> Outcome {
         self.model.select(scene).map_err(text)?;
+        self.view_edited();
         self.model_changed();
         Ok(())
     }
@@ -995,6 +1090,9 @@ impl App {
 
     /// Handles the mouse at a window position, in physical pixels.
     pub fn mouse(&mut self, layout: Layout, mouse: Mouse, position: Point, snap: bool) {
+        if self.studio.as_ref().is_some_and(|studio| studio.is_viewed) {
+            return;
+        }
         let (point, scale) = self.on_canvas(layout, position);
         match mouse {
             Mouse::Press => {
@@ -1092,7 +1190,8 @@ impl App {
                 rotation: item.rotation,
                 line: 2.0,
             });
-            displays[layout as usize].set_outline(outline);
+            let is_viewed = self.studio.as_ref().is_some_and(|studio| studio.is_viewed);
+            displays[layout as usize].set_outline(outline.filter(|_| !is_viewed));
         }
     }
 
@@ -1405,6 +1504,9 @@ impl App {
         // IDs repeat between collections, so nothing may be taken over.
         self.engine.clear();
         self.model = model;
+        if self.studio.is_some() {
+            self.put_on_air(self.model.current().clone());
+        }
         self.model_changed();
     }
 

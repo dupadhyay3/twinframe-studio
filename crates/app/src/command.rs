@@ -20,9 +20,23 @@ pub enum Command {
     SelectScene {
         scene: SceneId,
     },
-    /// Shows the scene at a position in the list, for tests.
+    /// Puts the scene at a position in the list on air, for plugins and tests.
     SelectSceneAt {
         index: usize,
+    },
+    /// Edits the scene at a position in the list, in Studio Mode.
+    SelectPreviewAt {
+        index: usize,
+    },
+    /// Keeps the scene on air as it is while others are edited (VID-04).
+    SetStudio {
+        on: bool,
+    },
+    /// Shows viewers the edited scene.
+    PutOnAir,
+    /// Lets the previews show what is on air.
+    ViewOnAir {
+        on: bool,
     },
     AddScene {
         name: String,

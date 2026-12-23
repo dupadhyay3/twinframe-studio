@@ -45,6 +45,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Pause and resume recordings, continue in a new file at any time or after a set number of minutes, and mark chapters. Each has a keyboard shortcut. To pause while live, turn on "Encode recordings separately" (OUT-03, OUT-09, OUT-10, PLG-02).
 - Stream over SRT, RIST and WebRTC (WHIP) by entering such an address as the server, also when it comes with an OBS profile. WebRTC has not been tried with a real server yet (OUT-07, UX-04).
 - Stream delay of up to 15 minutes. Ending the stream still sends the rest; end it again to stop at once (OUT-12).
+- Studio Mode: edit a scene in both layouts while viewers keep seeing the one on air, then put it on air with one button or a shortcut. Plugins and remote control can use it too (VID-04, EDT-09, PLG-02).
 
 ### Changed
 

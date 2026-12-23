@@ -13,7 +13,7 @@ use std::{
 use obs::{Canvas, Obs, VideoError, VideoSettings};
 use obs_sys::obs_output_t;
 use serde_json::{Map, Value};
-use twinframe_core::{Collection, FilterId, Layout, SceneId, Settings, SourceId};
+use twinframe_core::{Collection, FilterId, Layout, Scene, SceneId, Settings, SourceId};
 
 pub use kinds::{Category, SourceChoice, source_choices};
 pub use outputs::{OutputError, OutputId, OutputState, OutputStatus};
@@ -67,6 +67,13 @@ impl Engine {
     /// run after every edit.
     pub fn apply(&mut self, model: &Collection) {
         self.scenes.apply(&self.core, &self.canvases, model);
+    }
+
+    /// Keeps a copy of a scene on air from the next [`Self::apply`] on, whatever
+    /// is current, or shows the current scene again (VID-04). The copy does not
+    /// follow changes of the scene, but its sources do.
+    pub fn hold(&mut self, scene: Option<Scene>) {
+        self.scenes.hold(scene);
     }
 
     /// Removes every scene and source, before another collection is applied.

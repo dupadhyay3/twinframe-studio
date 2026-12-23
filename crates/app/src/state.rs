@@ -94,6 +94,19 @@ impl App {
         Value::Object(levels).to_string()
     }
 
+    /// Null outside Studio Mode.
+    fn studio(&self) -> Value {
+        self.studio.as_ref().map_or(Value::Null, |studio| {
+            let scene = self.model.scene(studio.on_air.id).ok();
+            json!({
+                "onAir": studio.on_air.id,
+                "name": scene.unwrap_or(&studio.on_air).name,
+                "viewed": studio.is_viewed,
+                "changed": studio.on_air != *self.model.current(),
+            })
+        })
+    }
+
     fn scene_values(&self) -> Vec<(&'static str, Value)> {
         let model = &self.model;
         let current = model.current();
@@ -365,6 +378,7 @@ impl App {
             ("gpus", json!(self.gpu_list())),
             ("gpu", json!(self.preferences.gpu)),
             ("safeMode", json!(self.preferences.safe_mode)),
+            ("studio", self.studio()),
             ("previewsPaused", json!(self.preferences.previews_paused)),
             ("setupDone", json!(self.preferences.setup_done)),
         ]
@@ -389,6 +403,8 @@ impl App {
                 AppAction::SplitRecording => "Continue recording in a new file",
                 AppAction::AddChapter => "Add a chapter to the recording",
                 AppAction::SaveReplay => "Save the replay",
+                AppAction::Studio => "Start or end Studio Mode",
+                AppAction::PutOnAir => "Put the edited scene on air (Studio Mode)",
             };
             let keys = self.preferences.hotkeys.get(&action);
             row("Stream and recording", label, Action::App(action), keys)

@@ -117,15 +117,15 @@ public:
 	void obs_frontend_set_streaming_service(obs_service_t *) override {}
 	void obs_frontend_save_streaming_service() override {}
 
-	bool obs_frontend_preview_program_mode_active() override { return false; }
-	void obs_frontend_set_preview_program_mode(bool) override {}
-	void obs_frontend_preview_program_trigger_transition() override {}
+	bool obs_frontend_preview_program_mode_active() override { return studio; }
+	void obs_frontend_set_preview_program_mode(bool enable) override { send("setStudio", enable); }
+	void obs_frontend_preview_program_trigger_transition() override { send("putOnAir"); }
 
 	bool obs_frontend_preview_enabled() override { return true; }
 	void obs_frontend_set_preview_enabled(bool) override {}
 
-	obs_source_t *obs_frontend_get_current_preview_scene() override { return nullptr; }
-	void obs_frontend_set_current_preview_scene(obs_source_t *) override {}
+	obs_source_t *obs_frontend_get_current_preview_scene() override;
+	void obs_frontend_set_current_preview_scene(obs_source_t *scene) override { select("selectPreviewAt", scene); }
 
 	void on_load(obs_data_t *settings) override;
 	void on_preload(obs_data_t *settings) override;
@@ -184,6 +184,8 @@ private:
 	obs_output_t *get(const Running &running);
 	char *copy(const std::string &text);
 	void open(const char *command, const char *name);
+	void send(const char *name, bool on);
+	void select(const char *command, obs_source_t *scene);
 	void send(const char *name) { command(QByteArray("{\"do\":\"") + name + "\"}"); }
 
 	QMainWindow *window;
@@ -193,6 +195,8 @@ private:
 	Command command;
 	std::vector<OBSSource> scenes;
 	size_t currentScene = 0;
+	size_t previewScene = 0;
+	std::atomic_bool studio = false;
 	Running streaming;
 	Running recording;
 	std::atomic_bool recordingPaused = false;

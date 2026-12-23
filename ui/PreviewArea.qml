@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 
 // Both previews side by side when there is room, otherwise one at a time (UI-06,
 // UI-12).
@@ -8,49 +9,118 @@ Item {
     property bool covered: false
     property string show: "both"
     readonly property bool isWide: width >= 520
+    readonly property bool isTight: width < 620
     readonly property bool sideBySide: isWide && show === "both"
+    readonly property real slotTop: tabs.height + 4 + (studio.visible ? studio.height + 6 : 0)
     // Shares the width so that both previews get the same height.
     readonly property real horizontalShare: (16 / 9) / (16 / 9 + 9 / 16)
 
-    Segments {
+    RowLayout {
         id: tabs
 
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: 300
-        options: (root.isWide ? [
+        width: root.width
+        spacing: 8
+
+        TextButton {
+            visible: root.isWide
+            text: Backend.studio ? (root.isTight ? "End Studio" : "End Studio Mode") : "Studio Mode"
+            help: Backend.studio ? "Changes go on air at once again" : "Edit a scene while viewers keep seeing the one on air"
+            onClicked: Backend.run("setStudio", {
+                on: !Backend.studio
+            })
+        }
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        Segments {
+            Layout.fillWidth: true
+            Layout.minimumWidth: implicitWidth
+            Layout.maximumWidth: 300
+            options: (root.isWide ? [
+                    {
+                        label: "Both",
+                        value: "both"
+                    }
+                ] : []).concat([
                 {
-                    label: "Both",
-                    value: "both"
+                    label: "Horizontal",
+                    value: "horizontal"
+                },
+                {
+                    label: "Vertical",
+                    value: "vertical"
                 }
-            ] : []).concat([
-            {
-                label: "Horizontal",
-                value: "horizontal"
-            },
-            {
-                label: "Vertical",
-                value: "vertical"
+            ])
+            value: root.sideBySide ? "both" : Backend.layout
+            onChosen: value => {
+                root.show = value;
+                if (value !== "both") {
+                    Backend.run("editLayout", {
+                        layout: value
+                    });
+                }
             }
-        ])
-        value: root.sideBySide ? "both" : Backend.layout
-        onChosen: value => {
-            root.show = value;
-            if (value !== "both") {
-                Backend.run("editLayout", {
-                    layout: value
-                });
-            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        TextButton {
+            visible: root.isWide
+            text: (Backend.previewsPaused ? "Show" : "Pause") + (root.isTight ? "" : " previews")
+            Accessible.name: text + (root.isTight ? " previews" : "")
+            help: "Pausing saves some work on a weak computer. It does not change your stream."
+            onClicked: Backend.run("pausePreviews", {
+                on: !Backend.previewsPaused
+            })
         }
     }
 
-    TextButton {
-        anchors.right: parent.right
-        visible: root.isWide
-        text: Backend.previewsPaused ? "Show previews" : "Pause previews"
-        help: "Pausing saves some work on a weak computer. It does not change your stream."
-        onClicked: Backend.run("pausePreviews", {
-            on: !Backend.previewsPaused
-        })
+    // Studio Mode (VID-04, EDT-09).
+    RowLayout {
+        id: studio
+
+        x: 0
+        y: tabs.height + 6
+        width: root.width
+        height: visible ? implicitHeight : 0
+        visible: Backend.studio !== null
+        spacing: 8
+
+        Segments {
+            options: [
+                {
+                    label: "Edited scene",
+                    value: false
+                },
+                {
+                    label: "On air",
+                    value: true
+                }
+            ]
+            value: Backend.studio?.viewed ?? false
+            onChosen: value => Backend.run("viewOnAir", {
+                    on: value
+                })
+        }
+
+        Caption {
+            Layout.fillWidth: true
+            text: "Viewers see " + (Backend.studio?.name ?? "") + (Backend.studio?.changed ? "" : ", as it is here")
+            quiet: true
+            elide: Text.ElideRight
+        }
+
+        TextButton {
+            text: "Put on air"
+            help: "Shows viewers the edited scene, in both layouts"
+            colour: Theme.accent
+            enabled: Backend.studio?.changed ?? false
+            onClicked: Backend.run("putOnAir")
+        }
     }
 
     PreviewSlot {
@@ -58,7 +128,7 @@ Item {
         covered: root.covered
         visible: root.sideBySide || Backend.layout === "horizontal"
         x: 0
-        y: tabs.height + 4
+        y: root.slotTop
         width: root.sideBySide ? Math.max(root.width * root.horizontalShare, root.width - height * 9 / 16 - 12) : root.width
         height: root.height - y
     }
@@ -70,7 +140,7 @@ Item {
         covered: root.covered
         visible: root.sideBySide || Backend.layout === "vertical"
         x: root.width - width
-        y: tabs.height + 4
+        y: root.slotTop
         width: root.sideBySide ? Math.min(root.width * (1 - root.horizontalShare), height * 9 / 16 + 12) : root.width
         height: root.height - y
     }

@@ -1,10 +1,10 @@
 use std::{
     ffi::c_void,
     ptr::{self, NonNull},
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use crate::{Canvas, video::empty_info};
+use crate::{Canvas, Scene, video::empty_info};
 
 /// A native window that `libobs` can draw in.
 #[derive(Debug, Clone, Copy)]
@@ -37,7 +37,37 @@ pub struct Outline {
 #[derive(Debug)]
 struct Drawing {
     canvas: Canvas,
+    /// Drawn instead of the picture of the canvas.
+    scene: Mutex<Option<Shown>>,
     outline: Mutex<Option<Outline>>,
+}
+
+/// Keeps a scene and its sources running although no canvas shows it.
+#[derive(Debug)]
+struct Shown(NonNull<obs_sys::obs_source_t>);
+
+// SAFETY: `libobs` counts references and uses sources on any thread.
+unsafe impl Send for Shown {}
+
+impl Shown {
+    fn new(scene: &Scene) -> Option<Self> {
+        // SAFETY: the scene is alive.
+        unsafe {
+            let raw = NonNull::new(obs_sys::obs_source_get_ref(scene.source()))?;
+            obs_sys::obs_source_inc_showing(raw.as_ptr());
+            Some(Self(raw))
+        }
+    }
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        // SAFETY: this matches the calls in `new`.
+        unsafe {
+            obs_sys::obs_source_dec_showing(self.0.as_ptr());
+            obs_sys::obs_source_release(self.0.as_ptr());
+        }
+    }
 }
 
 impl Display {
@@ -67,6 +97,7 @@ impl Display {
             raw,
             drawing: Box::new(Drawing {
                 canvas: canvas.clone(),
+                scene: Mutex::new(None),
                 outline: Mutex::new(None),
             }),
         };
@@ -78,13 +109,23 @@ impl Display {
         Some(display)
     }
 
+    /// Draws a scene that is not on air, or the picture of the canvas again. The
+    /// scene must be one of the same canvas.
+    pub fn set_scene(&self, scene: Option<&Scene>) {
+        let shown = |shown: &Shown| shown.0.as_ptr();
+        if lock(&self.drawing.scene).as_ref().map(shown) == scene.map(Scene::source) {
+            return;
+        }
+        // Showing and hiding sources can wait for the graphics thread, which
+        // waits for the lock. So neither happens while it is held.
+        let new = scene.and_then(Shown::new);
+        let old = std::mem::replace(&mut *lock(&self.drawing.scene), new);
+        drop(old);
+    }
+
     /// Shows or hides the frame around the selected item.
     pub fn set_outline(&self, outline: Option<Outline>) {
-        *self
-            .drawing
-            .outline
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = outline;
+        *lock(&self.drawing.outline) = outline;
     }
 
     /// Stops drawing while the window is hidden, to save the work.
@@ -153,11 +194,16 @@ extern "C" fn draw(drawing: *mut c_void, width: u32, height: u32) {
         obs_sys::gs_projection_push();
         obs_sys::gs_ortho(0.0, size.0 as f32, 0.0, size.1 as f32, -100.0, 100.0);
         obs_sys::gs_set_viewport(view.x, view.y, view.width, view.height);
-        obs_sys::obs_render_canvas_texture(canvas);
-        let outline = *drawing
-            .outline
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        match &*lock(&drawing.scene) {
+            Some(scene) => {
+                solid(0xFF00_0000, || {
+                    obs_sys::gs_draw_sprite(ptr::null_mut(), 0, size.0, size.1);
+                });
+                obs_sys::obs_source_video_render(scene.0.as_ptr());
+            }
+            None => obs_sys::obs_render_canvas_texture(canvas),
+        }
+        let outline = *lock(&drawing.outline);
         if let Some(outline) = outline {
             draw_outline(&outline, size.0 as f32 / view.width.max(1) as f32);
         }
@@ -189,13 +235,10 @@ unsafe fn draw_outline(outline: &Outline, scale: f32) {
     ];
     // SAFETY: the caller guarantees the context, and every push has its pop.
     unsafe {
-        let effect = obs_sys::obs_get_base_effect(obs_sys::obs_base_effect::OBS_EFFECT_SOLID);
-        let colour = obs_sys::gs_effect_get_param_by_name(effect, c"color".as_ptr());
-        obs_sys::gs_effect_set_color(colour, COLOUR);
         obs_sys::gs_matrix_push();
         obs_sys::gs_matrix_translate3f(x + right, y + bottom, 0.0);
         obs_sys::gs_matrix_rotaa4f(0.0, 0.0, 1.0, outline.rotation.to_radians());
-        while obs_sys::gs_effect_loop(effect, c"Solid".as_ptr()) {
+        solid(COLOUR, || {
             for (x, y, width, height) in edges {
                 obs_sys::gs_matrix_push();
                 obs_sys::gs_matrix_translate3f(x - width / 2.0, y - height / 2.0, 0.0);
@@ -203,9 +246,30 @@ unsafe fn draw_outline(outline: &Outline, scale: f32) {
                 obs_sys::gs_draw_sprite(ptr::null_mut(), 0, 1, 1);
                 obs_sys::gs_matrix_pop();
             }
-        }
+        });
         obs_sys::gs_matrix_pop();
     }
+}
+
+/// Runs `draw` with one colour, such as `0xFF000000` for black.
+///
+/// # Safety
+///
+/// The graphics context must be active.
+unsafe fn solid(colour: u32, draw: impl Fn()) {
+    // SAFETY: the caller guarantees the context.
+    unsafe {
+        let effect = obs_sys::obs_get_base_effect(obs_sys::obs_base_effect::OBS_EFFECT_SOLID);
+        let parameter = obs_sys::gs_effect_get_param_by_name(effect, c"color".as_ptr());
+        obs_sys::gs_effect_set_color(parameter, colour);
+        while obs_sys::gs_effect_loop(effect, c"Solid".as_ptr()) {
+            draw();
+        }
+    }
+}
+
+fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Where a canvas is shown in a window, in window pixels.

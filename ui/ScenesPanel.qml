@@ -40,7 +40,7 @@ Section {
 
             width: ListView.view.width
             isCurrent: scene.id === Backend.scene
-            Accessible.name: scene.name
+            Accessible.name: scene.name + (air.visible ? ", on air" : "")
             onClicked: Backend.run("selectScene", {
                 scene: scene.id
             })
@@ -56,7 +56,7 @@ Section {
                 id: name
 
                 anchors.left: parent.left
-                anchors.right: remove.left
+                anchors.right: air.visible ? air.left : remove.left
                 anchors.leftMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 name: row.scene.name
@@ -64,6 +64,18 @@ Section {
                         scene: row.scene.id,
                         name: text
                     })
+            }
+
+            Caption {
+                id: air
+
+                anchors.right: remove.visible ? remove.left : parent.right
+                anchors.rightMargin: remove.visible ? 0 : 12
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Backend.studio?.onAir === row.scene.id
+                text: "On air"
+                color: Theme.live
+                font.pixelSize: Theme.small
             }
 
             IconButton {
