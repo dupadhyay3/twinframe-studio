@@ -10,3 +10,6 @@ links = "obs"
 
 [build-dependencies]
 bindgen = "0.73.2"
+
+# The generated code does not follow the rules of the workspace.
+[lints]

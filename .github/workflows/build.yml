@@ -47,6 +47,20 @@ jobs:
         if: runner.os == 'macOS'
         run: sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer
 
+      # The pinned OBS release uses this toolset, whose ATL is not on the runner.
+      # From `.github/actions/build-obs` of OBS.
+      - name: Install MSVC 14.44 ATL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+          $list = "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL --quiet --norestart --nocache"
+          $process = Start-Process -FilePath $installer -ArgumentList $list -Wait -PassThru
+          if (-not (Test-Path "$vs\VC\Tools\MSVC\14.44.*\atlmfc\include\atlbase.h")) {
+            throw "ATL was not installed (exit code $($process.ExitCode))"
+          }
+
       - name: Fetch OBS Studio
         run: scripts/fetch-obs.sh
 
