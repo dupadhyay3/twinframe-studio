@@ -7,12 +7,14 @@
 #include <util/config-file.h>
 #include <util/util.hpp>
 
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QMenu>
 #include <QSet>
 #include <QTimer>
 #include <QTranslator>
 
+#include <array>
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -175,7 +177,7 @@ public:
 	void obs_frontend_stop_virtualcam() override { send("stopCamera"); }
 	bool obs_frontend_virtualcam_active() override { return camera.active; }
 
-	void obs_frontend_reset_video() override {}
+	void obs_frontend_reset_video() override;
 
 	void obs_frontend_open_source_properties(obs_source_t *source) override;
 	// Both are in the same panel.
@@ -232,6 +234,13 @@ private:
 	size_t transition() const;
 	void sendTransition(const std::string &kind, int duration);
 	config_t *profileConfigOf(const std::string &name);
+	// Some plugins read these settings there, and change them there.
+	// The app shows its own values, and takes over those that differ later.
+	void showFolder(const std::string &path);
+	void showVideo(bool force);
+	void takeRecordingFolder();
+	void takeVideo();
+	void sendLater(const QJsonObject &message);
 	// What plugins keep for a profile follows its name.
 	void renameProfile(const std::string &old, const std::string &now);
 	void retireConfig(const std::string &name);
@@ -259,6 +268,12 @@ private:
 	std::atomic_int transitionDuration = 0;
 	// Runs until the scene on air has fully appeared.
 	QTimer transitionEnd;
+	// Nothing tells when a plugin has changed the recording folder.
+	QTimer settingsCheck;
+	std::string shownFolder;
+	// The height of the output, and the frame rate as a fraction.
+	using VideoValues = std::array<uint32_t, 3>;
+	VideoValues shownVideo = {};
 	std::atomic_bool dark = true;
 	std::string lastRecording;
 	std::string lastReplay;

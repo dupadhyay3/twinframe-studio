@@ -98,6 +98,10 @@ FrontendApi::FrontendApi(MainWindow *window, QMenu *docks, QMenu *tools, bool sa
 	transitionEnd.setSingleShot(true);
 	QObject::connect(&transitionEnd, &QTimer::timeout, window,
 			 [this] { on_event(OBS_FRONTEND_EVENT_TRANSITION_STOPPED); });
+	QObject::connect(&settingsCheck, &QTimer::timeout, window, [this] {
+		takeRecordingFolder();
+		showVideo(false);
+	});
 }
 
 FrontendApi::~FrontendApi()
@@ -119,6 +123,82 @@ config_t *FrontendApi::profileConfigOf(const std::string &name)
 		config = openConfig(profileFolder(name), "basic.ini");
 	}
 	return config;
+}
+
+void FrontendApi::sendLater(const QJsonObject &message)
+{
+	const QByteArray json = QJsonDocument(message).toJson(QJsonDocument::Compact);
+	QMetaObject::invokeMethod(window, [this, json] { command(json); }, Qt::QueuedConnection);
+}
+
+void FrontendApi::showFolder(const std::string &path)
+{
+	shownFolder = path;
+	config_set_string(profileConfig, "Output", "Mode", "Simple");
+	config_set_string(profileConfig, "SimpleOutput", "FilePath", path.c_str());
+	config_set_string(profileConfig, "AdvOut", "RecFilePath", path.c_str());
+}
+
+void FrontendApi::showVideo(bool force)
+{
+	obs_video_info video = {};
+	if (!canvases[0] || !obs_canvas_get_video_info(canvases[0], &video)) {
+		return;
+	}
+	const VideoValues now = {video.output_height, video.fps_num, video.fps_den};
+	// Otherwise this could undo what a plugin is changing.
+	if (now == shownVideo && !force) {
+		return;
+	}
+	shownVideo = now;
+	config_set_uint(profileConfig, "Video", "BaseCX", video.base_width);
+	config_set_uint(profileConfig, "Video", "BaseCY", video.base_height);
+	config_set_uint(profileConfig, "Video", "OutputCX", video.output_width);
+	config_set_uint(profileConfig, "Video", "OutputCY", video.output_height);
+	config_set_uint(profileConfig, "Video", "FPSType", 2);
+	config_set_uint(profileConfig, "Video", "FPSNum", video.fps_num);
+	config_set_uint(profileConfig, "Video", "FPSDen", video.fps_den);
+}
+
+void FrontendApi::takeRecordingFolder()
+{
+	const char *value = config_get_string(profileConfig, "SimpleOutput", "FilePath");
+	const std::string path = value ? value : "";
+	if (path == shownFolder) {
+		return;
+	}
+	// The app shows the new one if it takes it.
+	showFolder(shownFolder);
+	if (!path.empty()) {
+		sendLater({{QStringLiteral("do"), QStringLiteral("setRecordingFolder")},
+			   {QStringLiteral("folder"), QString::fromStdString(path)}});
+	}
+}
+
+void FrontendApi::obs_frontend_reset_video()
+{
+	QMetaObject::invokeMethod(window, [this] { takeVideo(); });
+}
+
+// The canvas has a fixed size, so only the size of the output and the frame rate
+// can change.
+void FrontendApi::takeVideo()
+{
+	const auto value = [this](const char *name) {
+		return uint32_t(config_get_uint(profileConfig, "Video", name));
+	};
+	const VideoValues wanted = {value("OutputCY"), value("FPSNum"), value("FPSDen")};
+	QJsonObject message{{QStringLiteral("do"), QStringLiteral("setVideo")}};
+	if (wanted[0] != shownVideo[0]) {
+		message[QStringLiteral("quality")] = int(wanted[0]);
+	}
+	if (wanted[2] > 0 && (wanted[1] != shownVideo[1] || wanted[2] != shownVideo[2])) {
+		message[QStringLiteral("fps")] = qRound(double(wanted[1]) / wanted[2]);
+	}
+	showVideo(true);
+	if (message.size() > 1) {
+		sendLater(message);
+	}
 }
 
 void FrontendApi::retireConfig(const std::string &name)
@@ -310,7 +390,8 @@ void FrontendApi::update(const tf_frontend_state &state)
 	auto newProfiles = names(state.profiles);
 	const bool isCollectionRenamed = isRenamed(collection, state.collection, collections, newCollections);
 	const bool isProfileRenamed = isRenamed(profile, state.profile, profiles, newProfiles);
-	if (!profile.empty() && profile != state.profile && !isProfileRenamed) {
+	const bool isOtherProfile = profile != state.profile;
+	if (!profile.empty() && isOtherProfile && !isProfileRenamed) {
 		// Plugins still get the old settings now.
 		on_event(OBS_FRONTEND_EVENT_PROFILE_CHANGING);
 	}
@@ -412,6 +493,17 @@ void FrontendApi::update(const tf_frontend_state &state)
 			profileConfig = profileConfigOf(profile);
 		}
 	}
+	if (!isOtherProfile) {
+		takeRecordingFolder();
+	}
+	if (isOtherProfile || shownFolder != state.recording_folder) {
+		showFolder(state.recording_folder);
+	}
+	showVideo(isOtherProfile);
+	// Not earlier, because the file still has the values of the last time.
+	if (!settingsCheck.isActive()) {
+		settingsCheck.start(1000);
+	}
 	dark = window->palette().color(QPalette::Window).lightness() < 128;
 	if (const OBSDataAutoRelease data = std::move(pluginData)) {
 		on_load(data);
@@ -427,6 +519,7 @@ void FrontendApi::update(const tf_frontend_state &state)
 void FrontendApi::close()
 {
 	transitionEnd.stop();
+	settingsCheck.stop();
 	on_event(OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN);
 	on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
 	on_event(OBS_FRONTEND_EVENT_EXIT);

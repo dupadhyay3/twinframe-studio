@@ -760,6 +760,12 @@ impl App {
                 };
                 self.save_settings(settings, &[])
             }
+            Command::SetVideo { quality, fps } => {
+                let mut settings = self.settings.clone();
+                settings.horizontal.quality = quality.unwrap_or(settings.horizontal.quality);
+                settings.fps = fps.unwrap_or(settings.fps);
+                self.save_settings(settings, &[])
+            }
             Command::FinishSetup => {
                 self.preferences.setup_done = true;
                 self.save_preferences();

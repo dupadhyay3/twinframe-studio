@@ -318,6 +318,11 @@ pub enum Command {
     SetRecordingFolder {
         folder: PathBuf,
     },
+    /// The horizontal output, from a plugin or remote control.
+    SetVideo {
+        quality: Option<u32>,
+        fps: Option<u32>,
+    },
     FinishSetup,
     /// Finds settings that this computer keeps up with (UX-01).
     StartHardwareTest,
