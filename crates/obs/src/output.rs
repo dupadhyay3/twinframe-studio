@@ -71,7 +71,7 @@ impl fmt::Display for StopReason {
 pub struct Output {
     raw: NonNull<obs_sys::obs_output_t>,
     // `libobs` does not take references to these, so they must outlive `raw`.
-    encoders: Option<(VideoEncoder, AudioEncoder)>,
+    encoders: Option<(VideoEncoder, Vec<AudioEncoder>)>,
     service: Option<Service>,
     listener: Box<Listener>,
     _core: Obs,
@@ -134,14 +134,16 @@ impl Output {
         }
     }
 
-    /// Call this before the output starts.
-    pub fn set_encoders(&mut self, video: &VideoEncoder, audio: &AudioEncoder) {
+    /// Each audio encoder becomes a track. Call this before the output starts.
+    pub fn set_encoders(&mut self, video: &VideoEncoder, audio: Vec<AudioEncoder>) {
         // SAFETY: all are alive, and the output keeps them below.
         unsafe {
             obs_sys::obs_output_set_video_encoder(self.raw.as_ptr(), video.as_ptr());
-            obs_sys::obs_output_set_audio_encoder(self.raw.as_ptr(), audio.as_ptr(), 0);
+            for (track, audio) in audio.iter().enumerate() {
+                obs_sys::obs_output_set_audio_encoder(self.raw.as_ptr(), audio.as_ptr(), track);
+            }
         }
-        self.encoders = Some((video.clone(), audio.clone()));
+        self.encoders = Some((video.clone(), audio));
     }
 
     /// Sends the stream to a server. The key goes to `libobs` only. Call this

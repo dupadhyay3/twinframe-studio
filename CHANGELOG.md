@@ -35,6 +35,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A choice of graphics card in the advanced settings, for laptops with two (LOW-03).
 - A message with the reason and the log folder when the app cannot start (UX-11, UI-04).
 - A search field in the settings, which also finds advanced settings and common other names (UI-04).
+- Up to six audio tracks in recordings: choose the tracks of each sound in its settings (AUD-05).
 
 ### Changed
 

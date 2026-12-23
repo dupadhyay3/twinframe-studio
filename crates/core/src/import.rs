@@ -129,8 +129,14 @@ struct ObsSource {
     sync: i64,
     #[serde(default)]
     monitoring_type: i64,
+    #[serde(default = "all_tracks")]
+    mixers: u32,
     #[serde(default)]
     filters: Vec<ObsSource>,
+}
+
+fn all_tracks() -> u32 {
+    0xFF
 }
 
 #[derive(Deserialize)]
@@ -351,6 +357,11 @@ impl Importer {
             filters,
             sync_offset_ms: (source.sync / 1_000_000).clamp(-950, 20_000) as i32,
             monitored: source.monitoring_type != 0,
+            // OBS puts everything on all tracks until the user chooses.
+            tracks: match source.mixers {
+                mixers if mixers == all_tracks() => 1,
+                mixers => (mixers & 0x3F) as u8,
+            },
             hotkeys: BTreeMap::new(),
         })
     }

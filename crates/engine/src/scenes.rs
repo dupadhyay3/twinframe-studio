@@ -82,6 +82,12 @@ impl Scenes {
             .filter_map(|(&id, live)| Some((id, live.meter.as_ref()?.take_peak())))
     }
 
+    /// The first track and all others that have sound, one bit each.
+    pub(crate) fn tracks(&self) -> u8 {
+        let sounds = self.sources.values().filter(|live| live.source.has_audio());
+        sounds.fold(1, |tracks, live| tracks | live.model.tracks)
+    }
+
     pub(crate) fn apply(&mut self, core: &Obs, canvases: &[Canvas; 2], model: &Collection) {
         self.apply_sources(core, model);
         for scene in model.scenes() {
@@ -212,6 +218,7 @@ impl LiveSource {
         source.set_muted(model.muted || silent);
         source.set_sync_offset(model.sync_offset_ms);
         source.set_monitored(model.monitored);
+        source.set_tracks(model.tracks);
         Some(Self {
             model: model.clone(),
             silent,
@@ -245,6 +252,9 @@ impl LiveSource {
         }
         if self.model.monitored != model.monitored {
             self.source.set_monitored(model.monitored);
+        }
+        if self.model.tracks != model.tracks {
+            self.source.set_tracks(model.tracks);
         }
         if self.model.filters != model.filters {
             self.apply_filters(core, &model.filters);

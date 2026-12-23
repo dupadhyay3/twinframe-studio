@@ -5,8 +5,8 @@ use std::{
     sync::mpsc::{Receiver, Sender, channel},
 };
 
-use obs::{AudioEncoder, Canvas, Data, Output, OutputEvent, StopReason, VideoEncoder};
-use twinframe_core::{Destination, Encoder, Layout, Settings};
+use obs::{AudioEncoder, Canvas, Data, Obs, Output, OutputEvent, StopReason, VideoEncoder};
+use twinframe_core::{Destination, Encoder, Layout, Settings, Source};
 
 use crate::EngineError;
 
@@ -48,7 +48,8 @@ pub struct OutputStatus {
 pub(crate) struct Outputs {
     running: BTreeMap<OutputId, Running>,
     video: [Option<VideoEncoder>; 2],
-    audio: Option<AudioEncoder>,
+    /// One for each track.
+    audio: [Option<AudioEncoder>; Source::TRACKS as usize],
     /// Tells a new output apart from an earlier one with the same ID.
     next_token: u64,
     sender: Sender<(u64, OutputEvent)>,
@@ -69,6 +70,8 @@ struct Request<'a> {
     layout: Layout,
     kind: &'a str,
     data: Data,
+    /// The audio tracks, one bit each.
+    tracks: u8,
     /// Server and stream key.
     server: Option<(&'a str, &'a str)>,
 }
@@ -79,7 +82,7 @@ impl Default for Outputs {
         Self {
             running: BTreeMap::new(),
             video: [None, None],
-            audio: None,
+            audio: Default::default(),
             next_token: 0,
             sender,
             events,
@@ -98,6 +101,7 @@ impl Outputs {
         layout: Layout,
         settings: &Settings,
         folder: &Path,
+        tracks: u8,
     ) -> Result<PathBuf, OutputError> {
         fs::create_dir_all(folder).map_err(|_| OutputError::Folder)?;
         let name = canvas
@@ -110,6 +114,7 @@ impl Outputs {
             layout,
             kind: "mp4_output",
             data: Data::new().text("path", path),
+            tracks,
             server: None,
         };
         self.start(canvas, settings, request)?;
@@ -123,6 +128,7 @@ impl Outputs {
         settings: &Settings,
         folder: &Path,
         seconds: u32,
+        tracks: u8,
     ) -> Result<(), OutputError> {
         fs::create_dir_all(folder).map_err(|_| OutputError::Folder)?;
         let folder = folder.to_str().ok_or(OutputError::Folder)?;
@@ -138,6 +144,7 @@ impl Outputs {
             layout,
             kind: "replay_buffer",
             data,
+            tracks,
             server: None,
         };
         self.start(canvas, settings, request)
@@ -154,6 +161,7 @@ impl Outputs {
             layout,
             kind: "null_output",
             data: Data::new(),
+            tracks: 1,
             server: None,
         };
         self.start(canvas, settings, request)
@@ -196,6 +204,7 @@ impl Outputs {
             layout: destination.layout,
             kind: "rtmp_output",
             data: Data::new().flag("dyn_bitrate", alone),
+            tracks: 1,
             server: Some((destination.server(), key.trim())),
         };
         self.start(canvas, settings, request)
@@ -261,7 +270,7 @@ impl Outputs {
             }
         }
         if self.running.is_empty() {
-            self.audio = None;
+            self.audio = Default::default();
         }
     }
 
@@ -283,7 +292,7 @@ impl Outputs {
     }
 
     /// Everything of one layout shares a video encoder, and all layouts share the
-    /// audio encoder, so nothing is encoded twice.
+    /// audio encoders, so nothing is encoded twice.
     fn try_start(
         &mut self,
         canvas: &Canvas,
@@ -292,17 +301,11 @@ impl Outputs {
     ) -> Result<(), OutputError> {
         let layout = request.layout;
         let core = canvas.core();
-        if self.audio.is_none() {
-            let bitrate = i64::from(settings.audio_bitrate_kbps);
-            self.audio = AudioEncoder::new(
-                core,
-                "ffmpeg_aac",
-                "Audio",
-                &Data::new().int("bitrate", bitrate),
-                0,
-            );
-        }
-        let audio = self.audio.as_ref().ok_or(OutputError::Encoder)?;
+        let audio = (0..self.audio.len())
+            .filter(|track| request.tracks & (1 << track) != 0)
+            .map(|track| self.audio_encoder(core, settings, track))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(OutputError::Encoder)?;
 
         let kinds = match self.video[layout as usize] {
             Some(_) => vec![None],
@@ -328,7 +331,7 @@ impl Outputs {
                 self.sender.clone(),
             )
             .ok_or(OutputError::Unavailable)?;
-            output.set_encoders(video, audio);
+            output.set_encoders(video, audio.clone());
             if let Some((server, key)) = request.server
                 && !output.set_server(server, key)
             {
@@ -349,6 +352,22 @@ impl Outputs {
             error = OutputError::Start(output.last_error());
         }
         Err(error)
+    }
+
+    fn audio_encoder(
+        &mut self,
+        core: &Obs,
+        settings: &Settings,
+        track: usize,
+    ) -> Option<AudioEncoder> {
+        let encoder = &mut self.audio[track];
+        if encoder.is_none() {
+            let bitrate = i64::from(settings.audio_bitrate_kbps);
+            let data = Data::new().int("bitrate", bitrate);
+            let name = format!("Track {}", track + 1);
+            *encoder = AudioEncoder::new(core, "ffmpeg_aac", &name, &data, track);
+        }
+        encoder.clone()
     }
 }
 

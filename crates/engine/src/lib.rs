@@ -131,8 +131,14 @@ impl Engine {
         folder: &Path,
     ) -> Result<PathBuf, OutputError> {
         self.configure(settings).map_err(OutputError::Engine)?;
-        self.outputs
-            .start_recording(&self.canvases[layout as usize], layout, settings, folder)
+        let tracks = self.scenes.tracks();
+        self.outputs.start_recording(
+            &self.canvases[layout as usize],
+            layout,
+            settings,
+            folder,
+            tracks,
+        )
     }
 
     /// Encodes a layout and throws the result away, to see whether the computer
@@ -165,12 +171,14 @@ impl Engine {
         seconds: u32,
     ) -> Result<(), OutputError> {
         self.configure(settings).map_err(OutputError::Engine)?;
+        let tracks = self.scenes.tracks();
         self.outputs.start_replay(
             &self.canvases[layout as usize],
             layout,
             settings,
             folder,
             seconds,
+            tracks,
         )
     }
 

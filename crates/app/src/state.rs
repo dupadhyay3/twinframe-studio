@@ -7,7 +7,7 @@ use std::{
 
 use obs::{Field, FieldKind, Gpu, ListValue, PathKind, TextKind};
 use serde_json::{Map, Value, json};
-use twinframe_core::{AppAction, Collection, Layout, Shortcut, SoundAction, SourceId};
+use twinframe_core::{AppAction, Collection, Layout, Shortcut, SoundAction, Source, SourceId};
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
@@ -236,12 +236,16 @@ impl App {
             .filter(|kind| live.accepts(kind))
             .map(|kind| json!({"value": kind.id, "label": kind.name}))
             .collect();
+        let tracks: Vec<_> = (0..Source::TRACKS)
+            .map(|track| model.tracks & (1 << track) != 0)
+            .collect();
         Some(json!({
             "source": id,
             "name": model.name,
             "hasAudio": has_audio,
             "syncOffsetMs": model.sync_offset_ms,
             "monitored": model.monitored,
+            "tracks": tracks,
             "filters": filters,
             "filterChoices": choices,
         }))

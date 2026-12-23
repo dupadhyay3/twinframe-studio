@@ -123,8 +123,16 @@ pub struct Source {
     /// Whether the user hears it too (AUD-04).
     #[serde(default)]
     pub monitored: bool,
+    /// The audio tracks with this sound, one bit each (AUD-05). Streams and
+    /// players use the first; recordings also keep the others.
+    #[serde(default = "first_track")]
+    pub tracks: u8,
     #[serde(default)]
     pub hotkeys: BTreeMap<SoundAction, Shortcut>,
+}
+
+impl Source {
+    pub const TRACKS: u32 = 6;
 }
 
 /// Changes the picture or sound of a source (VID-02, AUD-03).
@@ -162,6 +170,10 @@ impl Default for Transition {
             settings: Map::new(),
         }
     }
+}
+
+fn first_track() -> u8 {
+    1
 }
 
 fn full_volume() -> f32 {
@@ -438,6 +450,7 @@ impl Collection {
                 filters: Vec::new(),
                 sync_offset_ms: 0,
                 monitored: false,
+                tracks: first_track(),
                 hotkeys: BTreeMap::new(),
             },
         );
@@ -679,6 +692,20 @@ impl Collection {
 
     pub fn set_monitored(&mut self, id: SourceId, on: bool) -> Result<(), ModelError> {
         self.source_mut(id)?.monitored = on;
+        Ok(())
+    }
+
+    /// Puts the sound on one of the tracks, from 0, or takes it off.
+    pub fn set_track(&mut self, id: SourceId, track: u32, on: bool) -> Result<(), ModelError> {
+        let source = self.source_mut(id)?;
+        if track < Source::TRACKS {
+            let bit = 1 << track;
+            source.tracks = if on {
+                source.tracks | bit
+            } else {
+                source.tracks & !bit
+            };
+        }
         Ok(())
     }
 
@@ -1180,5 +1207,16 @@ mod tests {
 
         collection.scenes.clear();
         assert!(!collection.repair());
+    }
+
+    #[test]
+    fn sounds_start_on_the_first_track() {
+        let mut collection = Collection::default();
+        let mic = collection.add_global_audio("Mic", "mic").unwrap();
+        collection.set_track(mic, 2, true).unwrap();
+        collection.set_track(mic, Source::TRACKS, true).unwrap();
+        assert_eq!(collection.sources()[&mic].tracks, 0b101);
+        collection.set_track(mic, 0, false).unwrap();
+        assert_eq!(collection.sources()[&mic].tracks, 0b100);
     }
 }

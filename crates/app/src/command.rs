@@ -157,6 +157,12 @@ pub enum Command {
         source: SourceId,
         ms: i32,
     },
+    /// Puts a sound on an audio track, from 0, or takes it off (AUD-05).
+    SetTrack {
+        source: SourceId,
+        track: u32,
+        on: bool,
+    },
     SetMonitored {
         source: SourceId,
         on: bool,

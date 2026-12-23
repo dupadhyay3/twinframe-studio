@@ -416,6 +416,9 @@ impl App {
                 let key = format!("offset {}", source.0);
                 self.edit(Some(key), |model| model.set_sync_offset(source, ms))
             }
+            Command::SetTrack { source, track, on } => {
+                self.edit(None, |model| model.set_track(source, track, on))
+            }
             Command::SetMonitored { source, on } => {
                 self.edit(None, |model| model.set_monitored(source, on))
             }

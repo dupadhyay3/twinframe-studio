@@ -59,11 +59,19 @@ fn records_and_streams_both_layouts() {
         .unwrap();
     model.link(scene, item).unwrap();
     // The filter doubles the sound, up to the level that the checks expect.
+    let file = tone;
     let tone = model.item(scene, item).unwrap().1.source;
     let gain = model.add_filter(tone, "Gain", "gain_filter").unwrap();
     model
         .set_filter_settings(tone, gain, object(json!({"db": 6.02})))
         .unwrap();
+    // A sound for the second track only. Streams must not have it (AUD-05).
+    let voice = model.add_global_audio("Voice", "ffmpeg_source").unwrap();
+    model
+        .set_source_settings(voice, object(json!({"local_file": file, "looping": true})))
+        .unwrap();
+    model.set_track(voice, 0, false).unwrap();
+    model.set_track(voice, 1, true).unwrap();
     let second = model.add_scene("Second").unwrap();
     engine.apply(&model);
 
@@ -154,6 +162,14 @@ fn records_and_streams_both_layouts() {
             assert_colour(file, colours[colours.len() - 1], first);
             assert_tone_once(file);
         }
+    }
+    for file in &recordings {
+        assert_eq!(audio_tracks(file), 2);
+        let peak = peak(file, 1);
+        assert!((-19.0..-17.0).contains(&peak), "only the voice: {peak} dB");
+    }
+    for file in &streams {
+        assert_eq!(audio_tracks(file), 1);
     }
     // The switch happens at the same time in both recordings (ORI-07), and the
     // tone belongs to the first scene, so it ends with the picture (ORI-08).
@@ -345,6 +361,34 @@ fn blue_from(file: &Path) -> f64 {
 
 /// The tone peaks at -12 dB. Heard twice it would peak at -6 dB (EDT-12).
 fn assert_tone_once(file: &Path) {
+    let peak = peak(file, 0);
+    assert!(
+        (-13.0..-11.0).contains(&peak),
+        "{}: {peak} dB",
+        file.display()
+    );
+}
+
+fn audio_tracks(file: &Path) -> usize {
+    let file = file.to_str().unwrap();
+    let entries = "stream=index";
+    let arguments = [
+        "-v",
+        "error",
+        "-select_streams",
+        "a",
+        "-show_entries",
+        entries,
+        "-of",
+        "csv=p=0",
+        file,
+    ];
+    let (text, _) = run("ffprobe", &arguments);
+    String::from_utf8(text).unwrap().split_whitespace().count()
+}
+
+/// The loudest sound of an audio track in dB.
+fn peak(file: &Path, track: usize) -> f64 {
     let (_, log) = run(
         "ffmpeg",
         &[
@@ -354,7 +398,8 @@ fn assert_tone_once(file: &Path) {
             "1.5",
             "-i",
             file.to_str().unwrap(),
-            "-vn",
+            "-map",
+            &format!("0:a:{track}"),
             "-af",
             "volumedetect",
             "-f",
@@ -362,12 +407,7 @@ fn assert_tone_once(file: &Path) {
             "-",
         ],
     );
-    let peak = number_after(&log, "max_volume: ");
-    assert!(
-        (-13.0..-11.0).contains(&peak),
-        "{}: {peak} dB",
-        file.display()
-    );
+    number_after(&log, "max_volume: ")
 }
 
 fn silent_from(file: &Path) -> f64 {

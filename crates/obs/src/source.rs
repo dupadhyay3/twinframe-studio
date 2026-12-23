@@ -89,6 +89,12 @@ impl Source {
         unsafe { obs_sys::obs_source_set_monitoring_enabled(self.as_ptr(), on) }
     }
 
+    /// The audio tracks that get the sound, one bit each.
+    pub fn set_tracks(&self, tracks: u8) {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_set_audio_mixers(self.as_ptr(), tracks.into()) }
+    }
+
     /// Whether `libobs` lets this type of filter work on the source.
     pub fn accepts(&self, filter: &Kind) -> bool {
         // SAFETY: the source is alive.

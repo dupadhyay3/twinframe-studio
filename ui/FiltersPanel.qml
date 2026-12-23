@@ -12,6 +12,7 @@ ColumnLayout {
         hasAudio: false,
         syncOffsetMs: 0,
         monitored: false,
+        tracks: [],
         filters: [],
         filterChoices: []
     }
@@ -55,6 +56,37 @@ ColumnLayout {
                     source: root.about.source,
                     ms: Math.round(number)
                 })
+        }
+    }
+
+    // The first track is what viewers hear; the others are for editing later.
+    Caption {
+        visible: root.about.hasAudio
+        Layout.fillWidth: true
+        text: "Recording tracks. Streams and players use track 1."
+        quiet: true
+        wrapMode: Text.WordWrap
+    }
+
+    RowLayout {
+        visible: root.about.hasAudio
+        spacing: 4
+
+        Repeater {
+            model: root.about.tracks.length
+
+            Check {
+                required property int index
+
+                text: String(index + 1)
+                checked: root.about.tracks[index] ?? false
+                Accessible.name: "Track " + text
+                onToggled: Backend.run("setTrack", {
+                    source: root.about.source,
+                    track: index,
+                    on: checked
+                })
+            }
         }
     }
 
