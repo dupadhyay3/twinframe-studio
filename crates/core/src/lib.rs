@@ -13,11 +13,11 @@ mod store;
 
 pub use collection::{
     Bundle, Collection, Crop, Filter, FilterId, Flip, Group, Item, ItemId, Layout, ModelError,
-    Move, Rect, Scene, SceneId, Source, SourceId, Transition,
+    Move, Place, Rect, Scene, SceneId, Source, SourceId, Transition,
 };
 pub use edit::{Grab, ItemBox, Point, picture_rect};
 pub use history::History;
-pub use import::{Import, ImportError, Unplaced, import_obs};
+pub use import::{Import, ImportError, Unplaced, aligned, flipped_align, import_obs};
 pub use import_profile::{ProfileImport, import_obs_profile};
 pub use performance::{FrameWatch, lost_share};
 pub use settings::{

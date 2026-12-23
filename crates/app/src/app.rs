@@ -10,7 +10,7 @@ use obs::{CpuMeter, Display, Gpu, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
-    Layout, ModelError, Point, Preferences, Rect, SceneId, Settings, Shortcut, SoundAction,
+    Layout, ModelError, Place, Point, Preferences, Rect, SceneId, Settings, Shortcut, SoundAction,
     SourceId, StoreError, Stored, Transition, Unplaced, import_obs, import_obs_profile, load,
     named_file, picture_rect,
 };
@@ -31,6 +31,8 @@ use crate::{
 /// Edits of the same thing within this time are undone together.
 const SAME_EDIT: Duration = Duration::from_secs(1);
 const SAVE_DELAY: Duration = Duration::from_secs(1);
+/// How often to look for source settings that plugins changed.
+const SETTINGS_CHECK: Duration = Duration::from_secs(1);
 /// In window pixels.
 const HANDLE_REACH: f32 = 10.0;
 const SNAP_DISTANCE: f32 = 8.0;
@@ -65,11 +67,12 @@ pub struct App {
     pub editing: Layout,
     pub selected: Option<ItemId>,
     /// An item whose place was copied.
-    pub copied: Option<Item>,
+    pub copied: Option<Place>,
     preview_sizes: [(u32, u32); 2],
     drag: Option<Drag>,
     /// Imported items that wait until their source has a picture.
     unplaced: Vec<Unplaced>,
+    settings_checked: Instant,
     pub choices: Vec<SourceChoice>,
     pub filter_kinds: Vec<Kind>,
     pub transition_kinds: Vec<Kind>,
@@ -230,6 +233,7 @@ impl App {
             preview_sizes: [(1, 1); 2],
             drag: None,
             unplaced: Vec::new(),
+            settings_checked: Instant::now(),
             message: None,
             message_count: 0,
             state: State::default(),
@@ -389,10 +393,10 @@ impl App {
             }
             Command::Centre { item } => self.centre(item),
             Command::CopyPlace { item } => {
-                self.copied = Some(self.model.item(scene, item).map_err(text)?.1.clone());
+                self.copied = Some(self.model.item(scene, item).map_err(text)?.1.place());
                 Ok(())
             }
-            Command::PastePlace { item } => match self.copied.clone() {
+            Command::PastePlace { item } => match self.copied {
                 Some(copied) => self.edit(None, |model| model.place_like(scene, item, &copied)),
                 None => Ok(()),
             },
@@ -1523,6 +1527,7 @@ impl App {
             self.place_imported();
         }
         self.keep_outside_changes();
+        self.keep_outside_settings();
         self.update_outlines();
     }
 
@@ -1532,11 +1537,14 @@ impl App {
         if changes.is_empty() {
             return;
         }
-        let is_volume = |change: &OutsideChange| matches!(change, OutsideChange::Volume(..));
-        let key = changes
-            .iter()
-            .all(is_volume)
-            .then(|| "outside volume".into());
+        // Sliders and moving sources change many times a second.
+        let is_gradual = |change: &OutsideChange| {
+            matches!(
+                change,
+                OutsideChange::Volume(..) | OutsideChange::Placed(..)
+            )
+        };
+        let key = changes.iter().all(is_gradual).then(|| "outside".into());
         // One edit, so that `libobs` never gets the older value of another change.
         let result = self.edit(key, |model| {
             for &change in &changes {
@@ -1545,6 +1553,9 @@ impl App {
                     OutsideChange::Muted(source, on) => model.set_muted(source, on),
                     OutsideChange::Volume(source, volume) => {
                         model.set_volume(source, volume.clamp(0.0, 1.0))
+                    }
+                    OutsideChange::Placed(scene, item, place) => {
+                        model.set_place_locked(scene, item, &place)
                     }
                 }?;
             }
@@ -1555,6 +1566,30 @@ impl App {
         }
         // Undoes a volume above the limit of this app.
         self.engine.apply(&self.model);
+        self.state_changed = true;
+    }
+
+    fn keep_outside_settings(&mut self) {
+        if self.settings_checked.elapsed() < SETTINGS_CHECK {
+            return;
+        }
+        self.settings_checked = Instant::now();
+        let changes = self.engine.take_outside_settings();
+        if changes.is_empty() {
+            return;
+        }
+        let result = self.edit(Some("outside settings".into()), |model| {
+            for (source, settings) in changes {
+                model.set_source_settings(source, settings)?;
+            }
+            Ok(())
+        });
+        if let Err(problem) = result {
+            log::error(&problem);
+        }
+        if let Some(form) = &self.form {
+            self.open_form(form.target);
+        }
         self.state_changed = true;
     }
 

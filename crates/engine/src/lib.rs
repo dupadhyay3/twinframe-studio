@@ -12,6 +12,7 @@ use std::{
 
 use obs::{Canvas, Obs, VideoError, VideoSettings};
 use obs_sys::obs_output_t;
+use serde_json::{Map, Value};
 use twinframe_core::{Collection, FilterId, Layout, SceneId, Settings, SourceId};
 
 pub use kinds::{Category, SourceChoice, source_choices};
@@ -228,6 +229,12 @@ impl Engine {
     /// control hid. Each is returned once; the model does not have them yet.
     pub fn take_outside_changes(&mut self) -> Vec<OutsideChange> {
         self.scenes.take_outside_changes()
+    }
+
+    /// Source settings that plugins changed, each once. Slower than
+    /// [`Self::take_outside_changes`], so call it about once a second.
+    pub fn take_outside_settings(&mut self) -> Vec<(SourceId, Map<String, Value>)> {
+        self.scenes.take_outside_settings()
     }
 
     /// One running output of a kind, the horizontal one if there is a choice.

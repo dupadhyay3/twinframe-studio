@@ -37,6 +37,14 @@ fn reports_outside_changes_once() {
     assert_eq!(engine.take_outside_changes(), changes);
     assert_eq!(engine.take_outside_changes(), []);
 
+    assert!(engine.take_outside_settings().is_empty());
+    let looping = obs::Data::from_json(r#"{"looping": true}"#).unwrap();
+    engine.source(id).unwrap().update(&looping);
+    let changes = engine.take_outside_settings();
+    assert_eq!(changes.len(), 1);
+    assert_eq!((changes[0].0, &changes[0].1["looping"]), (id, &json!(true)));
+    assert!(engine.take_outside_settings().is_empty());
+
     // A push-to-talk key is no change of a plugin.
     engine.set_silent([id].into());
     assert_eq!(engine.take_outside_changes(), []);

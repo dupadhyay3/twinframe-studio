@@ -80,6 +80,20 @@ pub struct Placement {
     pub flip: [bool; 2],
 }
 
+/// The place of an item as `libobs` has it. Plugins can use all of its options.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transform {
+    pub position: (f32, f32),
+    pub rotation: f32,
+    /// Negative if mirrored.
+    pub scale: (f32, f32),
+    /// The point of the item at `position`, as in `obs-defs.h`.
+    pub align: u32,
+    /// The size of the box around the picture, if it has one.
+    pub bounds: Option<(f32, f32)>,
+    pub crop: [u32; 4],
+}
+
 /// One use of a source in a scene. Dropping it removes it from the scene.
 #[derive(Debug)]
 pub struct Item {
@@ -114,6 +128,40 @@ impl Item {
         }
     }
 
+    pub fn transform(&self) -> Transform {
+        // SAFETY: the item is alive, and both structs are plain numbers, for
+        // which all zeros is valid.
+        let (info, crop) = unsafe {
+            let mut info: obs_sys::obs_transform_info = std::mem::zeroed();
+            let mut crop: obs_sys::obs_sceneitem_crop = std::mem::zeroed();
+            obs_sys::obs_sceneitem_get_info2(self.raw.as_ptr(), &mut info);
+            obs_sys::obs_sceneitem_get_crop(self.raw.as_ptr(), &mut crop);
+            (info, crop)
+        };
+        let has_bounds = info.bounds_type != obs_sys::obs_bounds_type::OBS_BOUNDS_NONE;
+        Transform {
+            position: xy(&info.pos),
+            rotation: info.rot,
+            scale: xy(&info.scale),
+            align: info.alignment,
+            bounds: has_bounds.then(|| xy(&info.bounds)),
+            crop: [crop.left, crop.top, crop.right, crop.bottom]
+                .map(|side| u32::try_from(side).unwrap_or(0)),
+        }
+    }
+
+    /// Zero for a source without a picture.
+    pub fn source_size(&self) -> (u32, u32) {
+        // SAFETY: the item is alive and holds its source.
+        unsafe {
+            let source = obs_sys::obs_sceneitem_get_source(self.raw.as_ptr());
+            (
+                obs_sys::obs_source_get_width(source),
+                obs_sys::obs_source_get_height(source),
+            )
+        }
+    }
+
     pub fn set_visible(&self, visible: bool) {
         // SAFETY: the item is alive.
         unsafe { obs_sys::obs_sceneitem_set_visible(self.raw.as_ptr(), visible) };
@@ -140,6 +188,12 @@ impl Drop for Item {
             obs_sys::obs_sceneitem_release(self.raw.as_ptr());
         }
     }
+}
+
+fn xy(value: &obs_sys::vec2) -> (f32, f32) {
+    // SAFETY: both forms of the union are two floats.
+    let value = unsafe { value.__bindgen_anon_1.__bindgen_anon_1 };
+    (value.x, value.y)
 }
 
 fn vec2(x: f32, y: f32) -> obs_sys::vec2 {

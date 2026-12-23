@@ -219,6 +219,39 @@ pub struct Item {
     pub bundle: Option<ItemId>,
 }
 
+impl Item {
+    pub fn place(&self) -> Place {
+        Place {
+            rect: self.rect,
+            crop: self.crop,
+            rotation: self.rotation,
+            flip: self.flip,
+        }
+    }
+
+    fn set_place(&mut self, place: &Place) {
+        self.rect = place.rect;
+        self.crop = place.crop;
+        self.rotation = place.rotation;
+        self.flip = place.flip;
+    }
+}
+
+/// Everything about where and how an item is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub rect: Rect,
+    pub crop: Crop,
+    pub rotation: f32,
+    pub flip: Flip,
+}
+
+impl Place {
+    pub fn is_valid(&self) -> bool {
+        self.rect.is_valid() && self.rotation.is_finite()
+    }
+}
+
 /// Items of one layout that the user handles as one (SRC-06, EDT-05). The user
 /// calls this a group. Its items are next to each other in the drawing order,
 /// and it has at least one.
@@ -918,22 +951,29 @@ impl Collection {
         Ok(())
     }
 
-    /// Gives an item the place, crop, rotation and flip of another one, which
-    /// can be in another scene or layout.
+    /// Gives an item the place of another one, which can be in another scene or
+    /// layout.
     pub fn place_like(
         &mut self,
         scene: SceneId,
         item: ItemId,
-        other: &Item,
+        place: &Place,
     ) -> Result<(), ModelError> {
-        let item = self.unlocked_item(scene, item)?;
-        *item = Item {
-            rect: other.rect,
-            crop: other.crop,
-            rotation: other.rotation,
-            flip: other.flip,
-            ..item.clone()
-        };
+        self.unlocked_item(scene, item)?.set_place(place);
+        Ok(())
+    }
+
+    /// Like [`Self::place_like`], also for locked items. For the app, not the user.
+    pub fn set_place_locked(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        place: &Place,
+    ) -> Result<(), ModelError> {
+        if !place.is_valid() {
+            return Err(ModelError::InvalidValue);
+        }
+        self.item_mut(scene, item)?.set_place(place);
         Ok(())
     }
 
@@ -1440,7 +1480,7 @@ mod tests {
         collection.set_flip(scene, item, flip).unwrap();
         collection.set_rotation(scene, item, 90.0).unwrap();
         collection.set_visible(scene, item, false).unwrap();
-        let copied = collection.item(scene, item).unwrap().1.clone();
+        let copied = collection.item(scene, item).unwrap().1.place();
         collection.place_like(scene, linked, &copied).unwrap();
 
         let (_, other) = collection.item(scene, linked).unwrap();

@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
-use obs::{Canvas, Data, Meter, Obs, Placement, Show};
+use obs::{Canvas, Data, Meter, Obs, Placement, Show, Transform};
 use serde_json::{Map, Value};
 use twinframe_core::{
-    Collection, Filter, FilterId, Group, Item, ItemId, Layout, Scene, SceneId, Source, SourceId,
-    Transition,
+    Collection, Crop, Filter, FilterId, Flip, Group, Item, ItemId, Layout, Place, Scene, SceneId,
+    Source, SourceId, Transition, aligned, flipped_align,
 };
 
 /// Something that a plugin changed in `libobs` itself.
@@ -13,6 +13,7 @@ pub enum OutsideChange {
     Visible(SceneId, ItemId, bool),
     Muted(SourceId, bool),
     Volume(SourceId, f32),
+    Placed(SceneId, ItemId, Place),
 }
 
 /// The `libobs` objects for a scene collection, with the values they were given.
@@ -53,6 +54,8 @@ struct LiveItem {
     id: ItemId,
     source: SourceId,
     placement: Placement,
+    /// The same, as `libobs` returns it.
+    transform: Transform,
     visible: bool,
     item: obs::Item,
 }
@@ -60,6 +63,9 @@ struct LiveItem {
 #[derive(Debug)]
 struct LiveSource {
     model: Source,
+    /// The settings after the last change of this app. Some plugins add their
+    /// own to those of the model.
+    settings: Map<String, Value>,
     meter: Option<Meter>,
     /// Muted by a push-to-talk key.
     silent: bool,
@@ -148,6 +154,16 @@ impl Scenes {
                     item.visible = visible;
                     changes.push(OutsideChange::Visible(scene, item.id, visible));
                 }
+                let transform = item.item.transform();
+                if item.transform != transform {
+                    item.transform = transform;
+                    if let Some(place) = place_of(&transform, item.item.source_size()) {
+                        // Not placed again, because that would disturb a plugin
+                        // that is still moving it.
+                        item.placement = placement(&place);
+                        changes.push(OutsideChange::Placed(scene, item.id, place));
+                    }
+                }
             }
         }
         for (&id, live) in &mut self.sources {
@@ -160,6 +176,21 @@ impl Scenes {
             if live.model.volume != volume {
                 live.model.volume = volume;
                 changes.push(OutsideChange::Volume(id, volume));
+            }
+        }
+        changes
+    }
+
+    /// Settings that plugins changed. Reading them all takes longer than
+    /// [`Self::take_outside_changes`], so call this less often.
+    pub(crate) fn take_outside_settings(&mut self) -> Vec<(SourceId, Map<String, Value>)> {
+        let mut changes = Vec::new();
+        for (&id, live) in &mut self.sources {
+            let settings = settings(&live.source);
+            if live.settings != settings {
+                live.settings.clone_from(&settings);
+                live.model.settings.clone_from(&settings);
+                changes.push((id, settings));
             }
         }
         changes
@@ -262,6 +293,7 @@ impl LiveSource {
         source.set_tracks(model.tracks);
         Some(Self {
             model: model.clone(),
+            settings: settings(&source),
             silent,
             filters: live_filters(core, &source, &model.filters),
             meter: source
@@ -281,6 +313,7 @@ impl LiveSource {
         }
         if self.model.settings != model.settings {
             self.source.reset(&data(&model.settings));
+            self.settings = settings(&self.source);
         }
         if self.model.volume != model.volume {
             self.source.set_volume(model.volume);
@@ -419,23 +452,25 @@ impl LiveGroup {
 
 impl LiveItem {
     fn new(item: obs::Item, model: &Item, visible: bool) -> Self {
-        let placement = placement(model);
+        let placement = placement(&model.place());
         item.place(&placement);
         item.set_visible(visible);
         Self {
             id: model.id,
             source: model.source,
             placement,
+            transform: item.transform(),
             visible,
             item,
         }
     }
 
     fn apply(&mut self, model: &Item, visible: bool) {
-        let placement = placement(model);
+        let placement = placement(&model.place());
         if self.placement != placement {
             self.item.place(&placement);
             self.placement = placement;
+            self.transform = self.item.transform();
         }
         if self.visible != visible {
             self.item.set_visible(visible);
@@ -444,7 +479,7 @@ impl LiveItem {
     }
 }
 
-fn placement(item: &Item) -> Placement {
+fn placement(item: &Place) -> Placement {
     let (rect, crop) = (item.rect, item.crop);
     Placement {
         rect: [rect.x, rect.y, rect.width, rect.height],
@@ -454,9 +489,86 @@ fn placement(item: &Item) -> Placement {
     }
 }
 
+/// How this app would place an item that a plugin moved. `None` while the
+/// picture has no size.
+fn place_of(transform: &Transform, (width, height): (u32, u32)) -> Option<Place> {
+    let [left, top, right, bottom] = transform.crop;
+    let (size, align) = match transform.bounds {
+        Some(size) => (size, transform.align),
+        None => {
+            let width = width.checked_sub(left.checked_add(right)?)? as f32;
+            let height = height.checked_sub(top.checked_add(bottom)?)? as f32;
+            let scale = transform.scale;
+            let size = (width * scale.0.abs(), height * scale.1.abs());
+            (size, flipped_align(transform.align, scale))
+        }
+    };
+    let rect = aligned(transform.position, size, align, transform.rotation);
+    Some(Place {
+        rect,
+        crop: Crop {
+            left,
+            top,
+            right,
+            bottom,
+        },
+        rotation: transform.rotation,
+        flip: Flip {
+            across: transform.scale.0 < 0.0,
+            down: transform.scale.1 < 0.0,
+        },
+    })
+    .filter(Place::is_valid)
+}
+
+fn settings(source: &obs::Source) -> Map<String, Value> {
+    serde_json::from_str(&source.settings().to_json()).unwrap_or_default()
+}
+
 fn data(settings: &Map<String, Value>) -> Data {
     serde_json::to_string(settings)
         .ok()
         .and_then(|json| Data::from_json(&json))
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use twinframe_core::Rect;
+
+    use super::*;
+
+    const TRANSFORM: Transform = Transform {
+        position: (10.0, 20.0),
+        rotation: 0.0,
+        scale: (-2.0, 1.0),
+        align: 1 | 4, // Left and top.
+        bounds: None,
+        crop: [10, 0, 0, 0],
+    };
+
+    #[test]
+    fn understands_a_scaled_and_flipped_item() {
+        let place = place_of(&TRANSFORM, (110, 50)).unwrap();
+        // 100 pixels are left, twice as wide, and mirrored to the left.
+        let rect = Rect {
+            x: -190.0,
+            y: 20.0,
+            width: 200.0,
+            height: 50.0,
+        };
+        assert_eq!((place.rect, place.crop.left), (rect, 10));
+        assert!(place.flip.across && !place.flip.down);
+        assert_eq!(place_of(&TRANSFORM, (0, 0)), None);
+    }
+
+    #[test]
+    fn a_box_needs_no_picture_size() {
+        let transform = Transform {
+            bounds: Some((300.0, 100.0)),
+            ..TRANSFORM
+        };
+        let rect = place_of(&transform, (0, 0)).unwrap().rect;
+        assert_eq!((rect.x, rect.y, rect.width), (10.0, 20.0, 300.0));
+    }
 }

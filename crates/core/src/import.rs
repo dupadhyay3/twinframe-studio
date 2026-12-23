@@ -67,7 +67,7 @@ const BOTTOM: u32 = 8;
 
 /// OBS mirrors an item without a box around the point that its alignment names,
 /// so it ends up on the other side of that point.
-fn flipped_align(align: u32, scale: Point) -> u32 {
+pub fn flipped_align(align: u32, scale: Point) -> u32 {
     let swap = |align: u32, both: u32| match align & both {
         0 => align,
         one => align & !both | both & !one,
@@ -85,8 +85,8 @@ fn flipped_align(align: u32, scale: Point) -> u32 {
 }
 
 /// OBS turns an item around the point that its alignment names, and this app
-/// around the middle.
-fn aligned(position: Point, (width, height): Point, align: u32, rotation: f32) -> Rect {
+/// around the middle. `align` is as in `obs-defs.h`.
+pub fn aligned(position: Point, (width, height): Point, align: u32, rotation: f32) -> Rect {
     let side = |before, after, size: f32| match (align & before != 0, align & after != 0) {
         (true, _) => size / 2.0,
         (_, true) => -size / 2.0,
