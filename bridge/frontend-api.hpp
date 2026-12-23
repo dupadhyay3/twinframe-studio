@@ -156,8 +156,8 @@ public:
 	void obs_frontend_set_preview_program_mode(bool enable) override { send("setStudio", enable); }
 	void obs_frontend_preview_program_trigger_transition() override { send("putOnAir"); }
 
-	bool obs_frontend_preview_enabled() override { return true; }
-	void obs_frontend_set_preview_enabled(bool) override {}
+	bool obs_frontend_preview_enabled() override { return !previewsPaused; }
+	void obs_frontend_set_preview_enabled(bool enable) override { send("pausePreviews", !enable); }
 
 	obs_source_t *obs_frontend_get_current_preview_scene() override;
 	void obs_frontend_set_current_preview_scene(obs_source_t *scene) override { select("selectPreviewAt", scene); }
@@ -184,7 +184,11 @@ public:
 		obs_frontend_open_source_properties(source);
 	}
 	void obs_frontend_open_source_interaction(obs_source_t *source) override;
-	void obs_frontend_open_sceneitem_edit_transform(obs_sceneitem_t *) override {}
+	// The place is in the same panel too.
+	void obs_frontend_open_sceneitem_edit_transform(obs_sceneitem_t *item) override
+	{
+		obs_frontend_open_source_properties(obs_sceneitem_get_source(item));
+	}
 
 	char *obs_frontend_get_current_record_output_path() override { return copy(recordingFolder); }
 	const char *obs_frontend_get_locale_string(const char *key) override;
@@ -260,6 +264,7 @@ private:
 	Running streaming;
 	Running recording;
 	std::atomic_bool recordingPaused = false;
+	std::atomic_bool previewsPaused = false;
 	Running replay;
 	Running camera;
 	std::string recordingFolder;

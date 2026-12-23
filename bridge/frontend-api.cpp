@@ -224,7 +224,13 @@ void FrontendApi::replaySaved(void *data, calldata_t *)
 	}
 	calldata_free(&result);
 	QMetaObject::invokeMethod(
-		api->window, [api] { api->on_event(OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED); }, Qt::QueuedConnection);
+		api->window,
+		[api] {
+			// Known only now, because shortcuts save it too.
+			api->on_event(OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVING);
+			api->on_event(OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED);
+		},
+		Qt::QueuedConnection);
 }
 
 const char *FrontendApi::obs_frontend_get_locale_string(const char *key)
@@ -261,6 +267,20 @@ void FrontendApi::update(const tf_frontend_state &state)
 		}
 		return result;
 	};
+	// The old name has gone and no other one has.
+	const auto isRenamed = [](const std::string &old, const char *now, const std::vector<std::string> &before,
+				  const std::vector<std::string> &after) {
+		return old != now && before.size() == after.size() &&
+		       std::find(after.begin(), after.end(), old) == after.end();
+	};
+	auto newCollections = names(state.collections);
+	auto newProfiles = names(state.profiles);
+	const bool isCollectionRenamed = isRenamed(collection, state.collection, collections, newCollections);
+	const bool isProfileRenamed = isRenamed(profile, state.profile, profiles, newProfiles);
+	if (!profile.empty() && profile != state.profile && !isProfileRenamed) {
+		// Plugins still get the old settings now.
+		on_event(OBS_FRONTEND_EVENT_PROFILE_CHANGING);
+	}
 	std::vector<obs_frontend_event> events;
 	const auto note = [&events](bool changed, obs_frontend_event event) {
 		if (changed) {
@@ -316,6 +336,7 @@ void FrontendApi::update(const tf_frontend_state &state)
 		     state.recording_paused ? OBS_FRONTEND_EVENT_RECORDING_PAUSED
 					    : OBS_FRONTEND_EVENT_RECORDING_UNPAUSED);
 		recordingPaused = state.recording_paused;
+		previewsPaused = state.previews_paused;
 		starts(replay, state.replay, OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTING,
 		       OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPING);
 		const bool isNewReplay = change(replay, state.replay);
@@ -335,14 +356,15 @@ void FrontendApi::update(const tf_frontend_state &state)
 		}
 		// Nothing has changed the first time.
 		const bool known = !collection.empty();
-		auto newCollections = names(state.collections);
 		note(known && newCollections != collections, OBS_FRONTEND_EVENT_SCENE_COLLECTION_LIST_CHANGED);
-		note(known && collection != state.collection, OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED);
+		note(known && collection != state.collection, isCollectionRenamed
+								      ? OBS_FRONTEND_EVENT_SCENE_COLLECTION_RENAMED
+								      : OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED);
 		collections = std::move(newCollections);
 		collection = state.collection;
-		auto newProfiles = names(state.profiles);
 		note(known && newProfiles != profiles, OBS_FRONTEND_EVENT_PROFILE_LIST_CHANGED);
-		note(known && profile != state.profile, OBS_FRONTEND_EVENT_PROFILE_CHANGED);
+		note(known && profile != state.profile,
+		     isProfileRenamed ? OBS_FRONTEND_EVENT_PROFILE_RENAMED : OBS_FRONTEND_EVENT_PROFILE_CHANGED);
 		profiles = std::move(newProfiles);
 		if (profile != state.profile) {
 			profile = state.profile;

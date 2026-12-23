@@ -151,6 +151,7 @@ fn frontend(app: &App) -> Frontend {
         streaming: app.engine.output(|id| matches!(id, OutputId::Stream(_))),
         recording: app.engine.output(|id| matches!(id, OutputId::Recording(_))),
         recording_paused: app.is_recording_paused(),
+        previews_paused: app.preferences.previews_paused,
         replay: app.engine.output(|id| matches!(id, OutputId::Replay(_))),
         camera: app.engine.output(|id| matches!(id, OutputId::Camera(_))),
         screenshot: app.last_picture.display().to_string(),

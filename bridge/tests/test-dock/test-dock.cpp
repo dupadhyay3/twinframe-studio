@@ -257,6 +257,11 @@ void onEvent(obs_frontend_event event, void *)
 		char *file = obs_frontend_get_last_screenshot();
 		blog(LOG_INFO, "[test-dock] screenshot: %s", file);
 		bfree(file);
+	} else if (event == OBS_FRONTEND_EVENT_PROFILE_CHANGING || event == OBS_FRONTEND_EVENT_PROFILE_CHANGED ||
+		   event == OBS_FRONTEND_EVENT_PROFILE_RENAMED) {
+		char *name = obs_frontend_get_current_profile();
+		blog(LOG_INFO, "[test-dock] profile event %d: %s", int(event), name);
+		bfree(name);
 	} else if (event == OBS_FRONTEND_EVENT_EXIT) {
 		blog(LOG_INFO, "[test-dock] exit");
 	}
