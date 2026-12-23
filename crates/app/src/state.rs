@@ -11,7 +11,7 @@ use twinframe_core::{Collection, Layout, SourceId};
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
-    app::{App, COLLECTIONS, PROFILES, form_values},
+    app::{App, COLLECTIONS, PROFILES, Target, form_values},
     keys,
 };
 
@@ -147,6 +147,7 @@ impl App {
             ("selected", json!(selected)),
             ("existing", json!(existing)),
             ("mixer", json!(self.mixer())),
+            ("transition", self.transition()),
             ("verticalEmpty", json!(current.vertical.items.is_empty())),
             (
                 "horizontalEmpty",
@@ -194,13 +195,67 @@ impl App {
 
     fn form_state(&self) -> Vec<(&'static str, Value)> {
         let form = self.form().and_then(|form| {
-            let source = self.engine.source(form.source)?;
+            let source = form.target.live(&self.engine)?;
             let fields: Vec<_> = form.properties.fields().iter().map(field).collect();
-            let form = json!({"source": form.source, "fields": fields});
+            let form = json!({
+                "source": form.target.source(),
+                "filter": match form.target {
+                    Target::Filter(_, filter) => Some(filter),
+                    _ => None,
+                },
+                "fields": fields,
+            });
             Some((form, form_values(source)))
         });
         let (form, values) = form.unwrap_or((Value::Null, json!({})));
-        vec![("form", form), ("formValues", values)]
+        vec![
+            ("form", form),
+            ("formValues", values),
+            ("about", json!(self.about())),
+        ]
+    }
+
+    /// The source that the form belongs to, with its filters.
+    fn about(&self) -> Option<Value> {
+        let id = self.form()?.target.source()?;
+        let model = self.model.sources().get(&id)?;
+        let live = self.engine.source(id)?;
+        let has_audio = live.has_audio();
+        let filters: Vec<_> = model
+            .filters
+            .iter()
+            .map(|filter| json!({"id": filter.id, "name": filter.name, "enabled": filter.enabled}))
+            .collect();
+        let choices: Vec<_> = self
+            .filter_kinds
+            .iter()
+            .filter(|kind| live.accepts(kind))
+            .map(|kind| json!({"value": kind.id, "label": kind.name}))
+            .collect();
+        Some(json!({
+            "source": id,
+            "name": model.name,
+            "hasAudio": has_audio,
+            "syncOffsetMs": model.sync_offset_ms,
+            "monitored": model.monitored,
+            "filters": filters,
+            "filterChoices": choices,
+        }))
+    }
+
+    fn transition(&self) -> Value {
+        let transition = self.model.transition();
+        let choices: Vec<_> = self
+            .transition_kinds
+            .iter()
+            .map(|kind| json!({"value": kind.id, "label": kind.name}))
+            .collect();
+        json!({
+            "kind": transition.kind,
+            "durationMs": transition.duration_ms,
+            "choices": choices,
+            "hasForm": self.engine.transition().is_some(),
+        })
     }
 
     fn settings_values(&mut self) -> Vec<(&'static str, Value)> {

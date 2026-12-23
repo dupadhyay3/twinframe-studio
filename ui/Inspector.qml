@@ -9,10 +9,11 @@ Section {
     id: root
 
     readonly property var item: Backend.selected
-    readonly property var formSource: Backend.form?.source ?? 0
-    readonly property string formName: item?.name ?? Backend.mixer.find(sound => sound.source === formSource)?.name ?? ""
+    readonly property var about: Backend.about
+    readonly property var filter: about?.filters.find(entry => entry.id === Backend.form?.filter) ?? null
+    readonly property bool showPlace: item !== null && filter === null
 
-    title: formName
+    title: filter?.name ?? about?.name ?? item?.name ?? "Change between scenes"
     actions: IconButton {
         iconName: "close"
         help: "Close"
@@ -52,8 +53,16 @@ Section {
             width: scroll.availableWidth - 10
             spacing: 10
 
+            TextButton {
+                visible: root.filter !== null
+                text: "Back to " + (root.about?.name ?? "")
+                onClicked: Backend.run("openForm", {
+                    source: root.about.source
+                })
+            }
+
             GridLayout {
-                visible: root.item !== null
+                visible: root.showPlace
                 enabled: !(root.item?.locked ?? true)
                 opacity: enabled ? 1 : 0.5
                 Layout.fillWidth: true
@@ -145,7 +154,7 @@ Section {
             }
 
             Rectangle {
-                visible: root.item !== null && Backend.form !== null
+                visible: root.showPlace && Backend.form !== null
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 color: Theme.line
@@ -160,6 +169,11 @@ Section {
                     Layout.fillWidth: true
                     field: Backend.form?.fields[index] ?? Backend.noField
                 }
+            }
+
+            FiltersPanel {
+                visible: root.about !== null && root.filter === null
+                Layout.fillWidth: true
             }
         }
     }

@@ -6,11 +6,12 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use obs::{CpuMeter, Display, Obs, Outline, Properties, fit};
+use obs::{CpuMeter, Display, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
-    Collection, Grab, History, Item, ItemBox, ItemId, Layout, ModelError, Point, Preferences, Rect,
-    Settings, SourceId, StoreError, Stored, load, named_file, picture_rect,
+    Collection, FilterId, Grab, History, Item, ItemBox, ItemId, Layout, ModelError, Point,
+    Preferences, Rect, Settings, SourceId, StoreError, Stored, Transition, load, named_file,
+    picture_rect,
 };
 use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
 
@@ -49,6 +50,8 @@ pub struct App {
     preview_sizes: [(u32, u32); 2],
     drag: Option<Drag>,
     pub choices: Vec<SourceChoice>,
+    pub filter_kinds: Vec<Kind>,
+    pub transition_kinds: Vec<Kind>,
 
     pub message: Option<Message>,
     message_count: u64,
@@ -58,8 +61,60 @@ pub struct App {
 }
 
 pub struct Form {
-    pub source: SourceId,
+    pub target: Target,
     pub properties: Properties,
+}
+
+/// What a settings form is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Source(SourceId),
+    Filter(SourceId, FilterId),
+    Transition,
+}
+
+impl Target {
+    pub fn source(self) -> Option<SourceId> {
+        match self {
+            Self::Source(source) | Self::Filter(source, _) => Some(source),
+            Self::Transition => None,
+        }
+    }
+
+    /// The live source, filter or transition.
+    pub fn live(self, engine: &Engine) -> Option<&obs::Source> {
+        match self {
+            Self::Source(source) => engine.source(source),
+            Self::Filter(source, filter) => engine.filter(source, filter),
+            Self::Transition => engine.transition(),
+        }
+    }
+
+    fn settings(self, model: &Collection) -> Option<&Map<String, Value>> {
+        Some(match self {
+            Self::Source(source) => &model.sources().get(&source)?.settings,
+            Self::Filter(source, filter) => {
+                let mut filters = model.sources().get(&source)?.filters.iter();
+                &filters.find(|f| f.id == filter)?.settings
+            }
+            Self::Transition => &model.transition().settings,
+        })
+    }
+
+    fn set_settings(
+        self,
+        model: &mut Collection,
+        settings: Map<String, Value>,
+    ) -> Result<(), ModelError> {
+        match self {
+            Self::Source(source) => model.set_source_settings(source, settings),
+            Self::Filter(source, filter) => model.set_filter_settings(source, filter, settings),
+            Self::Transition => model.set_transition(Transition {
+                settings,
+                ..model.transition().clone()
+            }),
+        }
+    }
 }
 
 struct Drag {
@@ -92,6 +147,8 @@ impl App {
             form: None,
             displays: None,
             choices: source_choices(engine.core()),
+            filter_kinds: engine.core().filter_kinds(),
+            transition_kinds: engine.core().transition_kinds(),
             engine,
             model: saved.model,
             history: History::default(),
@@ -231,7 +288,16 @@ impl App {
             }
 
             Command::OpenForm { source } => {
-                self.open_form(source);
+                self.open_form(Target::Source(source));
+                Ok(())
+            }
+            Command::OpenFilter { source, filter } => {
+                self.open_form(Target::Filter(source, filter));
+                Ok(())
+            }
+            Command::OpenTransition => {
+                self.selected = None;
+                self.open_form(Target::Transition);
                 Ok(())
             }
             Command::CloseForm => {
@@ -240,6 +306,48 @@ impl App {
             }
             Command::SetField { name, value } => self.set_field(&name, value),
             Command::PressField { name } => self.press_field(&name),
+
+            Command::AddFilter {
+                source,
+                kind,
+                label,
+            } => {
+                let kind = self.known_kind(&kind)?;
+                let mut added = None;
+                self.edit(None, |model| {
+                    added = Some(model.add_filter(source, &label, &kind)?);
+                    Ok(())
+                })?;
+                if let Some(filter) = added {
+                    self.open_form(Target::Filter(source, filter));
+                }
+                Ok(())
+            }
+            Command::RemoveFilter { source, filter } => {
+                self.edit(None, |model| model.remove_filter(source, filter))
+            }
+            Command::MoveFilterUp { source, filter } => {
+                self.edit(None, |model| model.move_filter_up(source, filter))
+            }
+            Command::SetFilterEnabled { source, filter, on } => {
+                self.edit(None, |model| model.set_filter_enabled(source, filter, on))
+            }
+            Command::SetTransition { kind, duration_ms } => {
+                let kind = self.known_kind(&kind)?;
+                self.edit(None, |model| {
+                    let old = model.transition();
+                    let settings = if old.kind == kind {
+                        old.settings.clone()
+                    } else {
+                        Map::new()
+                    };
+                    model.set_transition(Transition {
+                        kind,
+                        duration_ms,
+                        settings,
+                    })
+                })
+            }
 
             Command::AddGlobalAudio { kind, label } => {
                 let kind = self.known_kind(&kind)?;
@@ -256,6 +364,13 @@ impl App {
             }
             Command::SetMuted { source, on } => {
                 self.edit(None, |model| model.set_muted(source, on))
+            }
+            Command::SetSyncOffset { source, ms } => {
+                let key = format!("offset {}", source.0);
+                self.edit(Some(key), |model| model.set_sync_offset(source, ms))
+            }
+            Command::SetMonitored { source, on } => {
+                self.edit(None, |model| model.set_monitored(source, on))
             }
 
             Command::Undo => {
@@ -349,7 +464,7 @@ impl App {
             self.deselect();
         }
         if let Some(form) = &self.form
-            && !self.model.sources().contains_key(&form.source)
+            && form.target.live(&self.engine).is_none()
         {
             self.form = None;
         }
@@ -364,7 +479,7 @@ impl App {
             self.last_edit = None;
             self.model_changed();
             if let Some(form) = &self.form {
-                self.open_form(form.source);
+                self.open_form(form.target);
             }
         }
     }
@@ -391,8 +506,9 @@ impl App {
         };
         self.editing = layout;
         self.selected = Some(item);
-        if self.form.as_ref().is_none_or(|form| form.source != source) {
-            self.open_form(source);
+        let target = Target::Source(source);
+        if self.form.as_ref().is_none_or(|form| form.target != target) {
+            self.open_form(target);
         }
     }
 
@@ -448,24 +564,22 @@ impl App {
         })
     }
 
-    fn open_form(&mut self, source: SourceId) {
-        self.form = self
-            .engine
-            .source(source)
+    fn open_form(&mut self, target: Target) {
+        self.form = target
+            .live(&self.engine)
             .and_then(obs::Source::properties)
-            .map(|properties| Form { source, properties });
+            .map(|properties| Form { target, properties });
     }
 
     fn set_field(&mut self, name: &str, value: Value) -> Outcome {
-        let Some(source) = self.form.as_ref().map(|form| form.source) else {
+        let Some(target) = self.form.as_ref().map(|form| form.target) else {
             return Ok(());
         };
-        let key = format!("field {} {name}", source.0);
-        self.edit(Some(key), |model| {
-            let settings = model.sources().get(&source).map(|s| s.settings.clone());
-            let mut settings = settings.ok_or(ModelError::NoSource)?;
+        self.edit(Some(format!("field {target:?} {name}")), |model| {
+            let settings = target.settings(model).ok_or(ModelError::NoSource)?;
+            let mut settings = settings.clone();
             settings.insert(name.into(), value);
-            model.set_source_settings(source, settings)
+            target.set_settings(model, settings)
         })?;
         self.form_reacts(|form, source| form.changed(name, &source.settings()));
         Ok(())
@@ -479,15 +593,15 @@ impl App {
     /// Lets the plugin react to its form, and takes over what it changed.
     fn form_reacts(&mut self, react: impl FnOnce(&Properties, &obs::Source) -> bool) {
         let Some(form) = &self.form else { return };
-        let Some(source) = self.engine.source(form.source) else {
+        let Some(source) = form.target.live(&self.engine) else {
             return;
         };
         react(&form.properties, source);
         let settings = serde_json::from_str::<Map<String, Value>>(&source.settings().to_json());
-        let id = form.source;
+        let target = form.target;
         if let Ok(settings) = settings
-            && self.model.sources().get(&id).map(|s| &s.settings) != Some(&settings)
-            && self.model.set_source_settings(id, settings).is_ok()
+            && target.settings(&self.model) != Some(&settings)
+            && target.set_settings(&mut self.model, settings).is_ok()
         {
             self.model_changed();
         }

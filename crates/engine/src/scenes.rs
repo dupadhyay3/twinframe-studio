@@ -1,7 +1,11 @@
 use std::collections::{BTreeMap, btree_map::Entry};
 
-use obs::{Canvas, Data, Meter, Obs, Placement};
-use twinframe_core::{Collection, Item, ItemId, Layout, Scene, SceneId, Source, SourceId};
+use obs::{Canvas, Data, Meter, Obs, Placement, Show};
+use serde_json::{Map, Value};
+use twinframe_core::{
+    Collection, Filter, FilterId, Item, ItemId, Layout, Scene, SceneId, Source, SourceId,
+    Transition,
+};
 
 /// The `libobs` objects for a scene collection, with the values they were given.
 #[derive(Debug, Default)]
@@ -10,7 +14,16 @@ pub(crate) struct Scenes {
     scenes: BTreeMap<SceneId, LiveScene>,
     global_audio: Vec<SourceId>,
     sources: BTreeMap<SourceId, LiveSource>,
+    /// One for each canvas; `None` for a cut or a missing plugin.
+    transition: Option<LiveTransition>,
     shown: Option<SceneId>,
+}
+
+#[derive(Debug)]
+struct LiveTransition {
+    kind: String,
+    settings: Map<String, Value>,
+    sources: [obs::Source; 2],
 }
 
 #[derive(Debug)]
@@ -39,6 +52,13 @@ struct LiveItem {
 struct LiveSource {
     model: Source,
     meter: Option<Meter>,
+    filters: Vec<LiveFilter>,
+    source: obs::Source,
+}
+
+#[derive(Debug)]
+struct LiveFilter {
+    model: Filter,
     source: obs::Source,
 }
 
@@ -72,13 +92,21 @@ impl Scenes {
             live.apply(scene, &self.sources);
         }
 
+        self.apply_transition(core, model.transition());
         let current = model.current().id;
         if self.shown != Some(current) {
-            let [horizontal, vertical] = canvases;
-            core.show_together(&[
-                (horizontal, self.scene(current, Layout::Horizontal)),
-                (vertical, self.scene(current, Layout::Vertical)),
-            ]);
+            let duration = model.transition().duration_ms;
+            let show = Layout::ALL.map(|layout| Show {
+                canvas: &canvases[layout as usize],
+                scene: self.scene(current, layout),
+                // The first scene appears at once.
+                transition: self
+                    .transition
+                    .as_ref()
+                    .filter(|_| self.shown.is_some())
+                    .map(|live| (&live.sources[layout as usize], duration)),
+            });
+            core.show_together(&show);
             self.shown = Some(current);
         }
         self.apply_global_audio(core, model);
@@ -89,8 +117,54 @@ impl Scenes {
             .retain(|id, _| model.sources().contains_key(id));
     }
 
-    pub(crate) fn clear(&mut self, core: &Obs, [horizontal, vertical]: &[Canvas; 2]) {
-        core.show_together(&[(horizontal, None), (vertical, None)]);
+    /// The first of the two transitions, for its properties.
+    pub(crate) fn transition(&self) -> Option<&obs::Source> {
+        self.transition.as_ref().map(|live| &live.sources[0])
+    }
+
+    pub(crate) fn filter(&self, source: SourceId, filter: FilterId) -> Option<&obs::Source> {
+        let mut filters = self.sources.get(&source)?.filters.iter();
+        filters
+            .find(|live| live.model.id == filter)
+            .map(|live| &live.source)
+    }
+
+    fn apply_transition(&mut self, core: &Obs, model: &Transition) {
+        if model.kind == Transition::CUT {
+            self.transition = None;
+            return;
+        }
+        match &mut self.transition {
+            Some(live) if live.kind == model.kind => {
+                if live.settings != model.settings {
+                    for source in &live.sources {
+                        source.reset(&data(&model.settings));
+                    }
+                    live.settings.clone_from(&model.settings);
+                }
+            }
+            _ => {
+                let new = |name| {
+                    obs::Source::new_private(core, &model.kind, name, &data(&model.settings))
+                };
+                self.transition =
+                    new("Horizontal")
+                        .zip(new("Vertical"))
+                        .map(|(horizontal, vertical)| LiveTransition {
+                            kind: model.kind.clone(),
+                            settings: model.settings.clone(),
+                            sources: [horizontal, vertical],
+                        });
+            }
+        }
+    }
+
+    pub(crate) fn clear(&mut self, core: &Obs, canvases: &[Canvas; 2]) {
+        core.show_together(&canvases.each_ref().map(|canvas| Show {
+            canvas,
+            scene: None,
+            transition: None,
+        }));
         for channel in 1..=Collection::MAX_GLOBAL_AUDIO as u32 {
             core.set_global_audio(channel, None);
         }
@@ -100,7 +174,7 @@ impl Scenes {
     fn apply_sources(&mut self, core: &Obs, model: &Collection) {
         for (&id, source) in model.sources() {
             if let Some(live) = self.sources.get_mut(&id) {
-                live.apply(source);
+                live.apply(core, source);
             } else if let Some(live) = LiveSource::new(core, source) {
                 self.sources.insert(id, live);
             }
@@ -123,11 +197,14 @@ impl LiveSource {
     /// Returns `None` if the plugin of this source is missing. The model keeps
     /// the source, so it works again when the plugin is back.
     fn new(core: &Obs, model: &Source) -> Option<Self> {
-        let source = obs::Source::new(core, &model.kind, &model.name, &data(model))?;
+        let source = obs::Source::new(core, &model.kind, &model.name, &data(&model.settings))?;
         source.set_volume(model.volume);
         source.set_muted(model.muted);
+        source.set_sync_offset(model.sync_offset_ms);
+        source.set_monitored(model.monitored);
         Some(Self {
             model: model.clone(),
+            filters: live_filters(core, &source, &model.filters),
             meter: source
                 .has_audio()
                 .then(|| Meter::new(core, &source))
@@ -136,7 +213,7 @@ impl LiveSource {
         })
     }
 
-    fn apply(&mut self, model: &Source) {
+    fn apply(&mut self, core: &Obs, model: &Source) {
         if self.model == *model {
             return;
         }
@@ -144,7 +221,7 @@ impl LiveSource {
             self.source.set_name(&model.name);
         }
         if self.model.settings != model.settings {
-            self.source.reset(&data(model));
+            self.source.reset(&data(&model.settings));
         }
         if self.model.volume != model.volume {
             self.source.set_volume(model.volume);
@@ -152,8 +229,63 @@ impl LiveSource {
         if self.model.muted != model.muted {
             self.source.set_muted(model.muted);
         }
+        if self.model.sync_offset_ms != model.sync_offset_ms {
+            self.source.set_sync_offset(model.sync_offset_ms);
+        }
+        if self.model.monitored != model.monitored {
+            self.source.set_monitored(model.monitored);
+        }
+        if self.model.filters != model.filters {
+            self.apply_filters(core, &model.filters);
+        }
         self.model = model.clone();
     }
+}
+
+impl LiveSource {
+    fn apply_filters(&mut self, core: &Obs, model: &[Filter]) {
+        let identity = |filter: &Filter| (filter.id, filter.kind.clone());
+        let same_list = self.filters.len() == model.len()
+            && self
+                .filters
+                .iter()
+                .zip(model)
+                .all(|(live, model)| identity(&live.model) == identity(model));
+        if !same_list {
+            // Filters are few and quick to make, so the list starts again.
+            for live in self.filters.drain(..) {
+                self.source.remove_filter(&live.source);
+            }
+            self.filters = live_filters(core, &self.source, model);
+            return;
+        }
+        for (live, model) in self.filters.iter_mut().zip(model) {
+            if live.model.settings != model.settings {
+                live.source.reset(&data(&model.settings));
+            }
+            if live.model.enabled != model.enabled {
+                live.source.set_enabled(model.enabled);
+            }
+            live.model = model.clone();
+        }
+    }
+}
+
+/// Leaves out filters whose plugin is missing; the model keeps them.
+fn live_filters(core: &Obs, source: &obs::Source, model: &[Filter]) -> Vec<LiveFilter> {
+    model
+        .iter()
+        .filter_map(|model| {
+            let filter =
+                obs::Source::new_private(core, &model.kind, &model.name, &data(&model.settings))?;
+            filter.set_enabled(model.enabled);
+            source.add_filter(&filter);
+            Some(LiveFilter {
+                model: model.clone(),
+                source: filter,
+            })
+        })
+        .collect()
 }
 
 impl LiveScene {
@@ -248,8 +380,8 @@ fn placement(item: &Item) -> Placement {
     }
 }
 
-fn data(source: &Source) -> Data {
-    serde_json::to_string(&source.settings)
+fn data(settings: &Map<String, Value>) -> Data {
+    serde_json::to_string(settings)
         .ok()
         .and_then(|json| Data::from_json(&json))
         .unwrap_or_default()

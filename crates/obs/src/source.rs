@@ -1,4 +1,7 @@
-use std::ptr::{self, NonNull};
+use std::{
+    ffi::c_char,
+    ptr::{self, NonNull},
+};
 
 use crate::{Data, Obs, c_text, from_c};
 
@@ -7,6 +10,15 @@ use crate::{Data, Obs, c_text, from_c};
 pub struct Source {
     raw: NonNull<obs_sys::obs_source_t>,
     core: Obs,
+}
+
+/// A type of filter or transition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kind {
+    pub id: String,
+    /// In the interface language.
+    pub name: String,
+    flags: u32,
 }
 
 impl Source {
@@ -30,6 +42,58 @@ impl Source {
             raw: NonNull::new(raw)?,
             core: core.clone(),
         })
+    }
+
+    /// Creates a filter or transition, which plugins do not see in their lists.
+    pub fn new_private(core: &Obs, kind: &str, name: &str, settings: &Data) -> Option<Self> {
+        if !core.has_source_kind(kind) {
+            return None;
+        }
+        let (kind, name) = (c_text(kind), c_text(name));
+        // SAFETY: the core is running and `libobs` copies the strings and settings.
+        let raw = unsafe {
+            obs_sys::obs_source_create_private(kind.as_ptr(), name.as_ptr(), settings.as_ptr())
+        };
+        Some(Self {
+            raw: NonNull::new(raw)?,
+            core: core.clone(),
+        })
+    }
+
+    /// Adds a filter that is applied after the others.
+    pub fn add_filter(&self, filter: &Self) {
+        // SAFETY: both are alive, and `libobs` takes its own reference.
+        unsafe { obs_sys::obs_source_filter_add(self.as_ptr(), filter.as_ptr()) }
+    }
+
+    pub fn remove_filter(&self, filter: &Self) {
+        // SAFETY: both are alive.
+        unsafe { obs_sys::obs_source_filter_remove(self.as_ptr(), filter.as_ptr()) }
+    }
+
+    /// Turns a filter on or off.
+    pub fn set_enabled(&self, enabled: bool) {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_set_enabled(self.as_ptr(), enabled) }
+    }
+
+    /// Plays the sound later, or earlier if negative.
+    pub fn set_sync_offset(&self, ms: i32) {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_set_sync_offset(self.as_ptr(), i64::from(ms) * 1_000_000) }
+    }
+
+    /// Also plays the sound on this computer.
+    pub fn set_monitored(&self, on: bool) {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_set_monitoring_enabled(self.as_ptr(), on) }
+    }
+
+    /// Whether `libobs` lets this type of filter work on the source.
+    pub fn accepts(&self, filter: &Kind) -> bool {
+        // SAFETY: the source is alive.
+        let flags = unsafe { obs_sys::obs_source_get_output_flags(self.as_ptr()) };
+        accepts(flags, filter.flags)
     }
 
     /// Changes the given settings and keeps the others.
@@ -127,6 +191,36 @@ impl Obs {
         unsafe { from_c(obs_sys::obs_source_get_display_name(kind.as_ptr())) }
     }
 
+    /// The filter types that loaded modules offer.
+    pub fn filter_kinds(&self) -> Vec<Kind> {
+        // SAFETY: the function only writes a pointer to a constant string.
+        self.kinds(|index, id| unsafe { obs_sys::obs_enum_filter_types(index, id) })
+    }
+
+    /// The transition types that loaded modules offer.
+    pub fn transition_kinds(&self) -> Vec<Kind> {
+        // SAFETY: the function only writes a pointer to a constant string.
+        self.kinds(|index, id| unsafe { obs_sys::obs_enum_transition_types(index, id) })
+    }
+
+    fn kinds(&self, list: impl Fn(usize, *mut *const c_char) -> bool) -> Vec<Kind> {
+        const HIDDEN: u32 = obs_sys::OBS_SOURCE_CAP_DISABLED
+            | obs_sys::OBS_SOURCE_CAP_OBSOLETE
+            | obs_sys::OBS_SOURCE_DEPRECATED;
+        let mut kinds = Vec::new();
+        let mut id = ptr::null();
+        while list(kinds.len(), &mut id) {
+            // SAFETY: the core is running and `id` was just set. The text is copied.
+            let (flags, id) = unsafe { (obs_sys::obs_get_source_output_flags(id), from_c(id)) };
+            kinds.push((flags & HIDDEN == 0).then(|| Kind {
+                name: self.source_kind_name(&id),
+                flags,
+                id,
+            }));
+        }
+        kinds.into_iter().flatten().collect()
+    }
+
     /// Plays a source in every scene, on a main canvas channel from 1 to 6.
     /// `None` empties the channel.
     pub fn set_global_audio(&self, channel: u32, source: Option<&Source>) {
@@ -134,5 +228,34 @@ impl Obs {
         let source = source.map_or(ptr::null_mut(), Source::as_ptr);
         // SAFETY: the core is running; the channel takes its own reference.
         unsafe { obs_sys::obs_set_output_source(channel, source) }
+    }
+}
+
+/// The same rule as `filter_compatible` in `libobs`.
+fn accepts(source: u32, filter: u32) -> bool {
+    const ASYNC: u32 = obs_sys::OBS_SOURCE_ASYNC;
+    const VIDEO: u32 = obs_sys::OBS_SOURCE_VIDEO;
+    const AUDIO: u32 = obs_sys::OBS_SOURCE_AUDIO;
+    let mut needs = filter & (ASYNC | VIDEO | AUDIO);
+    if needs & (AUDIO | VIDEO) == AUDIO {
+        needs &= !ASYNC;
+    }
+    source & needs == needs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::accepts;
+    use obs_sys::{
+        OBS_SOURCE_ASYNC as ASYNC, OBS_SOURCE_AUDIO as AUDIO, OBS_SOURCE_VIDEO as VIDEO,
+    };
+
+    #[test]
+    fn filters_need_a_fitting_source() {
+        assert!(accepts(VIDEO, VIDEO));
+        assert!(accepts(VIDEO | AUDIO, AUDIO | ASYNC));
+        assert!(!accepts(AUDIO, VIDEO));
+        assert!(!accepts(VIDEO, VIDEO | ASYNC));
+        assert!(accepts(VIDEO | ASYNC, VIDEO | ASYNC));
     }
 }

@@ -8,7 +8,7 @@ mod scenes;
 use std::path::{Path, PathBuf};
 
 use obs::{Canvas, Obs, VideoError, VideoSettings};
-use twinframe_core::{Collection, Layout, SceneId, Settings, SourceId};
+use twinframe_core::{Collection, FilterId, Layout, SceneId, Settings, SourceId};
 
 pub use kinds::{Category, SourceChoice, source_choices};
 pub use outputs::{OutputError, OutputId, OutputState, OutputStatus};
@@ -91,6 +91,15 @@ impl Engine {
     /// The live source, for its properties and picture size.
     pub fn source(&self, id: SourceId) -> Option<&obs::Source> {
         self.scenes.source(id)
+    }
+
+    pub fn filter(&self, source: SourceId, filter: FilterId) -> Option<&obs::Source> {
+        self.scenes.filter(source, filter)
+    }
+
+    /// The transition between scenes, for its properties. `None` for a cut.
+    pub fn transition(&self) -> Option<&obs::Source> {
+        self.scenes.transition()
     }
 
     /// The `libobs` scene of one layout.

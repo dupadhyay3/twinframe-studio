@@ -51,6 +51,10 @@ id!(
     /// Identifies one use of a source in a layout.
     ItemId
 );
+id!(
+    /// Identifies a filter of a source.
+    FilterId
+);
 
 /// A rectangle in canvas pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -108,6 +112,52 @@ pub struct Source {
     pub volume: f32,
     #[serde(default)]
     pub muted: bool,
+    /// From first to last.
+    #[serde(default)]
+    pub filters: Vec<Filter>,
+    /// Delays the sound, or plays it earlier if negative (AUD-04).
+    #[serde(default)]
+    pub sync_offset_ms: i32,
+    /// Whether the user hears it too (AUD-04).
+    #[serde(default)]
+    pub monitored: bool,
+}
+
+/// Changes the picture or sound of a source (VID-02, AUD-03).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Filter {
+    pub id: FilterId,
+    pub name: String,
+    /// The `libobs` filter type.
+    pub kind: String,
+    #[serde(default)]
+    pub settings: Map<String, Value>,
+    pub enabled: bool,
+}
+
+/// How one scene becomes the next (VID-03).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Transition {
+    /// The `libobs` transition type, or `CUT`.
+    pub kind: String,
+    pub duration_ms: u32,
+    #[serde(default)]
+    pub settings: Map<String, Value>,
+}
+
+impl Transition {
+    /// Shows the next scene at once.
+    pub const CUT: &'static str = "cut_transition";
+}
+
+impl Default for Transition {
+    fn default() -> Self {
+        Self {
+            kind: "fade_transition".into(),
+            duration_ms: 300,
+            settings: Map::new(),
+        }
+    }
 }
 
 fn full_volume() -> f32 {
@@ -185,6 +235,8 @@ pub struct Collection {
     /// Desktop sound and microphones, heard in every scene (AUD-02).
     #[serde(default)]
     global_audio: Vec<SourceId>,
+    #[serde(default)]
+    transition: Transition,
     current: SceneId,
     next_id: u64,
 }
@@ -201,6 +253,7 @@ impl Default for Collection {
             }],
             sources: BTreeMap::new(),
             global_audio: Vec::new(),
+            transition: Transition::default(),
             current: id,
             next_id: 2,
         }
@@ -330,6 +383,9 @@ impl Collection {
                 settings,
                 volume: full_volume(),
                 muted: false,
+                filters: Vec::new(),
+                sync_offset_ms: 0,
+                monitored: false,
             },
         );
         Ok(id)
@@ -434,6 +490,9 @@ impl Collection {
         }
         let mut copy = self.sources[&old].clone();
         copy.name = self.free_source_name(copy.name, None);
+        for filter in &mut copy.filters {
+            filter.id = FilterId(self.new_id());
+        }
         let id = SourceId(self.new_id());
         self.sources.insert(id, copy);
         self.scene_mut(scene)?.group_mut(layout).items[index].source = id;
@@ -541,6 +600,100 @@ impl Collection {
 
     /// Repairs what a damaged or hand-edited file could break. Returns whether
     /// the collection can be used.
+    pub fn set_sync_offset(&mut self, id: SourceId, ms: i32) -> Result<(), ModelError> {
+        if !(-950..=20_000).contains(&ms) {
+            return Err(ModelError::InvalidValue);
+        }
+        self.source_mut(id)?.sync_offset_ms = ms;
+        Ok(())
+    }
+
+    pub fn set_monitored(&mut self, id: SourceId, on: bool) -> Result<(), ModelError> {
+        self.source_mut(id)?.monitored = on;
+        Ok(())
+    }
+
+    /// Adds a filter after the others.
+    pub fn add_filter(
+        &mut self,
+        source: SourceId,
+        name: &str,
+        kind: &str,
+    ) -> Result<FilterId, ModelError> {
+        let id = FilterId(self.new_id());
+        let filters = &mut self.source_mut(source)?.filters;
+        let name = free_name(clean_name(name)?, |name| {
+            filters.iter().any(|filter| filter.name == name)
+        });
+        filters.push(Filter {
+            id,
+            name,
+            kind: kind.into(),
+            settings: Map::new(),
+            enabled: true,
+        });
+        Ok(id)
+    }
+
+    pub fn remove_filter(&mut self, source: SourceId, filter: FilterId) -> Result<(), ModelError> {
+        self.filter_mut(source, filter)?;
+        self.source_mut(source)?.filters.retain(|f| f.id != filter);
+        Ok(())
+    }
+
+    /// Moves a filter to the place before it.
+    pub fn move_filter_up(&mut self, source: SourceId, filter: FilterId) -> Result<(), ModelError> {
+        let filters = &mut self.source_mut(source)?.filters;
+        let index = filters.iter().position(|f| f.id == filter);
+        let index = index.ok_or(ModelError::NoSource)?;
+        filters.swap(index, index.saturating_sub(1));
+        Ok(())
+    }
+
+    pub fn set_filter_enabled(
+        &mut self,
+        source: SourceId,
+        filter: FilterId,
+        on: bool,
+    ) -> Result<(), ModelError> {
+        self.filter_mut(source, filter)?.enabled = on;
+        Ok(())
+    }
+
+    pub fn set_filter_settings(
+        &mut self,
+        source: SourceId,
+        filter: FilterId,
+        settings: Map<String, Value>,
+    ) -> Result<(), ModelError> {
+        self.filter_mut(source, filter)?.settings = settings;
+        Ok(())
+    }
+
+    fn filter_mut(
+        &mut self,
+        source: SourceId,
+        filter: FilterId,
+    ) -> Result<&mut Filter, ModelError> {
+        let filters = &mut self.source_mut(source)?.filters;
+        filters
+            .iter_mut()
+            .find(|f| f.id == filter)
+            .ok_or(ModelError::NoSource)
+    }
+
+    pub fn transition(&self) -> &Transition {
+        &self.transition
+    }
+
+    pub fn set_transition(&mut self, transition: Transition) -> Result<(), ModelError> {
+        if !(50..=20_000).contains(&transition.duration_ms) {
+            return Err(ModelError::InvalidValue);
+        }
+        self.transition = transition;
+        Ok(())
+    }
+
     pub(crate) fn repair(&mut self) -> bool {
         let sources = &self.sources;
         for scene in &mut self.scenes {
@@ -568,6 +721,11 @@ impl Collection {
                 items.chain([scene.id.0])
             })
             .chain(self.sources.keys().map(|id| id.0))
+            .chain(
+                self.sources
+                    .values()
+                    .flat_map(|source| source.filters.iter().map(|filter| filter.id.0)),
+            )
             .max()
             .unwrap_or(0);
         self.next_id = self.next_id.max(highest.saturating_add(1));
@@ -878,6 +1036,26 @@ mod tests {
         assert_eq!(make(&mut collection, false), Err(ModelError::NotEmpty));
         make(&mut collection, true).unwrap();
         assert_eq!(collection.current().vertical.items.len(), 3);
+    }
+
+    #[test]
+    fn filters_belong_to_one_source() {
+        let (mut collection, scene, camera) = with_camera();
+        let source = collection.item(scene, camera).unwrap().1.source;
+        let key = collection.add_filter(source, "Key", "chroma_key").unwrap();
+        let crop = collection.add_filter(source, "Crop", "crop").unwrap();
+        collection.move_filter_up(source, crop).unwrap();
+        collection.link(scene, camera).unwrap();
+        let copy = collection.unlink(scene, camera).unwrap();
+        let names = |collection: &Collection, id| -> Vec<String> {
+            let filters = &collection.sources()[&id].filters;
+            filters.iter().map(|f| f.name.clone()).collect()
+        };
+        assert_eq!(names(&collection, copy), ["Crop", "Key"]);
+        collection.remove_filter(source, key).unwrap();
+        assert_eq!(names(&collection, source), ["Crop"]);
+        assert_eq!(names(&collection, copy).len(), 2);
+        assert!(collection.remove_filter(copy, crop).is_err(), "new IDs");
     }
 
     #[test]

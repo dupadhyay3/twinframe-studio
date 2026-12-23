@@ -24,3 +24,4 @@ Technical choices made during development, newest last. `requirements.md` still 
 | 18 | The `keyring` crate keeps stream keys: Windows Credential Manager, macOS Keychain, and the kernel key store on Linux | Keys never reach a file or log. A failed command is not logged, because its text can hold a key |
 | 19 | Undo keeps copies of the whole collection and never changes the scene on air | Simple and safe; collections are small |
 | 20 | Files are written on their own thread, one second after a change | A slow disk must not freeze the window (UI-14). Damaged files are renamed, not overwritten |
+| 21 | Each canvas has its own transition, both started in the same frame | Both layouts change together (ORI-07), and `libobs` cannot draw one transition in two sizes at once |

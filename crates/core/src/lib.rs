@@ -8,8 +8,8 @@ mod settings;
 mod store;
 
 pub use collection::{
-    Collection, Crop, Group, Item, ItemId, Layout, ModelError, Move, Rect, Scene, SceneId, Source,
-    SourceId,
+    Collection, Crop, Filter, FilterId, Group, Item, ItemId, Layout, ModelError, Move, Rect, Scene,
+    SceneId, Source, SourceId, Transition,
 };
 pub use edit::{Grab, ItemBox, Point, picture_rect};
 pub use history::History;

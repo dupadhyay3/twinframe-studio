@@ -16,17 +16,19 @@ use serde_json::{Map, Value, json};
 use twinframe_core::{
     Collection, Destination, Layout,
     Layout::{Horizontal, Vertical},
-    OutputMode, Rect, Service, Settings,
+    OutputMode, Rect, Service, Settings, Transition,
 };
 use twinframe_engine::{Engine, OutputId, OutputState, source_choices};
 
 const RED: u32 = 0xFF00_00FF;
 const GREEN: u32 = 0xFF00_FF00;
 const BLUE: u32 = 0xFFFF_0000;
-const MODULES: [&str; 5] = [
+const MODULES: [&str; 7] = [
     "image-source",
     "obs-ffmpeg",
+    "obs-filters",
     "obs-outputs",
+    "obs-transitions",
     "obs-x264",
     "rtmp-services",
 ];
@@ -56,6 +58,12 @@ fn records_and_streams_both_layouts() {
         .add_source(scene, Horizontal, "Tone", "ffmpeg_source", object(media))
         .unwrap();
     model.link(scene, item).unwrap();
+    // The filter doubles the sound, up to the level that the checks expect.
+    let tone = model.item(scene, item).unwrap().1.source;
+    let gain = model.add_filter(tone, "Gain", "gain_filter").unwrap();
+    model
+        .set_filter_settings(tone, gain, object(json!({"db": 6.02})))
+        .unwrap();
     let second = model.add_scene("Second").unwrap();
     engine.apply(&model);
 
@@ -93,6 +101,15 @@ fn records_and_streams_both_layouts() {
     add_colour(&mut model, second, Vertical, BLUE);
     engine.apply(&model);
     states.extend(wait(&mut engine, Duration::from_secs(2)));
+    // Back again, without the fade.
+    let cut = Transition {
+        kind: Transition::CUT.into(),
+        ..Transition::default()
+    };
+    model.set_transition(cut).unwrap();
+    model.select(scene).unwrap();
+    engine.apply(&model);
+    states.extend(wait(&mut engine, Duration::from_secs(1)));
 
     for id in [1, 2] {
         assert!(states.contains(&(OutputId::Stream(id), OutputState::Running)));
@@ -129,7 +146,9 @@ fn records_and_streams_both_layouts() {
     for files in [&recordings[..], &streams[..]] {
         for ((file, size), first) in files.iter().zip(sizes).zip(colours) {
             assert_eq!(video_size(file), size, "{}", file.display());
-            assert_colour(file, 1, first);
+            let colours = frame_colours(file);
+            assert_colour(file, colours[30], first);
+            assert_colour(file, colours[colours.len() - 1], first);
             assert_tone_once(file);
         }
     }
@@ -138,9 +157,10 @@ fn records_and_streams_both_layouts() {
     let [a, b] = [0, 1].map(|index| blue_from(&recordings[index]));
     assert!((a - b).abs() < 0.1, "switched at {a} s and {b} s");
     for (file, picture) in recordings.iter().zip([a, b]) {
+        // The fade makes the sound silent a little before its end.
         let sound = silent_from(file);
         assert!(
-            (picture - sound).abs() < 0.2,
+            (picture - sound).abs() < 0.25,
             "picture at {picture} s, sound at {sound} s"
         );
     }
@@ -231,12 +251,12 @@ fn server(port: u16, file: &Path) -> Server {
     Server(child)
 }
 
-/// Ten seconds of a 440 Hz tone at a quarter of full volume, in stereo.
+/// Ten seconds of a 440 Hz tone at an eighth of full volume, in stereo.
 fn write_tone(path: &Path) {
     const RATE: u32 = 48_000;
     let samples: Vec<u8> = (0..RATE * 10)
         .flat_map(|index| {
-            let value = (index as f32 * 440.0 * TAU / RATE as f32).sin() * 0.25;
+            let value = (index as f32 * 440.0 * TAU / RATE as f32).sin() * 0.125;
             let bytes = ((value * f32::from(i16::MAX)) as i16).to_le_bytes();
             [bytes, bytes].concat()
         })
@@ -306,8 +326,7 @@ fn frame_colours(file: &Path) -> Vec<[u8; 3]> {
     pixels.as_chunks().0.to_vec()
 }
 
-fn assert_colour(file: &Path, second: usize, wanted: [u8; 3]) {
-    let colour = frame_colours(file)[second * 30];
+fn assert_colour(file: &Path, colour: [u8; 3], wanted: [u8; 3]) {
     let close = colour.iter().zip(wanted).all(|(&a, b)| a.abs_diff(b) < 12);
     assert!(close, "{}: {colour:?}, wanted {wanted:?}", file.display());
 }

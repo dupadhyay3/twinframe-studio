@@ -21,6 +21,13 @@ QtObject {
     property var message: null
     property var form: null
     property var formValues: ({})
+    property var about: null
+    property var transition: ({
+            kind: "",
+            durationMs: 300,
+            choices: [],
+            hasForm: false
+        })
     property var savedKeys: []
     property var settings: ({
             mode: "horizontal",

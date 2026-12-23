@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Layouts
 
 Section {
     id: root
@@ -18,7 +19,11 @@ Section {
     }
 
     ListView {
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: change.top
+        anchors.bottomMargin: 6
         clip: true
         model: Backend.scenes.length
         boundsBehavior: Flickable.StopAtBounds
@@ -71,6 +76,48 @@ Section {
                 help: "Delete this scene"
                 onClicked: root.removeRequested(row.scene)
             }
+        }
+    }
+
+    // How one scene becomes the next (VID-03).
+    RowLayout {
+        id: change
+
+        function send(kind: string, duration: int): void {
+            Backend.run("setTransition", {
+                kind: kind,
+                durationMs: duration
+            });
+        }
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        spacing: 4
+
+        Choice {
+            Layout.fillWidth: true
+            options: Backend.transition.choices
+            value: Backend.transition.kind
+            Accessible.name: "Change between scenes"
+            onChosen: value => change.send(value, Backend.transition.durationMs)
+        }
+
+        NumberField {
+            Layout.preferredWidth: 52
+            visible: Backend.transition.hasForm
+            number: Backend.transition.durationMs
+            minimum: 50
+            maximum: 20000
+            Accessible.name: "Time of the change in milliseconds"
+            onEntered: number => change.send(Backend.transition.kind, Math.round(number))
+        }
+
+        IconButton {
+            visible: Backend.transition.hasForm
+            iconName: "settings"
+            help: "Settings of this change"
+            onClicked: Backend.run("openTransition")
         }
     }
 }

@@ -14,7 +14,7 @@ mod source;
 mod stats;
 mod video;
 
-pub use canvas::Canvas;
+pub use canvas::{Canvas, Show};
 pub use context::{Obs, StartupError, Version};
 pub use data::Data;
 pub use display::{Display, NativeWindow, Outline, Viewport, fit};
@@ -24,7 +24,7 @@ pub use module::PluginError;
 pub use output::{Output, OutputEvent, StopReason};
 pub use properties::{Field, FieldKind, ListValue, PathKind, Properties, TextKind};
 pub use scene::{Item, Placement, Scene};
-pub use source::Source;
+pub use source::{Kind, Source};
 pub use stats::{CpuMeter, dated_file_name, memory_use};
 pub use video::{VideoError, VideoSettings};
 

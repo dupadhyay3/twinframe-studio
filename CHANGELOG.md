@@ -17,6 +17,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Edit each layout on its own: add, link, lock, hide and reorder sources, move and resize them with the mouse, and undo any change (ORI-02 to ORI-05, EDT-01 to EDT-04, EDT-10, EDT-11, SRC-07).
 - Make a vertical layout from the horizontal one with one click (ORI-06, EDT-08).
 - Settings for channels, quality, frame rate, recording folder and replay, plus scene collections and profiles. Stream keys stay in the system's password store (ORI-01, ORI-09, OUT-04, OUT-05, OUT-08, SRC-01, UX-03).
+- Filters for pictures and sound, such as chroma key, colour correction and noise suppression (AUD-03, VID-02).
+- Choose how scenes change, for example with a fade, and how long it takes. Both layouts change together (ORI-07, VID-03).
+- Listen to a source yourself, and delay its sound to match the picture (AUD-04).
 - A short setup when the app first starts (UI-02).
 - Processor, memory and late frames in the status bar (UX-10).
 - Docks from OBS plugins, beside the main screen. Plugins can switch scenes and start or stop outputs (PLG-00, PLG-02, PLG-10).

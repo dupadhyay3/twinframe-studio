@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde_json::Value;
-use twinframe_core::{Crop, ItemId, Layout, Move, Rect, SceneId, Settings, SourceId};
+use twinframe_core::{Crop, FilterId, ItemId, Layout, Move, Rect, SceneId, Settings, SourceId};
 
 /// What the interface can ask for. `ui/Backend.qml` sends these as JSON.
 #[derive(Debug, Deserialize)]
@@ -98,6 +98,11 @@ pub enum Command {
     OpenForm {
         source: SourceId,
     },
+    OpenFilter {
+        source: SourceId,
+        filter: FilterId,
+    },
+    OpenTransition,
     CloseForm,
     SetField {
         name: String,
@@ -105,6 +110,29 @@ pub enum Command {
     },
     PressField {
         name: String,
+    },
+
+    AddFilter {
+        source: SourceId,
+        kind: String,
+        label: String,
+    },
+    RemoveFilter {
+        source: SourceId,
+        filter: FilterId,
+    },
+    MoveFilterUp {
+        source: SourceId,
+        filter: FilterId,
+    },
+    SetFilterEnabled {
+        source: SourceId,
+        filter: FilterId,
+        on: bool,
+    },
+    SetTransition {
+        kind: String,
+        duration_ms: u32,
     },
 
     AddGlobalAudio {
@@ -119,6 +147,15 @@ pub enum Command {
         volume: f32,
     },
     SetMuted {
+        source: SourceId,
+        on: bool,
+    },
+
+    SetSyncOffset {
+        source: SourceId,
+        ms: i32,
+    },
+    SetMonitored {
         source: SourceId,
         on: bool,
     },

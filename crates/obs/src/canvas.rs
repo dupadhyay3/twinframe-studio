@@ -1,6 +1,6 @@
 use std::{ffi::c_void, ptr, ptr::NonNull};
 
-use crate::{Obs, Scene, VideoSettings, c_text};
+use crate::{Obs, Scene, Source, VideoSettings, c_text};
 
 /// A picture that scenes are drawn on. Every canvas adds to the same audio mix.
 #[derive(Debug)]
@@ -39,45 +39,83 @@ impl Obs {
     }
 
     /// Changes the scene of several canvases in the same frame (ORI-07).
-    pub fn show_together(&self, scenes: &[(&Canvas, Option<&Scene>)]) {
-        let change: Vec<_> = scenes
+    pub fn show_together(&self, shows: &[Show]) {
+        let changes: Vec<_> = shows
             .iter()
-            .map(|(canvas, scene)| {
-                // SAFETY: both are alive, and `show` releases these references.
+            .map(|show| {
+                let source =
+                    |source: Option<&Source>| source.map_or(ptr::null_mut(), Source::as_ptr);
+                // SAFETY: all are alive, and `change` releases these references.
                 unsafe {
-                    (
-                        obs_sys::obs_canvas_get_ref(canvas.as_ptr()),
-                        obs_sys::obs_source_get_ref(
-                            scene.map_or(ptr::null_mut(), |scene| scene.source()),
+                    Change {
+                        canvas: obs_sys::obs_canvas_get_ref(show.canvas.as_ptr()),
+                        scene: obs_sys::obs_source_get_ref(
+                            show.scene.map_or(ptr::null_mut(), Scene::source),
                         ),
-                    )
+                        transition: obs_sys::obs_source_get_ref(source(
+                            show.transition.map(|(transition, _)| transition),
+                        )),
+                        duration_ms: show.transition.map_or(0, |(_, duration)| duration),
+                    }
                 }
             })
             .collect();
-        // SAFETY: `show` runs once on the graphics thread, between two frames,
+        // SAFETY: `change` runs once on the graphics thread, between two frames,
         // and frees the box.
         unsafe {
             obs_sys::obs_queue_task(
                 obs_sys::obs_task_type::OBS_TASK_GRAPHICS,
-                Some(show),
-                Box::into_raw(Box::new(change)).cast(),
+                Some(change),
+                Box::into_raw(Box::new(changes)).cast(),
                 false,
             );
         }
     }
 }
 
-type Change = Vec<(*mut obs_sys::obs_canvas_t, *mut obs_sys::obs_source_t)>;
+/// What a canvas shows next.
+#[derive(Debug, Clone, Copy)]
+pub struct Show<'a> {
+    pub canvas: &'a Canvas,
+    pub scene: Option<&'a Scene>,
+    /// The transition and its time in milliseconds, or `None` for a cut. Each
+    /// canvas needs its own transition.
+    pub transition: Option<(&'a Source, u32)>,
+}
 
-extern "C" fn show(change: *mut c_void) {
+struct Change {
+    canvas: *mut obs_sys::obs_canvas_t,
+    scene: *mut obs_sys::obs_source_t,
+    transition: *mut obs_sys::obs_source_t,
+    duration_ms: u32,
+}
+
+extern "C" fn change(changes: *mut c_void) {
     // SAFETY: `show_together` passes a box that nothing else uses.
-    let change = unsafe { Box::from_raw(change.cast::<Change>()) };
-    for (canvas, scene) in *change {
-        // SAFETY: `show_together` took these references.
+    let changes = unsafe { Box::from_raw(changes.cast::<Vec<Change>>()) };
+    for change in *changes {
+        // SAFETY: `show_together` took these references. `get_channel` returns
+        // another one.
         unsafe {
-            obs_sys::obs_canvas_set_channel(canvas, 0, scene);
-            obs_sys::obs_source_release(scene);
-            obs_sys::obs_canvas_release(canvas);
+            if change.transition.is_null() {
+                obs_sys::obs_canvas_set_channel(change.canvas, 0, change.scene);
+            } else {
+                let shown = obs_sys::obs_canvas_get_channel(change.canvas, 0);
+                if shown != change.transition {
+                    obs_sys::obs_transition_set(change.transition, shown);
+                    obs_sys::obs_canvas_set_channel(change.canvas, 0, change.transition);
+                }
+                obs_sys::obs_source_release(shown);
+                obs_sys::obs_transition_start(
+                    change.transition,
+                    obs_sys::obs_transition_mode::OBS_TRANSITION_MODE_AUTO,
+                    change.duration_ms,
+                    change.scene,
+                );
+            }
+            obs_sys::obs_source_release(change.transition);
+            obs_sys::obs_source_release(change.scene);
+            obs_sys::obs_canvas_release(change.canvas);
         }
     }
 }
