@@ -5,6 +5,7 @@ mod app;
 mod args;
 mod bridge;
 mod command;
+mod hardware_test;
 mod hotkeys;
 mod keys;
 mod log;

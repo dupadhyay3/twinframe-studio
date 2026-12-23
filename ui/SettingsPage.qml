@@ -392,6 +392,14 @@ Sheet {
                         }
                     }
 
+                    Check {
+                        text: "Weak computer: less work for each frame, with a slightly softer picture"
+                        checked: root.draft.low_end
+                        onToggled: root.change({
+                            low_end: checked
+                        })
+                    }
+
                     Row2 {
                         label: "Audio bitrate"
 

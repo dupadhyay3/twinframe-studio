@@ -112,16 +112,16 @@ impl Handlers for Session<'_> {
         };
         let message = app.message.as_ref().map(|message| message.id);
         app.tick();
+        let now = Instant::now();
+        let is_due = now >= self.statistics_due.get();
+        if is_due {
+            self.statistics_due.set(now + Duration::from_secs(1));
+            app.watch_frames();
+        }
         let changed = std::mem::take(&mut app.state_changed)
             || app.message.as_ref().map(|message| message.id) != message;
         let levels = app.levels();
-        let now = Instant::now();
-        let statistics = (now >= self.statistics_due.get())
-            .then(|| {
-                self.statistics_due.set(now + Duration::from_secs(1));
-                app.statistics()
-            })
-            .flatten();
+        let statistics = is_due.then(|| app.statistics()).flatten();
         drop(app);
 
         self.window.update_levels(&levels);

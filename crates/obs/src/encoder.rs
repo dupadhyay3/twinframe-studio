@@ -33,6 +33,12 @@ impl VideoEncoder {
         }
     }
 
+    /// The `libobs` encoder type.
+    pub fn kind(&self) -> String {
+        // SAFETY: the encoder is alive and the text is copied.
+        unsafe { from_c(obs_sys::obs_encoder_get_id(self.raw.as_ptr())) }
+    }
+
     pub fn is_active(&self) -> bool {
         // SAFETY: the encoder is alive.
         unsafe { obs_sys::obs_encoder_active(self.raw.as_ptr()) }

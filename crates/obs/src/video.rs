@@ -21,6 +21,8 @@ pub struct VideoSettings {
     pub output_width: u32,
     pub output_height: u32,
     pub fps: u32,
+    /// Scales faster, with a slightly softer picture.
+    pub fast_scaling: bool,
 }
 
 impl VideoSettings {
@@ -37,7 +39,11 @@ impl VideoSettings {
             gpu_conversion: true,
             colorspace: obs_sys::video_colorspace::VIDEO_CS_709,
             range: obs_sys::video_range_type::VIDEO_RANGE_PARTIAL,
-            scale_type: obs_sys::obs_scale_type::OBS_SCALE_BICUBIC,
+            scale_type: if self.fast_scaling {
+                obs_sys::obs_scale_type::OBS_SCALE_BILINEAR
+            } else {
+                obs_sys::obs_scale_type::OBS_SCALE_BICUBIC
+            },
             ..empty_info()
         }
     }

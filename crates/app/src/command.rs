@@ -188,6 +188,17 @@ pub enum Command {
         folder: PathBuf,
     },
     FinishSetup,
+    /// Finds settings that this computer keeps up with (UX-01).
+    StartHardwareTest,
+    /// Ends the test, and uses what it found if it is complete.
+    EndHardwareTest {
+        apply: bool,
+    },
+    /// Uses the next lighter settings from the next stream on (LOW-04).
+    UseLighterSettings,
+    PausePreviews {
+        on: bool,
+    },
 
     OpenCollection {
         name: String,

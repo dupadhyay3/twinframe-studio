@@ -9,14 +9,15 @@ use std::{
 use obs::{CpuMeter, Display, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
-    AppAction, Collection, FilterId, Grab, History, Item, ItemBox, ItemId, Layout, ModelError,
-    Point, Preferences, Rect, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored,
-    Transition, Unplaced, import_obs, load, named_file, picture_rect,
+    AppAction, Collection, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId, Layout,
+    ModelError, Point, Preferences, Rect, Settings, Shortcut, SoundAction, SourceId, StoreError,
+    Stored, Transition, Unplaced, import_obs, load, named_file, picture_rect,
 };
 use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
 
 use crate::{
     command::Command,
+    hardware_test::{self, HardwareTest},
     hotkeys::{Action, Hotkeys},
     keys, log,
     saver::{File, Saver},
@@ -34,6 +35,11 @@ pub struct App {
     // Fields drop in this order: forms and displays use the engine.
     form: Option<Form>,
     pub hotkeys: Hotkeys,
+    pub hardware_test: Option<HardwareTest>,
+    computer_watch: FrameWatch,
+    network_watch: FrameWatch,
+    /// Whether each problem was told since everything last stopped.
+    told_slow: [bool; 2],
     pub displays: Option<[Display; 2]>,
     pub engine: Engine,
 
@@ -136,6 +142,8 @@ pub struct Message {
     pub id: u64,
     pub text: String,
     pub is_error: bool,
+    /// The lighter settings that would help.
+    pub suggestion: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +161,10 @@ impl App {
         let mut app = Self {
             form: None,
             hotkeys: Hotkeys::new(),
+            hardware_test: None,
+            computer_watch: FrameWatch::default(),
+            network_watch: FrameWatch::default(),
+            told_slow: [false; 2],
             displays: None,
             choices: source_choices(engine.core()),
             filter_kinds: engine.core().filter_kinds(),
@@ -207,6 +219,7 @@ impl App {
             id: self.message_count,
             text,
             is_error,
+            suggestion: None,
         });
     }
 
@@ -429,6 +442,32 @@ impl App {
             }
             Command::FinishSetup => {
                 self.preferences.setup_done = true;
+                self.save_preferences();
+                Ok(())
+            }
+            Command::StartHardwareTest => {
+                if self.engine.any_running() {
+                    return Err("Stop your stream and recording first.".into());
+                }
+                self.hardware_test = Some(HardwareTest::new(&self.settings));
+                Ok(())
+            }
+            Command::EndHardwareTest { apply } => self.end_hardware_test(apply),
+            Command::UseLighterSettings => {
+                self.message = None;
+                let lighter = self.settings.lighter();
+                let lighter = lighter.ok_or("These are already the lightest settings.")?;
+                self.tell(
+                    format!(
+                        "From the next stream or recording on: {}.",
+                        lighter.quality_name()
+                    ),
+                    false,
+                );
+                self.save_settings(lighter, &[])
+            }
+            Command::PausePreviews { on } => {
+                self.preferences.previews_paused = on;
                 self.save_preferences();
                 Ok(())
             }
@@ -820,9 +859,85 @@ impl App {
         }
     }
 
+    /// The test uses its own quality, and other outputs would disturb it.
+    fn require_no_test(&self) -> Outcome {
+        match &self.hardware_test {
+            Some(test) if test.is_running() => {
+                Err("Wait until the test of your computer is done.".into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn end_hardware_test(&mut self, apply: bool) -> Outcome {
+        let Some(test) = self.hardware_test.take() else {
+            return Ok(());
+        };
+        hardware_test::stop(&mut self.engine);
+        match test.result() {
+            Some(settings) if apply => {
+                // Other settings can have changed meanwhile.
+                let settings = Settings {
+                    fps: settings.fps,
+                    low_end: settings.low_end,
+                    horizontal: settings.horizontal.clone(),
+                    vertical: settings.vertical.clone(),
+                    ..self.settings.clone()
+                };
+                self.save_settings(settings, &[])
+            }
+            // Goes back to the quality of the settings, now or in `tick`.
+            _ => self.engine.configure(&self.settings).map_err(text),
+        }
+    }
+
+    /// Warns when the computer or the connection is too slow (LOW-04). Call it
+    /// once a second.
+    pub fn watch_frames(&mut self) {
+        let is_real = |id| !matches!(id, OutputId::Test(_));
+        if !self.is_running(is_real) {
+            self.computer_watch.clear();
+            self.network_watch.clear();
+            self.told_slow = [false; 2];
+            return;
+        }
+        let (lost, all) = self.engine.lost_frames();
+        let computer = self.computer_watch.add(lost, all);
+        let (dropped, sent) = self.engine.output_status().fold((0, 0), |sum, status| {
+            (
+                sum.0 + u64::from(status.dropped_frames),
+                sum.1 + u64::from(status.total_frames),
+            )
+        });
+        let network = self.network_watch.add(dropped, sent);
+        if let (Some(share), false) = (computer, self.told_slow[0]) {
+            self.told_slow[0] = true;
+            self.tell(
+                format!(
+                    "Your computer cannot keep up: {:.0}% of the frames are lost. Close other \
+                     programs, or use lighter settings.",
+                    (share * 100.0).max(1.0)
+                ),
+                true,
+            );
+            let lighter = self.settings.lighter();
+            if let Some(message) = &mut self.message {
+                message.suggestion = lighter.map(|lighter| lighter.quality_name());
+            }
+        } else if network.is_some() && !self.told_slow[1] {
+            self.told_slow[1] = true;
+            self.tell(
+                "Your internet connection is too slow for this stream. Choose a lower bitrate in \
+                 Settings, or use a cable instead of Wi-Fi.",
+                true,
+            );
+        }
+    }
+
     /// Starts every destination that is switched on (ORI-01, ORI-10). A problem
     /// with one does not stop the others (ORI-11).
     fn go_live(&mut self) -> Outcome {
+        self.require_no_test()?;
         let destinations: Vec<_> = self
             .settings
             .destinations
@@ -848,6 +963,7 @@ impl App {
     }
 
     fn start_stream(&mut self, destination: u64) -> Outcome {
+        self.require_no_test()?;
         let key = keys::load(destination).unwrap_or_default();
         self.engine
             .start_stream(destination, &self.settings, &key)
@@ -855,6 +971,7 @@ impl App {
     }
 
     fn start_recording(&mut self) -> Outcome {
+        self.require_no_test()?;
         let folder = self.recording_folder();
         for layout in self.settings.layouts() {
             self.engine
@@ -865,6 +982,7 @@ impl App {
     }
 
     fn start_replay(&mut self) -> Outcome {
+        self.require_no_test()?;
         if self.settings.replay_seconds == 0 {
             return Err("Choose a replay length in Settings first.".into());
         }
@@ -1076,6 +1194,9 @@ impl App {
     /// Runs about 30 times a second.
     pub fn tick(&mut self) {
         self.state_changed |= self.run_hotkeys();
+        if let Some(test) = &mut self.hardware_test {
+            self.state_changed |= test.tick(&mut self.engine);
+        }
         let changed = self.engine.poll();
         self.state_changed |= !changed.is_empty();
         let stopped = changed
@@ -1095,7 +1216,10 @@ impl App {
             }
         }
         // Settings that were changed meanwhile apply now.
-        if stopped && let Err(error) = self.engine.configure(&self.settings) {
+        if stopped
+            && self.require_no_test().is_ok()
+            && let Err(error) = self.engine.configure(&self.settings)
+        {
             self.tell(error.to_string(), true);
         }
         if self
@@ -1121,6 +1245,7 @@ impl App {
         match id {
             OutputId::Recording(layout) => format!("Recording ({})", layout_name(layout)),
             OutputId::Replay(layout) => format!("Replay ({})", layout_name(layout)),
+            OutputId::Test(layout) => format!("Test ({})", layout_name(layout)),
             OutputId::Stream(id) => {
                 let mut destinations = self.settings.destinations.iter();
                 destinations

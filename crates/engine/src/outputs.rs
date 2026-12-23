@@ -18,6 +18,8 @@ const X264: &str = "obs_x264";
 pub enum OutputId {
     Recording(Layout),
     Replay(Layout),
+    /// Goes nowhere.
+    Test(Layout),
     /// A stream to the destination with this ID.
     Stream(u64),
 }
@@ -139,6 +141,34 @@ impl Outputs {
             server: None,
         };
         self.start(canvas, settings, request)
+    }
+
+    pub(crate) fn start_test(
+        &mut self,
+        canvas: &Canvas,
+        layout: Layout,
+        settings: &Settings,
+    ) -> Result<(), OutputError> {
+        let request = Request {
+            id: OutputId::Test(layout),
+            layout,
+            kind: "null_output",
+            data: Data::new(),
+            server: None,
+        };
+        self.start(canvas, settings, request)
+    }
+
+    pub(crate) fn encoder_name(&self, layout: Layout) -> Option<&'static str> {
+        let encoder = self.video[layout as usize].as_ref()?;
+        let choice = CHOICES.iter().find(|&&c| is_kind(&encoder.kind(), c))?;
+        Some(match choice {
+            Encoder::Nvenc => "NVIDIA graphics card",
+            Encoder::Amf => "AMD graphics card",
+            Encoder::Qsv => "Intel graphics (Quick Sync)",
+            Encoder::VideoToolbox => "Apple video encoder",
+            Encoder::X264 | Encoder::Auto => "processor",
+        })
     }
 
     pub(crate) fn save_replay(&self, layout: Layout) -> bool {
@@ -371,12 +401,29 @@ fn video_encoder(
         .int("bitrate", i64::from(output.bitrate_kbps))
         // Streaming services ask for a key frame every two seconds.
         .int("keyint_sec", 2);
+    let data = match kind {
+        _ if !settings.low_end => data,
+        "obs_nvenc_h264_tex" => data.text("preset", "p2").text("multipass", "disabled"),
+        "obs_qsv11_v2" => data.text("target_usage", "TU7"),
+        "h264_texture_amf" => data.text("preset", "speed"),
+        X264 => data.text("preset", "ultrafast"),
+        _ => data,
+    };
     VideoEncoder::new(canvas, kind, &format!("{} video", label(layout)), &data)
 }
 
-/// The encoders to try, best first. x264 is always the last resort (LOW-01).
-fn encoder_order(choice: Encoder, available: &[String]) -> Vec<String> {
-    let is = |kind: &str, wanted: Encoder| match wanted {
+/// The encoders of [`Encoder::Auto`], best first.
+const CHOICES: [Encoder; 5] = [
+    Encoder::Nvenc,
+    Encoder::Amf,
+    Encoder::Qsv,
+    Encoder::VideoToolbox,
+    Encoder::X264,
+];
+
+/// Whether a `libobs` encoder type belongs to this choice.
+fn is_kind(kind: &str, choice: Encoder) -> bool {
+    match choice {
         Encoder::Nvenc => kind == "obs_nvenc_h264_tex",
         Encoder::Amf => kind == "h264_texture_amf",
         Encoder::Qsv => kind == "obs_qsv11_v2",
@@ -387,21 +434,19 @@ fn encoder_order(choice: Encoder, available: &[String]) -> Vec<String> {
         }
         Encoder::X264 => kind == X264,
         Encoder::Auto => false,
-    };
+    }
+}
+
+/// The encoders to try, best first. x264 is always the last resort (LOW-01).
+fn encoder_order(choice: Encoder, available: &[String]) -> Vec<String> {
     let order: &[Encoder] = match &choice {
-        Encoder::Auto => &[
-            Encoder::Nvenc,
-            Encoder::Amf,
-            Encoder::Qsv,
-            Encoder::VideoToolbox,
-            Encoder::X264,
-        ],
+        Encoder::Auto => &CHOICES,
         Encoder::X264 => &[Encoder::X264],
         one => &[*one, Encoder::X264],
     };
     order
         .iter()
-        .filter_map(|&wanted| available.iter().find(|kind| is(kind, wanted)).cloned())
+        .filter_map(|&wanted| available.iter().find(|kind| is_kind(kind, wanted)).cloned())
         .collect()
 }
 

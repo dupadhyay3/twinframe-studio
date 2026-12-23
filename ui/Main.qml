@@ -57,6 +57,15 @@ Rectangle {
                     Accessible.name: text
                 }
 
+                TextButton {
+                    readonly property string suggestion: Backend.message?.suggestion ?? ""
+
+                    visible: suggestion !== ""
+                    text: "Use " + suggestion
+                    help: "Changes the settings when the stream and recording have ended"
+                    onClicked: Backend.run("useLighterSettings")
+                }
+
                 IconButton {
                     iconName: "close"
                     help: "Hide this message"

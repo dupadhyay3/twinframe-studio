@@ -43,6 +43,16 @@ Item {
         }
     }
 
+    TextButton {
+        anchors.right: parent.right
+        visible: root.isWide
+        text: Backend.previewsPaused ? "Show previews" : "Pause previews"
+        help: "Pausing saves some work on a weak computer. It does not change your stream."
+        onClicked: Backend.run("pausePreviews", {
+            on: !Backend.previewsPaused
+        })
+    }
+
     PreviewSlot {
         layoutIndex: 0
         covered: root.covered

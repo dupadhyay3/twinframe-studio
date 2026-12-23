@@ -122,6 +122,8 @@ pub struct Settings {
     pub mode: OutputMode,
     pub fps: u32,
     pub encoder: Encoder,
+    /// Spends less time on each frame, at a small loss of quality (LOW-02).
+    pub low_end: bool,
     pub audio_bitrate_kbps: u32,
     pub horizontal: OutputSettings,
     pub vertical: OutputSettings,
@@ -138,6 +140,7 @@ impl Default for Settings {
             mode: OutputMode::default(),
             fps: 60,
             encoder: Encoder::default(),
+            low_end: false,
             audio_bitrate_kbps: 160,
             horizontal: OutputSettings::default(),
             vertical: OutputSettings::default(),
@@ -204,6 +207,8 @@ pub struct Preferences {
     /// Whether the first-run setup was finished or skipped (UX-01).
     pub setup_done: bool,
     pub hotkeys: BTreeMap<AppAction, Shortcut>,
+    /// Whether the previews are off, to save work (LOW-05).
+    pub previews_paused: bool,
 }
 
 impl Default for Preferences {
@@ -213,6 +218,7 @@ impl Default for Preferences {
             profile: "Default".into(),
             setup_done: false,
             hotkeys: BTreeMap::new(),
+            previews_paused: false,
         }
     }
 }

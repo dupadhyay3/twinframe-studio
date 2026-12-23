@@ -12,6 +12,7 @@ use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
     app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_collections_folder},
+    hardware_test::HardwareTest,
     hotkeys::Action,
     keys,
 };
@@ -162,6 +163,7 @@ impl App {
                     "id": message.id,
                     "text": message.text,
                     "isError": message.is_error,
+                    "suggestion": message.suggestion,
                 }))),
             ),
         ]
@@ -298,6 +300,11 @@ impl App {
             ("hotkeys", json!(self.hotkey_list())),
             ("log", json!(self.log)),
             ("logFolder", json!(self.log_folder())),
+            (
+                "hardwareTest",
+                json!(self.hardware_test.as_ref().map(HardwareTest::state)),
+            ),
+            ("previewsPaused", json!(self.preferences.previews_paused)),
             ("setupDone", json!(self.preferences.setup_done)),
         ]
     }
@@ -380,6 +387,7 @@ impl App {
         let (kind, destination) = match status.id {
             OutputId::Recording(_) => ("recording", None),
             OutputId::Replay(_) => ("replay", None),
+            OutputId::Test(_) => ("test", None),
             OutputId::Stream(id) => ("stream", Some(id)),
         };
         let traffic = &self.state.traffic[&status.id];

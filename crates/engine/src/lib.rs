@@ -133,6 +133,27 @@ impl Engine {
             .start_recording(&self.canvases[layout as usize], layout, settings, folder)
     }
 
+    /// Encodes a layout and throws the result away, to see whether the computer
+    /// keeps up (UX-01).
+    pub fn start_test(&mut self, layout: Layout, settings: &Settings) -> Result<(), OutputError> {
+        self.configure(settings).map_err(OutputError::Engine)?;
+        self.outputs
+            .start_test(&self.canvases[layout as usize], layout, settings)
+    }
+
+    /// What encodes this layout now, such as "NVIDIA graphics card".
+    pub fn encoder_name(&self, layout: Layout) -> Option<&'static str> {
+        self.outputs.encoder_name(layout)
+    }
+
+    /// Frames that were drawn too late or not encoded in time, and all frames.
+    pub fn lost_frames(&self) -> (u64, u64) {
+        let (late, all) = self.core.lagged_frames();
+        let skipped = Layout::ALL.map(|layout| self.canvas(layout).skipped_frames().0);
+        let lost = skipped.into_iter().fold(late, u32::max);
+        (lost.into(), all.into())
+    }
+
     /// Keeps the last seconds in memory until they are saved (OUT-05).
     pub fn start_replay(
         &mut self,
@@ -213,6 +234,7 @@ fn video(settings: &Settings) -> [VideoSettings; 2] {
             output_width,
             output_height,
             fps: settings.fps,
+            fast_scaling: settings.low_end,
         }
     })
 }

@@ -45,6 +45,9 @@ QtObject {
     property var hotkeys: []
     property string log: ""
     property string logFolder: ""
+    // The test of the computer, or null.
+    property var hardwareTest: null
+    property bool previewsPaused: false
     property bool setupDone: true
     property var outputs: []
     property var statistics: ({})

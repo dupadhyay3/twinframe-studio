@@ -10,7 +10,7 @@ Item {
     readonly property string layoutName: layoutIndex === 0 ? "horizontal" : "vertical"
     readonly property real ratio: layoutIndex === 0 ? 16 / 9 : 9 / 16
     readonly property bool isEdited: Backend.layout === layoutName
-    readonly property bool isShown: visible && !covered && screen.width >= 32 && screen.height >= 32
+    readonly property bool isShown: visible && !covered && !Backend.previewsPaused && screen.width >= 32 && screen.height >= 32
 
     function place(): void {
         const corner = screen.mapToItem(null, 0, 0);
@@ -47,6 +47,16 @@ Item {
         border.width: 2
         border.color: root.isEdited ? Theme.accent : Theme.line
         radius: 2
+
+        Caption {
+            anchors.centerIn: parent
+            width: parent.width - 16
+            visible: Backend.previewsPaused
+            text: "Preview paused"
+            quiet: true
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+        }
     }
 
     Item {
