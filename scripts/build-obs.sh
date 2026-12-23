@@ -52,3 +52,10 @@ esac
 for helper in $helpers; do
   cmake --build build/obs --config RelWithDebInfo --parallel --target "$helper"
 done
+
+# OBS copies these when it builds its window. `obs.dll` does not load without
+# them.
+if [[ $preset == windows-x64 ]]; then
+  cp vendor/obs-studio/.deps/obs-deps-*-x64/bin/*.dll \
+    build/obs/rundir/RelWithDebInfo/bin/64bit/
+fi
