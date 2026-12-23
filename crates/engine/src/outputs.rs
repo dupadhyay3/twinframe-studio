@@ -7,12 +7,15 @@ use std::{
 
 use obs::{AudioEncoder, Canvas, Data, Obs, Output, OutputEvent, StopReason, VideoEncoder};
 use obs_sys::obs_output_t;
-use twinframe_core::{Destination, Encoder, Layout, Protocol, Settings, Source};
+use twinframe_core::{
+    Codec, Destination, Encoder, Layout, Protocol, RecordingQuality, Settings, Source,
+};
 
 use crate::EngineError;
 
 const FILE_NAME: &str = "TwinFrame %CCYY-%MM-%DD %hh-%mm-%ss";
 const X264: &str = "obs_x264";
+const APPLE: &str = "com.apple.videotoolbox";
 const AAC: &str = "ffmpeg_aac";
 /// Exists only where a virtual camera is installed.
 const CAMERA: &str = "virtualcam_output";
@@ -235,7 +238,9 @@ impl Outputs {
 
     pub(crate) fn encoder_name(&self, layout: Layout) -> Option<&'static str> {
         let encoder = self.video[layout as usize].iter().flatten().next()?;
-        let choice = CHOICES.iter().find(|&&c| is_kind(&encoder.kind(), c))?;
+        let kind = encoder.kind();
+        let makes = |choice| CODECS.iter().any(|&codec| is_kind(&kind, choice, codec));
+        let choice = CHOICES.iter().find(|&&choice| makes(choice))?;
         Some(match choice {
             Encoder::Nvenc => "NVIDIA graphics card",
             Encoder::Amf => "AMD graphics card",
@@ -451,7 +456,7 @@ impl Outputs {
         let layout = request.layout;
         let core = canvas.core();
         let is_recording = matches!(request.id, OutputId::Recording(_));
-        let shares = !(is_recording && settings.separate_recording);
+        let shares = !(is_recording && settings.separates_recordings());
         let mut others = self.running.values().filter(|r| r.layout == layout);
         if shares && others.any(|r| r.shares && r.state == OutputState::Paused) {
             return Err(OutputError::Paused);
@@ -478,15 +483,20 @@ impl Outputs {
         let slot = usize::from(!shares);
         let kinds = match self.video[layout as usize][slot] {
             Some(_) => vec![None],
-            None => encoder_order(settings.encoder, &core.encoder_kinds())
-                .into_iter()
-                .map(Some)
-                .collect(),
+            None => encoder_order(
+                settings.encoder,
+                codec_of(settings, shares),
+                &core.encoder_kinds(),
+            )
+            .into_iter()
+            .map(Some)
+            .collect(),
         };
         let mut error = OutputError::Encoder;
         for kind in kinds {
             if let Some(kind) = kind {
-                self.video[layout as usize][slot] = video_encoder(canvas, layout, settings, &kind);
+                self.video[layout as usize][slot] =
+                    video_encoder(canvas, layout, settings, &kind, shares);
             }
             let Some(video) = &self.video[layout as usize][slot] else {
                 continue;
@@ -603,12 +613,11 @@ fn video_encoder(
     layout: Layout,
     settings: &Settings,
     kind: &str,
+    shares: bool,
 ) -> Option<VideoEncoder> {
     let output = settings.output(layout);
-    // NVENC compares this in lower case, the others in upper case.
-    let rate_control = if kind.contains("nvenc") { "cbr" } else { "CBR" };
     let data = Data::new()
-        .text("rate_control", rate_control)
+        .text("rate_control", "CBR")
         .int("bitrate", i64::from(output.bitrate_kbps))
         // Streaming services ask for a key frame every two seconds.
         .int("keyint_sec", 2);
@@ -622,15 +631,46 @@ fn video_encoder(
     } else {
         data
     };
+    let data = if shares {
+        data
+    } else {
+        steady_quality(data, kind, settings, output.size(layout))
+    };
     let data = match kind {
         _ if !settings.low_end => data,
-        "obs_nvenc_h264_tex" => data.text("preset", "p2").text("multipass", "disabled"),
-        "obs_qsv11_v2" => data.text("target_usage", "TU7"),
-        "h264_texture_amf" => data.text("preset", "speed"),
+        _ if kind.contains("nvenc") => data.text("preset", "p2").text("multipass", "disabled"),
+        _ if kind.contains("qsv") => data.text("target_usage", "TU7"),
+        _ if kind.contains("amf") => data.text("preset", "speed"),
         X264 => data.text("preset", "ultrafast"),
         _ => data,
     };
     VideoEncoder::new(canvas, kind, &format!("{} video", label(layout)), &data)
+}
+
+/// Replaces the bitrate with a steady quality, with the values of the simple mode
+/// of OBS. Smaller pictures need a better one.
+fn steady_quality(data: Data, kind: &str, settings: &Settings, size: (u32, u32)) -> Data {
+    let (level, apple) = match settings.recording_quality {
+        RecordingQuality::Stream => return data,
+        RecordingQuality::High => (23, 50),
+        RecordingQuality::Highest => (16, 70),
+    };
+    let diagonal = f64::from(size.0).hypot(f64::from(size.1));
+    let level = level - ((1.0 - diagonal.min(2000.0) / 2000.0) * 10.0) as i64;
+    match kind {
+        X264 => data.text("rate_control", "CRF").int("crf", level),
+        _ if kind.starts_with(APPLE) => data.text("rate_control", "CRF").int("quality", apple),
+        _ => data.text("rate_control", "CQP").int("cqp", level),
+    }
+}
+
+/// The format of the pictures for a stream or a recording.
+fn codec_of(settings: &Settings, shares: bool) -> Codec {
+    if shares {
+        Codec::H264
+    } else {
+        settings.recording_codec
+    }
 }
 
 /// The encoders of [`Encoder::Auto`], best first.
@@ -642,32 +682,53 @@ const CHOICES: [Encoder; 5] = [
     Encoder::X264,
 ];
 
-/// Whether a `libobs` encoder type belongs to this choice.
-fn is_kind(kind: &str, choice: Encoder) -> bool {
+const CODECS: [Codec; 3] = [Codec::H264, Codec::Hevc, Codec::Av1];
+
+/// Whether a `libobs` encoder type belongs to this choice and makes this codec.
+fn is_kind(kind: &str, choice: Encoder, codec: Codec) -> bool {
+    let is = |names: [&str; 3]| kind == names[codec as usize];
     match choice {
-        Encoder::Nvenc => kind == "obs_nvenc_h264_tex",
-        Encoder::Amf => kind == "h264_texture_amf",
-        Encoder::Qsv => kind == "obs_qsv11_v2",
+        Encoder::Nvenc => is([
+            "obs_nvenc_h264_tex",
+            "obs_nvenc_hevc_tex",
+            "obs_nvenc_av1_tex",
+        ]),
+        Encoder::Amf => is(["h264_texture_amf", "h265_texture_amf", "av1_texture_amf"]),
+        Encoder::Qsv => is(["obs_qsv11_v2", "obs_qsv11_hevc", "obs_qsv11_av1"]),
         // The names come from macOS and differ per chip.
         Encoder::VideoToolbox => {
-            kind.starts_with("com.apple.videotoolbox")
-                && (kind.ends_with(".avc") || kind.ends_with(".h264.gva"))
+            kind.starts_with(APPLE)
+                && match codec {
+                    Codec::H264 => kind.ends_with(".avc") || kind.ends_with(".h264.gva"),
+                    Codec::Hevc => kind.ends_with(".hevc") || kind.ends_with(".hevc.gva"),
+                    Codec::Av1 => false,
+                }
         }
-        Encoder::X264 => kind == X264,
+        Encoder::X264 => codec == Codec::H264 && kind == X264,
         Encoder::Auto => false,
     }
 }
 
-/// The encoders to try, best first. x264 is always the last resort (LOW-01).
-fn encoder_order(choice: Encoder, available: &[String]) -> Vec<String> {
+/// The encoders to try, best first. Without one for this codec, H.264 is used, and
+/// x264 is always the last resort (LOW-01).
+fn encoder_order(choice: Encoder, codec: Codec, available: &[String]) -> Vec<String> {
     let order: &[Encoder] = match &choice {
         Encoder::Auto => &CHOICES,
         Encoder::X264 => &[Encoder::X264],
         one => &[*one, Encoder::X264],
     };
-    order
+    let codecs: &[Codec] = match &codec {
+        Codec::H264 => &[Codec::H264],
+        other => &[*other, Codec::H264],
+    };
+    let wanted = codecs
         .iter()
-        .filter_map(|&wanted| available.iter().find(|kind| is_kind(kind, wanted)).cloned())
+        .flat_map(|&codec| order.iter().map(move |&choice| (choice, codec)));
+    wanted
+        .filter_map(|(choice, codec)| {
+            let mut kinds = available.iter();
+            kinds.find(|kind| is_kind(kind, choice, codec)).cloned()
+        })
         .collect()
 }
 
@@ -727,7 +788,18 @@ mod tests {
 
     fn order(choice: Encoder, available: &[&str]) -> Vec<String> {
         let available: Vec<_> = available.iter().map(ToString::to_string).collect();
-        encoder_order(choice, &available)
+        encoder_order(choice, Codec::H264, &available)
+    }
+
+    #[test]
+    fn other_codecs_fall_back_to_h264() {
+        let kinds = ["obs_nvenc_h264_tex", "obs_qsv11_v2", "obs_qsv11_hevc", X264];
+        let available = kinds.map(String::from);
+        assert_eq!(
+            encoder_order(Encoder::Auto, Codec::Hevc, &available),
+            ["obs_qsv11_hevc", "obs_nvenc_h264_tex", "obs_qsv11_v2", X264]
+        );
+        assert_eq!(encoder_order(Encoder::X264, Codec::Av1, &available), [X264]);
     }
 
     #[test]

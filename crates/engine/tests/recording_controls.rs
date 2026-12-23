@@ -11,7 +11,7 @@ use std::{
 };
 
 use common::*;
-use twinframe_core::{Collection, Layout::Horizontal, Settings};
+use twinframe_core::{Collection, Layout::Horizontal, RecordingQuality, Settings};
 use twinframe_engine::{OutputError, OutputId, OutputState};
 
 fn seconds(file: &Path) -> f32 {
@@ -67,7 +67,8 @@ fn pauses_splits_and_marks_recordings() {
     engine.stop(OutputId::Recording(Horizontal));
     wait_until_gone(&mut engine, |id| id == OutputId::Recording(Horizontal));
 
-    settings.separate_recording = true;
+    // Other pictures than those of the stream come from another encoder.
+    settings.recording_quality = RecordingQuality::High;
     let second = folder.join("second");
     let file = engine
         .start_recording(Horizontal, &settings, &second)

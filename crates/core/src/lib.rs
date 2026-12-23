@@ -24,8 +24,8 @@ pub use import_profile::{ProfileImport, import_obs_profile};
 pub use page::WebPage;
 pub use performance::{FrameWatch, lost_share};
 pub use settings::{
-    Destination, Encoder, Look, OutputMode, OutputSettings, Panels, Preferences, Protocol, Service,
-    Settings, SettingsError, Theme,
+    Codec, Destination, Encoder, Look, OutputMode, OutputSettings, Panels, Preferences, Protocol,
+    RecordingQuality, Service, Settings, SettingsError, Theme,
 };
 pub use shortcut::{AppAction, Shortcut, SoundAction};
 pub use store::{

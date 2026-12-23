@@ -439,6 +439,31 @@ Sheet {
                     }
                 }
 
+                Row2 {
+                    label: "Recording quality"
+                    words: "video bitrate crf better editing size"
+
+                    Choice {
+                        Layout.preferredWidth: Theme.size(220)
+                        options: [["Same as the stream", "stream"], ["High", "high"], ["Highest, large files", "highest"]].map(([label, value]) => ({
+                                    label: label,
+                                    value: value
+                                }))
+                        value: root.draft.recording_quality
+                        Accessible.name: "Recording quality"
+                        onChosen: value => root.change({
+                                recording_quality: value
+                            })
+                    }
+
+                    Caption {
+                        Layout.fillWidth: true
+                        text: root.draft.recording_quality === "stream" ? "" : "Encodes recordings apart from streams, which is more work."
+                        quiet: true
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
                 Check {
                     visible: root.searched.length === 0
                     text: "Advanced settings"
@@ -508,10 +533,38 @@ Sheet {
                     Check {
                         visible: root.shows(text + " pause recording video")
                         text: "Encode recordings separately: they can pause while live, but it is more work"
-                        checked: root.draft.separate_recording
+                        checked: root.draft.separate_recording || !enabled
+                        // Other pictures than those of the stream need this.
+                        enabled: root.draft.recording_quality === "stream" && root.draft.recording_codec === "h264"
                         onToggled: root.change({
                             separate_recording: checked
                         })
+                    }
+
+                    Row2 {
+                        label: "Recording format"
+                        words: "codec h264 h265 hevc av1 video"
+
+                        Choice {
+                            Layout.preferredWidth: Theme.size(220)
+                            options: [["H.264, plays everywhere", "h264"], ["HEVC, smaller files", "hevc"], ["AV1, smallest files", "av1"]].map(([label, value]) => ({
+                                        label: label,
+                                        value: value
+                                    }))
+                            value: root.draft.recording_codec
+                            Accessible.name: "Recording format"
+                            onChosen: value => root.change({
+                                    recording_codec: value
+                                })
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            visible: root.draft.recording_codec !== "h264"
+                            text: "Needs a graphics card that can encode it. Otherwise it records H.264."
+                            quiet: true
+                            wrapMode: Text.WordWrap
+                        }
                     }
 
                     Row2 {

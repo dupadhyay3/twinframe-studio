@@ -42,6 +42,30 @@ pub enum Encoder {
     X264,
 }
 
+/// How good a recording is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordingQuality {
+    /// The same pictures as the stream.
+    #[default]
+    Stream,
+    /// These have a steady quality, and use as much space as that needs.
+    High,
+    Highest,
+}
+
+/// The format of the pictures in a recording. Streams always use H.264.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Codec {
+    /// Plays everywhere.
+    #[default]
+    H264,
+    /// Smaller files. Not every computer can make them.
+    Hevc,
+    Av1,
+}
+
 /// Where a stream goes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -175,6 +199,8 @@ pub struct Settings {
     pub replay_seconds: u32,
     /// Encodes recordings apart from streams, so that they can pause while live.
     pub separate_recording: bool,
+    pub recording_quality: RecordingQuality,
+    pub recording_codec: Codec,
     /// Starts a new recording file after this time. Zero keeps one file (OUT-09).
     pub split_minutes: u32,
     /// How much later viewers see the stream (OUT-12).
@@ -195,6 +221,8 @@ impl Default for Settings {
             recording_folder: None,
             replay_seconds: 0,
             separate_recording: false,
+            recording_quality: RecordingQuality::default(),
+            recording_codec: Codec::default(),
             split_minutes: 0,
             delay_seconds: 0,
         }
@@ -209,6 +237,13 @@ impl Settings {
             Layout::Horizontal => &self.horizontal,
             Layout::Vertical => &self.vertical,
         }
+    }
+
+    /// Whether recordings need their own encoder.
+    pub fn separates_recordings(&self) -> bool {
+        self.separate_recording
+            || self.recording_quality != RecordingQuality::Stream
+            || self.recording_codec != Codec::H264
     }
 
     pub fn layouts(&self) -> impl Iterator<Item = Layout> + use<> {

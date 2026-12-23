@@ -75,6 +75,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Plugins and remote controls can create and delete profiles, create scene collections and open the settings of a source, and hear when a stream or recording starts and ends and when a scene has fully appeared (PLG-02).
 - Export a scene collection with both layouts to a file, and import it on another computer (SRC-01).
 - If scenes or settings are damaged, for example by a power cut, the app uses the copy from its last start and tells you.
+- Record in a higher quality than the stream, and as HEVC or AV1 if the graphics card can encode it (OUT-01, OUT-03).
 
 ### Changed
 
@@ -114,3 +115,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Tooltips have the colours of the theme on Windows (UI-07).
 - A note such as "Recording saved" no longer replaces a problem that appeared a moment before (UI-04).
 - Tooltips of the main screen no longer show through pages such as Settings (UI-09).
+- Streams from NVIDIA cards carry the timing data that some servers expect of a constant bitrate (OUT-01).
