@@ -270,6 +270,22 @@ void onEvent(obs_frontend_event event, void *)
 			config_set_string(config, "TestDock", "MadeFor", name);
 		}
 		bfree(name);
+	} else if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED ||
+		   event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_RENAMED) {
+		char *name = obs_frontend_get_current_scene_collection();
+		blog(LOG_INFO, "[test-dock] collection event %d: %s", int(event), name);
+		bfree(name);
+	} else if (event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVING || event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED) {
+		char *file = obs_frontend_get_last_replay();
+		blog(LOG_INFO, "[test-dock] replay event %d: %s", int(event), file ? file : "none");
+		bfree(file);
+		if (event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED && qEnvironmentVariableIsSet("TEST_DOCK_PAUSE")) {
+			obs_frontend_set_preview_enabled(false);
+			QTimer::singleShot(1000, [] {
+				blog(LOG_INFO, "[test-dock] previews: %s",
+				     obs_frontend_preview_enabled() ? "shown" : "paused");
+			});
+		}
 	} else if (event == OBS_FRONTEND_EVENT_EXIT) {
 		blog(LOG_INFO, "[test-dock] exit");
 	}

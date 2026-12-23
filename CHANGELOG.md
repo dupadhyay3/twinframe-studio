@@ -133,3 +133,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Plugins learn when a profile or scene collection gets another name, before a profile changes and when a replay is saved, and can pause the previews (PLG-02).
 - Messages appear at the bottom of the window, so the buttons above no longer move when one comes or goes. Those that ask for a change in the settings have a button that opens them (UI-04).
 - What plugins keep for a profile follows when it gets another name, and is deleted with it (UX-03, PLG-02).
+- Remote controls and plugins can start the replay and the virtual camera, not only stop them (UX-08, PLG-02).

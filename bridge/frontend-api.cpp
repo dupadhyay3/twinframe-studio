@@ -278,8 +278,21 @@ bool FrontendApi::change(Running &running, obs_output_t *output)
 	return running.active.exchange(active) != active;
 }
 
+void FrontendApi::setIdle(std::mutex &mutex, Running &running, bool wanted, const char *kind)
+{
+	if (wanted == (running.idle != nullptr)) {
+		return;
+	}
+	// Made and let go of without the lock, because both can call a plugin.
+	OBSOutputAutoRelease other = wanted ? obs_output_create(kind, kind, nullptr, nullptr) : nullptr;
+	const std::lock_guard lock(mutex);
+	std::swap(running.idle, other);
+}
+
 void FrontendApi::update(const tf_frontend_state &state)
 {
+	setIdle(mutex, replay, state.has_replay && !state.replay, "replay_buffer");
+	setIdle(mutex, camera, state.has_camera && !state.camera, "virtualcam_output");
 	const auto names = [](const char *const *list) {
 		std::vector<std::string> result;
 		for (; *list; list++) {
@@ -417,6 +430,8 @@ void FrontendApi::close()
 	on_event(OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN);
 	on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
 	on_event(OBS_FRONTEND_EVENT_EXIT);
+	setIdle(mutex, replay, false, nullptr);
+	setIdle(mutex, camera, false, nullptr);
 	std::vector<OBSSource> oldScenes;
 	std::vector<OBSSource> oldTransitions;
 	{
@@ -445,7 +460,7 @@ void FrontendApi::close()
 obs_output_t *FrontendApi::get(const Running &running)
 {
 	const std::lock_guard lock(mutex);
-	return obs_weak_output_get_output(running.output);
+	return running.idle ? obs_output_get_ref(running.idle) : obs_weak_output_get_output(running.output);
 }
 
 char *FrontendApi::copy(const std::string &text)

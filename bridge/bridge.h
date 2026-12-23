@@ -47,6 +47,9 @@ struct tf_frontend_state {
 	obs_output_t *recording;
 	bool recording_paused;
 	bool previews_paused;
+	// Whether these could start, or have done so.
+	bool has_replay;
+	bool has_camera;
 	obs_output_t *replay;
 	obs_output_t *camera;
 	const char *recording_folder;

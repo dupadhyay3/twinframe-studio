@@ -219,7 +219,12 @@ private:
 	struct Running {
 		std::atomic<bool> active = false;
 		OBSWeakOutputAutoRelease output;
+		// Stands for the output while it does not run, because plugins and
+		// remote controls only start what has one. It never starts itself.
+		OBSOutputAutoRelease idle;
 	};
+
+	static void setIdle(std::mutex &mutex, Running &running, bool wanted, const char *kind);
 
 	// Creates a source of each kind of transition that modules offer. Plugins
 	// only use them as names: the engine has its own.
