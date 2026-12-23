@@ -42,6 +42,9 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 const SETTINGS_CHECK: Duration = Duration::from_secs(1);
 /// How long a problem stays before a note can replace it.
 const ERROR_TIME: Duration = Duration::from_secs(15);
+/// Why the profile cannot change.
+const STILL_RUNNING: &str = "Stop streaming, recording, the replay buffer and the virtual camera \
+                             before you change the profile.";
 /// In window pixels.
 const HANDLE_REACH: f32 = 10.0;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -312,6 +315,7 @@ impl App {
         if app.settings.mode == twinframe_core::OutputMode::Vertical {
             app.editing = Layout::Vertical;
         }
+        app.set_studio(app.preferences.studio);
         if let Some(problem) = saved.problem {
             app.tell(problem, true);
         }
@@ -388,6 +392,8 @@ impl App {
             }
             Command::SetStudio { on } => {
                 self.set_studio(on);
+                self.preferences.studio = on;
+                self.save_preferences();
                 Ok(())
             }
             Command::PutOnAir => {
@@ -557,6 +563,13 @@ impl App {
             }
             Command::OpenFilter { source, filter } => {
                 self.open_form(Target::Filter(source, filter));
+                Ok(())
+            }
+            Command::OpenNamed { name } => {
+                let mut sources = self.model.sources().iter();
+                let found = sources.find(|(_, source)| source.name == name);
+                let (&source, _) = found.ok_or("There is no source with this name.")?;
+                self.open_form(Target::Source(source));
                 Ok(())
             }
             Command::OpenTransition => {
@@ -826,6 +839,10 @@ impl App {
             Command::OpenCollection { name } => self.open_collection(name),
             Command::ImportCollection { file } => self.import_collection(&file),
             Command::ImportProfile { file } => self.import_profile(&file),
+            Command::RenameCollection { name } => self.rename_file(COLLECTIONS, name),
+            Command::RenameProfile { name } => self.rename_file(PROFILES, name),
+            Command::DeleteCollection { name } => self.delete_file(COLLECTIONS, &name),
+            Command::DeleteProfile { name } => self.delete_file(PROFILES, &name),
             Command::OpenProfile { name } => self.open_profile(name),
             Command::SetHotkey { action, press } => {
                 let keys = press.map(|press| {
@@ -1715,6 +1732,70 @@ impl App {
         Ok(())
     }
 
+    /// Gives the open scene collection or profile another name.
+    fn rename_file(&mut self, kind: &str, name: String) -> Outcome {
+        let old = self.open_name(kind).clone();
+        let (from, to) = (
+            file(&self.folder, kind, &old)?,
+            file(&self.folder, kind, &name)?,
+        );
+        // Some systems see no difference between small and capital letters.
+        let is_same = old.to_lowercase() == name.to_lowercase();
+        if !is_same && self.names(kind).contains(&name) {
+            return Err(format!("There is already one with the name \"{name}\"."));
+        }
+        self.save_model();
+        self.saver.flush();
+        // A new one has no file yet.
+        if from.exists() {
+            fs::rename(from, to).map_err(text)?;
+        }
+        if kind == PROFILES {
+            // What plugins keep there. Most profiles have nothing.
+            let folder = self.folder.join(kind);
+            let _ = fs::rename(folder.join(&old), folder.join(&name));
+        }
+        *self.open_name(kind) = name;
+        self.save_preferences();
+        Ok(())
+    }
+
+    /// Deletes a scene collection or profile. Another one opens if it was open.
+    fn delete_file(&mut self, kind: &str, name: &str) -> Outcome {
+        let path = file(&self.folder, kind, name)?;
+        let names = self.names(kind);
+        let mut others = names.iter().filter(|other| *other != name);
+        let (true, Some(other)) = (names.iter().any(|known| known == name), others.next()) else {
+            return Err("This cannot be deleted, because there is no other one.".into());
+        };
+        if self.open_name(kind) == name {
+            if kind == PROFILES {
+                self.open_profile(other.clone())?;
+            } else {
+                self.open_collection(other.clone())?;
+            }
+        }
+        self.saver.flush();
+        if kind == PROFILES {
+            let settings: Settings = load(&path).map_err(text)?;
+            for destination in &settings.destinations {
+                keys::save(destination.id, "")?;
+            }
+            // What plugins keep there. Most profiles have nothing.
+            let _ = fs::remove_dir_all(self.folder.join(kind).join(name));
+        }
+        fs::remove_file(path).map_err(text)
+    }
+
+    /// The name of the open scene collection or profile.
+    fn open_name(&mut self, kind: &str) -> &mut String {
+        if kind == PROFILES {
+            &mut self.preferences.profile
+        } else {
+            &mut self.preferences.collection
+        }
+    }
+
     /// Adds a scene collection of OBS Studio under a free name.
     fn import_collection(&mut self, path: &Path) -> Outcome {
         let json = fs::read_to_string(path).map_err(|_| "The file could not be read.")?;
@@ -1827,7 +1908,7 @@ impl App {
     /// Opens a profile, or creates it with the current settings (UX-03).
     fn open_profile(&mut self, name: String) -> Outcome {
         if self.is_running(|_| true) {
-            return Err("Stop streaming and recording before you change the profile.".into());
+            return Err(STILL_RUNNING.into());
         }
         let path = file(&self.folder, PROFILES, &name)?;
         self.saver.flush();
@@ -1848,7 +1929,7 @@ impl App {
     /// key goes to the password store.
     fn import_profile(&mut self, path: &Path) -> Outcome {
         if self.is_running(|_| true) {
-            return Err("Stop streaming and recording before you change the profile.".into());
+            return Err(STILL_RUNNING.into());
         }
         let beside = |name| fs::read_to_string(path.with_file_name(name)).ok();
         let ini = fs::read_to_string(path).map_err(|_| "The file could not be read.")?;

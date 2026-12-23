@@ -10,6 +10,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QSet>
+#include <QTimer>
 #include <QTranslator>
 
 #include <atomic>
@@ -87,15 +88,16 @@ public:
 	void obs_frontend_get_scene_collections(std::vector<std::string> &names) override;
 	char *obs_frontend_get_current_scene_collection() override { return copy(collection); }
 	void obs_frontend_set_current_scene_collection(const char *name) override { open("openCollection", name); }
-	bool obs_frontend_add_scene_collection(const char *) override { return false; }
+	bool obs_frontend_add_scene_collection(const char *name) override;
 
 	void obs_frontend_get_profiles(std::vector<std::string> &names) override;
 	char *obs_frontend_get_current_profile() override { return copy(profile); }
 	char *obs_frontend_get_current_profile_path() override;
 	void obs_frontend_set_current_profile(const char *name) override { open("openProfile", name); }
-	void obs_frontend_create_profile(const char *) override {}
-	void obs_frontend_duplicate_profile(const char *) override {}
-	void obs_frontend_delete_profile(const char *) override {}
+	// A new one starts with the settings of the open one.
+	void obs_frontend_create_profile(const char *name) override { open("openProfile", name); }
+	void obs_frontend_duplicate_profile(const char *name) override { open("openProfile", name); }
+	void obs_frontend_delete_profile(const char *name) override { open("deleteProfile", name); }
 
 	void obs_frontend_streaming_start() override { send("goLive"); }
 	void obs_frontend_streaming_stop() override { send("endLive"); }
@@ -175,8 +177,12 @@ public:
 
 	void obs_frontend_reset_video() override {}
 
-	void obs_frontend_open_source_properties(obs_source_t *) override {}
-	void obs_frontend_open_source_filters(obs_source_t *) override {}
+	void obs_frontend_open_source_properties(obs_source_t *source) override;
+	// Both are in the same panel.
+	void obs_frontend_open_source_filters(obs_source_t *source) override
+	{
+		obs_frontend_open_source_properties(source);
+	}
 	void obs_frontend_open_source_interaction(obs_source_t *source) override;
 	void obs_frontend_open_sceneitem_edit_transform(obs_sceneitem_t *) override {}
 
@@ -239,6 +245,8 @@ private:
 	std::vector<OBSSource> transitions;
 	std::string transitionKind;
 	std::atomic_int transitionDuration = 0;
+	// Runs until the scene on air has fully appeared.
+	QTimer transitionEnd;
 	std::atomic_bool dark = true;
 	std::string lastRecording;
 	std::string lastReplay;

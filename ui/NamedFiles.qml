@@ -1,22 +1,34 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Opens or creates a scene collection or profile.
+// Opens, creates, renames or deletes a scene collection or profile.
 RowLayout {
     id: root
 
     required property string label
     required property var names
     required property string current
-    required property string command
+    // What the commands call it.
+    required property string kind
+    property bool renames: false
+    property bool deletes: false
 
     signal opened
 
-    function open(name: string): void {
-        Backend.run(command, {
+    function run(verb: string, name: string): void {
+        Backend.run(verb + kind, {
             name: name
         });
         opened();
+    }
+
+    function finish(): void {
+        const text = name.text.trim();
+        if (text !== "") {
+            run(renames ? "rename" : "open", text);
+        }
+        renames = false;
+        name.clear();
     }
 
     Layout.fillWidth: true
@@ -34,25 +46,74 @@ RowLayout {
                     value: name
                 }))
         value: root.current
+        enabled: !root.renames && !root.deletes
         Accessible.name: root.label
-        onChosen: value => root.open(value)
+        onChosen: value => root.run("open", value)
+    }
+
+    TextButton {
+        visible: !root.renames && !root.deletes
+        text: "Rename"
+        Accessible.name: "Rename " + root.current
+        onClicked: {
+            root.renames = true;
+            name.text = root.current;
+            name.forceActiveFocus();
+            name.selectAll();
+        }
+    }
+
+    TextButton {
+        visible: !root.renames && !root.deletes && root.names.length > 1
+        text: "Delete"
+        Accessible.name: "Delete " + root.current
+        onClicked: {
+            root.deletes = true;
+            keep.forceActiveFocus();
+        }
     }
 
     Field {
         id: name
 
+        visible: !root.deletes
         Layout.fillWidth: true
         placeholderText: "New name"
-        onAccepted: create.clicked()
+        onAccepted: root.finish()
     }
 
     TextButton {
-        id: create
-
-        text: "Create"
+        visible: !root.deletes
+        text: root.renames ? "Save name" : "Create"
         enabled: name.text.trim() !== ""
+        onClicked: root.finish()
+    }
+
+    Caption {
+        visible: root.deletes
+        Layout.fillWidth: true
+        text: "Delete \"" + root.current + "\" for good?"
+        wrapMode: Text.WordWrap
+    }
+
+    TextButton {
+        visible: root.deletes
+        text: "Delete"
+        colour: Theme.live
         onClicked: {
-            root.open(name.text.trim());
+            root.deletes = false;
+            root.run("delete", root.current);
+        }
+    }
+
+    TextButton {
+        id: keep
+
+        visible: root.deletes || root.renames
+        text: root.deletes ? "Keep" : "Cancel"
+        onClicked: {
+            root.deletes = false;
+            root.renames = false;
             name.clear();
         }
     }

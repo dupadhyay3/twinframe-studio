@@ -375,6 +375,24 @@ pub enum Command {
     OpenProfile {
         name: String,
     },
+    /// These two are about the open one.
+    RenameCollection {
+        name: String,
+    },
+    RenameProfile {
+        name: String,
+    },
+    /// Without a way back.
+    DeleteCollection {
+        name: String,
+    },
+    DeleteProfile {
+        name: String,
+    },
+    /// A plugin asks for the settings and filters of a source.
+    OpenNamed {
+        name: String,
+    },
 
     /// Sets a shortcut from a key press of Qt, or removes it (UX-02).
     SetHotkey {

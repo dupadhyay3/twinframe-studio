@@ -607,7 +607,7 @@ Sheet {
                         label: "Scene collection"
                         names: Backend.collections
                         current: Backend.collection
-                        command: "openCollection"
+                        kind: "Collection"
                     }
 
                     Row2 {
@@ -632,7 +632,7 @@ Sheet {
                         label: "Profile"
                         names: Backend.profiles
                         current: Backend.profile
-                        command: "openProfile"
+                        kind: "Profile"
                         // The draft belongs to the profile that was open.
                         onOpened: root.draft = JSON.parse(JSON.stringify(Backend.settings))
                     }

@@ -248,6 +248,8 @@ void onEvent(obs_frontend_event event, void *)
 		if (obs_frontend_virtualcam_active()) {
 			obs_frontend_stop_virtualcam();
 		}
+	} else if (event == OBS_FRONTEND_EVENT_TRANSITION_STOPPED) {
+		blog(LOG_INFO, "[test-dock] the scene has appeared");
 	} else if (event == OBS_FRONTEND_EVENT_SCREENSHOT_TAKEN) {
 		char *file = obs_frontend_get_last_screenshot();
 		blog(LOG_INFO, "[test-dock] screenshot: %s", file);

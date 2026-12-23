@@ -23,9 +23,10 @@ FocusScope {
         anchors.fill: parent
         color: Theme.window
 
-        // Keeps clicks from what is behind.
+        // Keeps clicks and tooltips from what is behind.
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
         }
     }
 

@@ -94,11 +94,19 @@ FrontendApi::FrontendApi(MainWindow *window, QMenu *docks, QMenu *tools, bool sa
 	userConfig = openConfig(folder, "user.ini");
 	translator.texts = text_lookup_create(texts);
 	QCoreApplication::installTranslator(&translator);
+	transitionEnd.setSingleShot(true);
+	QObject::connect(&transitionEnd, &QTimer::timeout, window,
+			 [this] { on_event(OBS_FRONTEND_EVENT_TRANSITION_STOPPED); });
 }
 
 FrontendApi::~FrontendApi()
 {
 	for (const auto &[name, config] : profileConfigs) {
+		// The others were renamed or deleted.
+		if (std::find(profiles.begin(), profiles.end(), name) == profiles.end()) {
+			config_close(config);
+			continue;
+		}
 		closeConfig(config);
 	}
 	closeConfig(appConfig);
@@ -290,14 +298,26 @@ void FrontendApi::update(const tf_frontend_state &state)
 			const OBSDataAutoRelease settings = obs_output_get_settings(state.recording);
 			lastRecording = obs_data_get_string(settings, "path");
 		}
+		// The app learns of both at once.
+		const auto starts = [&note](const Running &before, const obs_output_t *now, obs_frontend_event starting,
+					    obs_frontend_event stopping) {
+			note(!before.active && now, starting);
+			note(before.active && !now, stopping);
+		};
+		starts(streaming, state.streaming, OBS_FRONTEND_EVENT_STREAMING_STARTING,
+		       OBS_FRONTEND_EVENT_STREAMING_STOPPING);
 		note(change(streaming, state.streaming),
 		     state.streaming ? OBS_FRONTEND_EVENT_STREAMING_STARTED : OBS_FRONTEND_EVENT_STREAMING_STOPPED);
+		starts(recording, state.recording, OBS_FRONTEND_EVENT_RECORDING_STARTING,
+		       OBS_FRONTEND_EVENT_RECORDING_STOPPING);
 		note(change(recording, state.recording),
 		     state.recording ? OBS_FRONTEND_EVENT_RECORDING_STARTED : OBS_FRONTEND_EVENT_RECORDING_STOPPED);
 		note(recording.active && recordingPaused != state.recording_paused,
 		     state.recording_paused ? OBS_FRONTEND_EVENT_RECORDING_PAUSED
 					    : OBS_FRONTEND_EVENT_RECORDING_UNPAUSED);
 		recordingPaused = state.recording_paused;
+		starts(replay, state.replay, OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTING,
+		       OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPING);
 		const bool isNewReplay = change(replay, state.replay);
 		note(isNewReplay, state.replay ? OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED
 					       : OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED);
@@ -335,11 +355,15 @@ void FrontendApi::update(const tf_frontend_state &state)
 	}
 	for (const obs_frontend_event event : events) {
 		on_event(event);
+		if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED) {
+			transitionEnd.start(transitionDuration);
+		}
 	}
 }
 
 void FrontendApi::close()
 {
+	transitionEnd.stop();
 	on_event(OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN);
 	on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
 	on_event(OBS_FRONTEND_EVENT_EXIT);
@@ -424,6 +448,18 @@ void FrontendApi::obs_frontend_get_scene_collections(std::vector<std::string> &n
 {
 	const std::lock_guard lock(mutex);
 	names = collections;
+}
+
+bool FrontendApi::obs_frontend_add_scene_collection(const char *name)
+{
+	{
+		const std::lock_guard lock(mutex);
+		if (std::find(collections.begin(), collections.end(), name) != collections.end()) {
+			return false;
+		}
+	}
+	open("openCollection", name);
+	return true;
 }
 
 void FrontendApi::obs_frontend_get_profiles(std::vector<std::string> &names)
@@ -603,6 +639,13 @@ void FrontendApi::obs_frontend_get_canvases(obs_frontend_canvas_list *list)
 void FrontendApi::obs_frontend_take_source_screenshot(obs_source_t *source)
 {
 	source ? open("takeScreenshot", obs_source_get_name(source)) : send("takeScreenshot");
+}
+
+void FrontendApi::obs_frontend_open_source_properties(obs_source_t *source)
+{
+	if (source) {
+		open("openNamed", obs_source_get_name(source));
+	}
 }
 
 void FrontendApi::obs_frontend_open_source_interaction(obs_source_t *source)

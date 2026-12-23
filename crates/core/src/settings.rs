@@ -271,6 +271,8 @@ pub struct Preferences {
     /// The number of the graphics card that draws and captures (LOW-03).
     pub gpu: u32,
     pub look: Look,
+    /// Whether Studio Mode is on (VID-04).
+    pub studio: bool,
     /// Whether the window is small, with only the most important parts (UI-15).
     pub compact: bool,
     pub panels: Panels,
@@ -342,6 +344,7 @@ impl Default for Preferences {
             safe_mode: false,
             gpu: 0,
             look: Look::default(),
+            studio: false,
             compact: false,
             panels: Panels::default(),
             window: String::new(),

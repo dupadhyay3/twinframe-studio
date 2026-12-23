@@ -123,12 +123,13 @@ Work order towards the first version that can be installed and tried. Each phase
 | H | Window: light theme and text size (UI-07), compact view (UI-15), panel sizes and layout reset (UI-08), command palette (UX-06) | Phase 2 | Done on Linux; the panels do not float (decision 36) |
 | I | Performance: cost per source and plugin (UX-07), long test (LOW-06) | Phase 2 | Done on Linux |
 | J | Virtual camera (VID-06), update checker (UX-12) | Phase 2 | Done; on Windows the camera is installed and removed by GitHub Actions, but no app has shown its picture yet |
-| K | Chat and other web pages in docks (custom browser docks) | Phase 2 | Written; Linux builds have no browser, so it needs a run on GitHub Actions |
+| K | Chat and other web pages in docks (custom browser docks) | Phase 2 | Tested on Windows by GitHub Actions; macOS still needs a run |
 | L | Slideshow, the other filters and transitions, ducking (SRC-08, VID-08, VID-09, AUD-07, AUD-09) | Phase 2 | Done on Linux |
-| M | Lua and Python scripts (UX-09, PLG-12); settings, texts and icons of plugins (PLG-02, PLG-10) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
-| N | Crash reports, a notice after a crash, and one copy at a time (UX-11) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
-| O | Screenshots, full-screen layouts, and clicking in web page sources (SRC-05, UX-02) | Phase 2 | Done on Linux with a stand-in for the web page; needs a run on GitHub Actions |
+| M | Lua and Python scripts (UX-09, PLG-12); settings, texts and icons of plugins (PLG-02, PLG-10) | Phase 2 | Tested on Windows by GitHub Actions; macOS still needs a run |
+| N | Crash reports, a notice after a crash, and one copy at a time (UX-11) | Phase 2 | Tested on Windows by GitHub Actions; macOS still needs a run |
+| O | Screenshots, full-screen layouts, and clicking in web page sources (SRC-05, UX-02) | Phase 2 | Tested on Windows by GitHub Actions; macOS still needs a run |
 | P | Long sessions: no sleep, disk space, files that are gone (UI-04) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
+| Q | Managing profiles and scene collections, more of the plugin interface (UX-03, PLG-02) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
 
 ## 3. Phase 2
 
