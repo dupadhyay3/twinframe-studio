@@ -55,6 +55,11 @@ pub enum Command {
     SelectItem {
         item: Option<ItemId>,
     },
+    /// Selects an item of any scene, and that scene and layout (UX-06).
+    ShowItem {
+        scene: SceneId,
+        item: ItemId,
+    },
     AddSource {
         kind: String,
         label: String,

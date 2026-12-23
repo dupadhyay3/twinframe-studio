@@ -72,7 +72,7 @@ camera=$!
 # Counts the pixels of the screen that have about this colour.
 count() { # RED GREEN BLUE
   "$ffmpeg" -v error -i "$picture" -vf scale=640:-2:flags=neighbor -f rawvideo \
-    -pix_fmt rgb24 - | od -An -v -tu1 | tr -s ' \n' '\n\n' | grep . |
+    -pix_fmt rgb24 - | od -An -v -tu1 | tr ' ' '\n' | grep . |
     awk -v r="$1" -v g="$2" -v b="$3" '
       function near(a, b) { return a - b < 40 && b - a < 40 }
       { part[NR % 3] = $1 }

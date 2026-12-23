@@ -117,6 +117,9 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuick
 	QMenu *edit = menuBar()->addMenu(tr("Edit"));
 	edit->addAction(tr("Undo"), QKeySequence::Undo, this, [this] { command(QStringLiteral(R"({"do":"undo"})")); });
 	edit->addAction(tr("Redo"), QKeySequence::Redo, this, [this] { command(QStringLiteral(R"({"do":"redo"})")); });
+	edit->addSeparator();
+	edit->addAction(tr("Find a Command, Scene or Source"), QKeySequence(QStringLiteral("Ctrl+K")), this,
+			[this] { QMetaObject::invokeMethod(backend, "openPalette"); });
 	QMenu *docks = menuBar()->addMenu(tr("Docks"));
 	QMenu *tools = menuBar()->addMenu(tr("Tools"));
 	// Plugins call from their own threads too. Then the command waits for this

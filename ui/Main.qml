@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Rectangle {
@@ -24,6 +25,17 @@ Rectangle {
         page = confirmPage;
     }
 
+    // Asks before the stream ends.
+    function confirmEnd(): void {
+        const end = () => Backend.run("endLive");
+        const delay = Backend.settings.delay_seconds;
+        if (delay > 0 && Backend.streams.every(stream => stream.state === "stopping")) {
+            root.ask("End the stream now?", "Your viewers will miss what the delay still holds.", "End now", end);
+        } else {
+            root.ask("End the stream?", delay > 0 ? "Your viewers still see the last " + delay + " seconds. Then the stream ends." : "Your viewers will see that the stream has ended.", "End stream", end);
+        }
+    }
+
     color: Theme.window
 
     ColumnLayout {
@@ -34,15 +46,7 @@ Rectangle {
             Layout.fillWidth: true
             onSettingsRequested: root.page = settingsPage
             onOutputsRequested: root.page = outputsPage
-            onConfirmEndRequested: {
-                const end = () => Backend.run("endLive");
-                const delay = Backend.settings.delay_seconds;
-                if (delay > 0 && Backend.streams.every(stream => stream.state === "stopping")) {
-                    root.ask("End the stream now?", "Your viewers will miss what the delay still holds.", "End now", end);
-                } else {
-                    root.ask("End the stream?", delay > 0 ? "Your viewers still see the last " + delay + " seconds. Then the stream ends." : "Your viewers will see that the stream has ended.", "End stream", end);
-                }
-            }
+            onConfirmEndRequested: root.confirmEnd()
         }
 
         Rectangle {
@@ -165,6 +169,19 @@ Rectangle {
         }
     }
 
+    // All controls share one tooltip.
+    Binding {
+        target: root.ToolTip.toolTip.palette
+        property: "toolTipBase"
+        value: Theme.control
+    }
+
+    Binding {
+        target: root.ToolTip.toolTip.palette
+        property: "toolTipText"
+        value: Theme.text
+    }
+
     Connections {
         target: Backend
 
@@ -172,6 +189,31 @@ Rectangle {
             if (!Backend.setupDone) {
                 root.page = setupPage;
             }
+        }
+
+        function onPaletteRequested(): void {
+            // A page can hold something that is not saved.
+            if (root.page === null) {
+                root.page = palettePage;
+            }
+        }
+    }
+
+    Component {
+        id: palettePage
+
+        PalettePage {
+            onClosed: root.page = null
+            onConfirmEndRequested: root.confirmEnd()
+            onPageRequested: name => root.page = {
+                    source: addSourcePage,
+                    sound: addSoundPage,
+                    outputs: outputsPage,
+                    settings: settingsPage,
+                    hotkeys: hotkeysPage,
+                    plugins: pluginsPage,
+                    log: logPage
+                }[name]
         }
     }
 

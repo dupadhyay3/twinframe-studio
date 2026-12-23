@@ -50,6 +50,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Choose how a source appears and disappears when you show or hide it, for example with a fade or a slide. The import from OBS Studio brings these, and the own transitions of scenes, along (SRC-12, UX-04).
 - Undo and redo work on the layout you are editing and leave the other one as it is. Changes that both layouts share, such as names and volume, are in both (EDT-06).
 - Light colours, or the same as the computer, and text of 125% or 150%, also in menus and plugin docks (UI-07). Choose them under Look in the settings.
+- Find a command, a scene or a source by name with Ctrl+K, or Cmd+K on a Mac (UX-06).
 
 ### Changed
 
@@ -81,3 +82,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Choosing another change between scenes no longer turns the picture black for viewers until the next scene change (VID-03).
 - The settings button beside the change between scenes only appears when there are settings (UI-01).
 - The window is no longer blank on Windows computers where Direct3D fails (UI-01).
+- Tooltips have the colours of the window (UI-09).

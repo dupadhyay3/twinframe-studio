@@ -12,6 +12,8 @@ QtObject {
     property string layout: "horizontal"
     property var items: []
     property var groups: []
+    // Every source in every layout of every scene.
+    property var places: []
     property bool placeCopied: false
     property var selected: null
     property var existing: []
@@ -98,6 +100,7 @@ QtObject {
 
     signal command(string json)
     signal previewPlaced(int layout, real x, real y, real width, real height, bool shown)
+    signal paletteRequested
     signal pickRequested(string mode, string filter, string current)
 
     function run(name: string, values: var): void {
@@ -140,6 +143,10 @@ QtObject {
 
     function start(): void {
         started = true;
+    }
+
+    function openPalette(): void {
+        paletteRequested();
     }
 
     function receive(json: string): void {

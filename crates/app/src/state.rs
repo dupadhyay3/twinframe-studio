@@ -206,7 +206,24 @@ impl App {
             .filter(|scene| model.can_show(current.id, scene.id))
             .map(|scene| json!({"id": scene.id, "name": scene.name}))
             .collect();
+        let places: Vec<_> = model
+            .scenes()
+            .iter()
+            .flat_map(|scene| Layout::ALL.map(|layout| (scene, layout)))
+            .flat_map(|(scene, layout)| {
+                scene.group(layout).items.iter().map(move |item| {
+                    json!({
+                        "scene": scene.id,
+                        "sceneName": scene.name,
+                        "layout": layout,
+                        "item": item.id,
+                        "name": model.sources()[&item.source].name,
+                    })
+                })
+            })
+            .collect();
         vec![
+            ("places", json!(places)),
             ("scenes", json!(scenes)),
             ("showableScenes", json!(showable)),
             ("scene", json!(current.id)),

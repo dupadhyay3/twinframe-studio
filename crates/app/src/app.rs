@@ -385,6 +385,15 @@ impl App {
                 self.select(item);
                 Ok(())
             }
+            Command::ShowItem { scene, item } => {
+                let layout = self.model.layout_of(scene, item).map_err(text)?;
+                if scene != self.model.current().id {
+                    self.select_scene(scene)?;
+                }
+                self.editing = layout;
+                self.select(Some(item));
+                Ok(())
+            }
             Command::AddSource { kind, label, link } => self.add_source(&kind, &label, link),
             Command::ShowScene { scene, link } => self.show_scene(scene, link),
             Command::AddExisting { source } => {
