@@ -109,6 +109,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The README describes the current state.
 - Development: a test uses every filter and transition of OBS and the slideshow, and checks the picture or the sound (SRC-08, VID-08, VID-09, AUD-07).
 - Development: `plan.md` shows what GitHub Actions has tested up to phase X.
+- Development: the test of the built app gives its web page more time on slow computers.
 
 ### Fixed
 

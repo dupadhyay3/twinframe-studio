@@ -176,11 +176,13 @@ check() { # FILE SECONDS CROP RED GREEN BLUE
 }
 
 ls -l "$folder/recordings"
+# The scene changes after 12 s. A computer without a graphics card needs most of
+# that time to load the web page.
 horizontal=("$folder"/recordings/*Horizontal.mp4)
 vertical=("$folder"/recordings/*Vertical.mp4)
-check "${horizontal[0]}" 8 "iw*0.25:ih:0:0" 255 0 0
-check "${horizontal[0]}" 8 "iw*0.25:ih:iw*0.75:0" 0 0 255
-check "${vertical[0]}" 8 "iw:ih:0:0" 255 0 0
+check "${horizontal[0]}" 11 "iw*0.25:ih:0:0" 255 0 0
+check "${horizontal[0]}" 11 "iw*0.25:ih:iw*0.75:0" 0 0 255
+check "${vertical[0]}" 11 "iw:ih:0:0" 255 0 0
 for file in "${horizontal[0]}" "${vertical[0]}"; do
   check "$file" 18 "iw:ih:0:0" 0 0 0
 done
