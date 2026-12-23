@@ -6,7 +6,16 @@ AbstractButton {
 
     property bool isCurrent: false
 
+    // With the right mouse button, or the menu key.
+    signal menuRequested
+
     implicitHeight: Theme.size(34)
+    Keys.onMenuPressed: menuRequested()
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: root.menuRequested()
+    }
 
     background: Rectangle {
         radius: Theme.radius

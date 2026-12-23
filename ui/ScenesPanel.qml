@@ -45,6 +45,7 @@ Section {
                 scene: scene.id
             })
             onDoubleClicked: name.edit()
+            onMenuRequested: Backend.openMenu(Menus.scene(scene, () => name.edit(), () => root.removeRequested(scene)))
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_F2) {
                     name.edit();

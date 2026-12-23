@@ -21,7 +21,7 @@ pub use canvas::{Canvas, Show};
 pub use computer::{KeepAwake, free_disk_space};
 pub use context::{Obs, StartupError, Version};
 pub use data::Data;
-pub use display::{Display, NativeWindow, Outline, Viewport, fit};
+pub use display::{Display, NativeWindow, Outline, Viewport, Zoom, fit};
 pub use encoder::{AudioEncoder, VideoEncoder};
 pub use hotkey::{Hotkey, KeyCombination, Modifiers};
 pub use meter::Meter;

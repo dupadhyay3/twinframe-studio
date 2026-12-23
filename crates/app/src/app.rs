@@ -10,14 +10,14 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use obs::{CpuMeter, Display, Gpu, KeepAwake, Kind, Obs, Outline, Properties, fit};
+use obs::{CpuMeter, Display, Gpu, KeepAwake, Kind, Obs, Outline, Properties, Zoom};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
-    AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
-    Layout, ModelError, Place, Point, Preferences, Rect, Scene, SceneId, Settings, Shortcut,
-    SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, WebPage, backup, import_obs,
-    import_obs_profile, is_newer, load, load_and_back_up, load_backup, named_file, picture_rect,
-    save,
+    AppAction, Collection, CopiedItem, Crop, Filter, FilterId, FrameWatch, Grab, History, Item,
+    ItemBox, ItemId, Layout, ModelError, Place, Point, Preferences, Rect, Scene, SceneId, Settings,
+    Shortcut, SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, WebPage, backup,
+    import_obs, import_obs_profile, is_newer, load, load_and_back_up, load_backup, named_file,
+    picture_rect, save,
 };
 use twinframe_engine::{
     Engine, OutputError, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
@@ -97,7 +97,10 @@ pub struct App {
     pub selected: Option<ItemId>,
     /// An item whose place was copied.
     pub copied: Option<Place>,
+    pub copied_item: Option<CopiedItem>,
+    pub copied_filters: Vec<Filter>,
     preview_sizes: [(u32, u32); 2],
+    pub zooms: [Zoom; 2],
     drag: Option<Drag>,
     /// Imported items that wait until their source has a picture.
     unplaced: Vec<Unplaced>,
@@ -303,7 +306,10 @@ impl App {
             editing: Layout::Horizontal,
             selected: None,
             copied: None,
+            copied_item: None,
+            copied_filters: Vec::new(),
             preview_sizes: [(1, 1); 2],
+            zooms: [Zoom::default(); 2],
             drag: None,
             unplaced: Vec::new(),
             settings_checked: Instant::now(),
@@ -415,15 +421,12 @@ impl App {
                 }
                 Ok(())
             }
-            Command::AddScene { name } => {
-                self.edit(None, |model| {
-                    let scene = model.add_scene(&name)?;
-                    model.select(scene)
-                })?;
-                self.view_edited();
-                self.update_previews();
-                self.deselect();
-                Ok(())
+            Command::AddScene { name } => self.open_new_scene(|model| model.add_scene(&name)),
+            Command::DuplicateScene { scene } => {
+                self.open_new_scene(|model| model.duplicate_scene(scene))
+            }
+            Command::MoveScene { scene, up } => {
+                self.edit(None, |model| model.move_scene(scene, up))
             }
             Command::RenameScene { scene, name } => {
                 self.edit(None, |model| model.rename_scene(scene, &name))
@@ -537,6 +540,32 @@ impl App {
                 self.edit(None, |model| model.set_flip(scene, item, flip))
             }
             Command::Centre { item } => self.centre(item),
+            Command::CopyItem { item } => {
+                self.copied_item = Some(self.model.copy_item(scene, item).map_err(text)?);
+                Ok(())
+            }
+            Command::CopySelected => {
+                // A group cannot be copied.
+                let copied = self.selected.map(|item| self.model.copy_item(scene, item));
+                if let Some(Ok(copied)) = copied {
+                    self.copied_item = Some(copied);
+                }
+                Ok(())
+            }
+            Command::PasteItem { separate } => self.paste_item(separate),
+            Command::CopyFilters { source } => {
+                let source = self.model.sources().get(&source);
+                self.copied_filters = source
+                    .ok_or(ModelError::NoSource)
+                    .map_err(text)?
+                    .filters
+                    .clone();
+                Ok(())
+            }
+            Command::PasteFilters { source } => {
+                let copied = self.copied_filters.clone();
+                self.edit(None, |model| model.paste_filters(source, &copied))
+            }
             Command::CopyPlace { item } => {
                 self.copied = Some(self.model.item(scene, item).map_err(text)?.1.place());
                 Ok(())
@@ -556,6 +585,7 @@ impl App {
                     model.set_rect(scene, item, Rect::full(layout))
                 }),
             },
+            Command::Nudge { .. } if self.preferences.previews_locked => Ok(()),
             Command::Nudge { dx, dy } => self.nudge(dx, dy),
             Command::CreateVertical { replace } => self.create_vertical(replace),
             Command::RenameSource { source, name } => {
@@ -837,6 +867,26 @@ impl App {
             Command::PausePreviews { on } => {
                 self.preferences.previews_paused = on;
                 self.save_preferences();
+                Ok(())
+            }
+            Command::LockPreviews { on } => {
+                self.preferences.previews_locked = on;
+                self.drag = None;
+                self.save_preferences();
+                Ok(())
+            }
+            Command::ZoomPreview { layout, by, at } => {
+                let layout = layout.unwrap_or(self.editing);
+                let size = self.preview_sizes[layout as usize];
+                let at = at.unwrap_or((size.0 as f32 / 2.0, size.1 as f32 / 2.0));
+                self.set_zoom(layout, |zoom| {
+                    zoom.zoomed(by, at, layout.canvas_size(), size)
+                });
+                Ok(())
+            }
+            Command::MovePreview { layout, by } => {
+                let size = self.preview_sizes[layout as usize];
+                self.set_zoom(layout, |zoom| zoom.moved(by, layout.canvas_size(), size));
                 Ok(())
             }
             // The session has asked the plugins already.
@@ -1135,6 +1185,34 @@ impl App {
         Ok(())
     }
 
+    fn open_new_scene(
+        &mut self,
+        add: impl FnOnce(&mut Collection) -> Result<SceneId, ModelError>,
+    ) -> Outcome {
+        self.edit(None, |model| {
+            let scene = add(model)?;
+            model.select(scene)
+        })?;
+        self.view_edited();
+        self.update_previews();
+        self.deselect();
+        Ok(())
+    }
+
+    fn paste_item(&mut self, separate: bool) -> Outcome {
+        let Some(copied) = self.copied_item.clone() else {
+            return Ok(());
+        };
+        let (scene, layout) = (self.model.current().id, self.editing);
+        let mut added = None;
+        self.edit(None, |model| {
+            added = Some(model.paste_item(scene, layout, &copied, separate)?);
+            Ok(())
+        })?;
+        self.select(added);
+        Ok(())
+    }
+
     fn show_scene(&mut self, shown: SceneId, link: bool) -> Outcome {
         let (scene, layout) = (self.model.current().id, self.editing);
         let mut added = None;
@@ -1239,11 +1317,20 @@ impl App {
         }
     }
 
+    fn set_zoom(&mut self, layout: Layout, change: impl FnOnce(Zoom) -> Zoom) {
+        let zoom = &mut self.zooms[layout as usize];
+        *zoom = change(*zoom);
+        if let Some(displays) = &self.displays {
+            displays[layout as usize].set_zoom(*zoom);
+        }
+    }
+
     /// The canvas position of a window position, and canvas pixels per window
     /// pixel.
     fn on_canvas(&self, layout: Layout, (x, y): Point) -> (Point, f32) {
         let canvas = layout.canvas_size();
-        let view = fit(canvas, self.preview_sizes[layout as usize]);
+        let index = layout as usize;
+        let view = self.zooms[index].view(canvas, self.preview_sizes[index]);
         let scale = canvas.0 as f32 / view.width.max(1) as f32;
         let point = ((x - view.x as f32) * scale, (y - view.y as f32) * scale);
         (point, scale)
@@ -1306,7 +1393,8 @@ impl App {
 
     /// Handles the mouse at a window position, in physical pixels.
     pub fn mouse(&mut self, layout: Layout, mouse: Mouse, position: Point, snap: bool) {
-        if self.studio.as_ref().is_some_and(|studio| studio.is_viewed) {
+        let is_viewed = self.studio.as_ref().is_some_and(|studio| studio.is_viewed);
+        if is_viewed || self.preferences.previews_locked {
             return;
         }
         let (point, scale) = self.on_canvas(layout, position);
@@ -1763,6 +1851,8 @@ impl App {
         let model: Collection = load_and_back_up(&path).map_err(text)?;
         self.preferences.collection = name;
         self.save_preferences();
+        // The numbers of the sources mean something else there.
+        self.copied_item = self.copied_item.take().and_then(CopiedItem::without_origin);
         self.replace_model(model);
         self.tell_lacking_files();
         Ok(())

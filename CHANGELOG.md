@@ -78,6 +78,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Record in a higher quality than the stream, and as HEVC or AV1 if the graphics card can encode it (OUT-01, OUT-03).
 - A [user guide](docs/guide.md) and a [list of tested plugins](docs/plugins.md) (PLG-06).
 - An icon, and a version and name that Windows and macOS show. macOS says why the app asks for your network (PLT-05).
+- Zoom into a preview with Ctrl or Command and the wheel, or two fingers on a Mac trackpad, and move with the wheel or the middle button. Lock the previews against accidental changes (EDT-01).
+- Menus on the right mouse button, for sources, scenes and previews (EDT-01, UI-04).
+- Copy a source into another scene or layout, shared or as a separate copy, and copy filters from one source to another (EDT-01, EDT-03).
+- Duplicate scenes, and change their order (SRC-01).
 
 ### Changed
 

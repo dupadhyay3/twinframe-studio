@@ -9,6 +9,7 @@ Item {
     property bool covered: false
     readonly property string layoutName: layoutIndex === 0 ? "horizontal" : "vertical"
     readonly property real ratio: layoutIndex === 0 ? 16 / 9 : 9 / 16
+    readonly property real zoom: Backend.zooms[layoutIndex]
     readonly property bool isEdited: Backend.layout === layoutName
     readonly property bool isShown: visible && !covered && !Backend.previewsPaused && screen.width >= 32 && screen.height >= 32
 
@@ -34,7 +35,7 @@ Item {
 
         width: parent.width
         height: 24
-        text: (root.layoutIndex === 0 ? "Horizontal 16:9" : "Vertical 9:16") + (Backend.studio?.viewed ? ", on air" : root.isEdited ? ", editing" : "")
+        text: (root.layoutIndex === 0 ? "Horizontal 16:9" : "Vertical 9:16") + (Backend.studio?.viewed ? ", on air" : Backend.previewsLocked ? ", locked" : root.isEdited ? ", editing" : "") + (root.zoom > 1 ? ", " + Math.round(root.zoom * 100) + "%" : "")
         quiet: !root.isEdited
         font.pixelSize: Theme.small
         horizontalAlignment: Text.AlignHCenter

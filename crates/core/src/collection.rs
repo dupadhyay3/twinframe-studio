@@ -383,6 +383,27 @@ impl Scene {
     }
 }
 
+/// A source that the user copied, and how a layout shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CopiedItem {
+    item: Item,
+    layout: Layout,
+    source: Source,
+    origin: Option<SourceId>,
+}
+
+impl CopiedItem {
+    /// For another collection, where each paste makes a new source. None for
+    /// what shows a scene, which other collections do not have.
+    pub fn without_origin(self) -> Option<Self> {
+        let origin = None;
+        self.source
+            .scene
+            .is_none()
+            .then_some(Self { origin, ..self })
+    }
+}
+
 /// Where to move an item in the drawing order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -480,6 +501,46 @@ impl Collection {
             transition: None,
         });
         Ok(id)
+    }
+
+    /// Adds a copy of a scene after it. Both show the same sources.
+    pub fn duplicate_scene(&mut self, id: SceneId) -> Result<SceneId, ModelError> {
+        let mut copy = self.scene(id)?.clone();
+        copy.id = SceneId(self.new_id());
+        copy.name = self.free_scene_name(copy.name, None);
+        // One key for two scenes would be a surprise.
+        copy.hotkey = None;
+        for layout in Layout::ALL {
+            let group = copy.group_mut(layout);
+            let mut bundles = BTreeMap::new();
+            for bundle in &mut group.bundles {
+                let new = ItemId(self.new_id());
+                bundles.insert(std::mem::replace(&mut bundle.id, new), new);
+            }
+            for item in &mut group.items {
+                item.id = ItemId(self.new_id());
+                item.bundle = item.bundle.and_then(|old| bundles.get(&old).copied());
+            }
+        }
+        let new = copy.id;
+        let index = self.scenes.iter().position(|scene| scene.id == id);
+        self.scenes.insert(index.map_or(0, |index| index + 1), copy);
+        Ok(new)
+    }
+
+    /// Moves a scene one place up or down in the list, if there is a place.
+    pub fn move_scene(&mut self, id: SceneId, up: bool) -> Result<(), ModelError> {
+        let index = self.scenes.iter().position(|scene| scene.id == id);
+        let index = index.ok_or(ModelError::NoScene)?;
+        let other = if up {
+            index.checked_sub(1)
+        } else {
+            Some(index + 1).filter(|&other| other < self.scenes.len())
+        };
+        if let Some(other) = other {
+            self.scenes.swap(index, other);
+        }
+        Ok(())
     }
 
     pub fn rename_scene(&mut self, id: SceneId, name: &str) -> Result<(), ModelError> {
@@ -660,19 +721,22 @@ impl Collection {
         layout: Layout,
         shown: SceneId,
     ) -> Result<ItemId, ModelError> {
-        let name = self.scene(shown)?.name.clone();
         if !self.can_show(scene, shown) {
             return Err(ModelError::SceneInItself);
         }
-        let source = match self.source_of_scene(shown) {
-            Some(source) => source,
-            None => {
-                let source = self.new_source(&name, Source::SCENE, Map::new())?;
-                self.source_mut(source)?.scene = Some(shown);
-                source
-            }
-        };
+        let source = self.scene_source(shown)?;
         self.add_item(scene, layout, source)
+    }
+
+    /// The source that shows a scene. There is one at most.
+    fn scene_source(&mut self, shown: SceneId) -> Result<SourceId, ModelError> {
+        let name = self.scene(shown)?.name.clone();
+        if let Some(source) = self.source_of_scene(shown) {
+            return Ok(source);
+        }
+        let source = self.new_source(&name, Source::SCENE, Map::new())?;
+        self.source_mut(source)?.scene = Some(shown);
+        Ok(source)
     }
 
     /// Whether `scene` can show the scene `shown` without showing itself.
@@ -943,16 +1007,65 @@ impl Collection {
         if !self.scene(scene)?.is_linked(old) {
             return Err(ModelError::NotLinked);
         }
-        let mut copy = self.sources[&old].clone();
-        copy.name = self.free_source_name(copy.name, None);
-        for filter in &mut copy.filters {
-            filter.id = FilterId(self.new_id());
-        }
-        // One key for two sounds would be a surprise.
-        copy.hotkeys.clear();
-        let id = SourceId(self.new_id());
-        self.sources.insert(id, copy);
+        let id = self.push_copy(self.sources[&old].clone());
         self.scene_mut(scene)?.group_mut(layout).items[index].source = id;
+        Ok(id)
+    }
+
+    /// Adds a copy of a source that no scene shows yet.
+    fn push_copy(&mut self, mut source: Source) -> SourceId {
+        self.renumber(&mut source.filters);
+        // One key for two sounds would be a surprise.
+        source.hotkeys.clear();
+        self.push_source(source)
+    }
+
+    fn renumber(&mut self, filters: &mut [Filter]) {
+        for filter in filters {
+            filter.id = self.new_filter_id();
+        }
+    }
+
+    pub fn copy_item(&self, scene: SceneId, item: ItemId) -> Result<CopiedItem, ModelError> {
+        let (layout, item) = self.item(scene, item)?;
+        Ok(CopiedItem {
+            item: item.clone(),
+            layout,
+            source: self.sources[&item.source].clone(),
+            origin: Some(item.source),
+        })
+    }
+
+    /// Adds what was copied in front of a layout. It shows the same source,
+    /// unless it is to be `separate` or the source is gone.
+    pub fn paste_item(
+        &mut self,
+        scene: SceneId,
+        layout: Layout,
+        copied: &CopiedItem,
+        separate: bool,
+    ) -> Result<ItemId, ModelError> {
+        let origin = copied.origin.filter(|id| self.sources.contains_key(id));
+        let source = match (origin, copied.source.scene) {
+            (_, Some(shown)) => self.scene_source(shown)?,
+            (Some(origin), None) if !separate => origin,
+            _ => self.push_copy(copied.source.clone()),
+        };
+        let id = self.add_item(scene, layout, source)?;
+        let item = self.item_mut(scene, id)?;
+        *item = Item {
+            id,
+            source,
+            // The other layout has another shape.
+            rect: if layout == copied.layout {
+                copied.item.rect
+            } else {
+                item.rect
+            },
+            locked: false,
+            bundle: None,
+            ..copied.item.clone()
+        };
         Ok(id)
     }
 
@@ -1225,6 +1338,20 @@ impl Collection {
     pub fn set_filters(&mut self, id: SourceId, filters: Vec<Filter>) -> Result<(), ModelError> {
         self.source_mut(id)?.filters = filters;
         Ok(())
+    }
+
+    /// Adds copies of filters after the others.
+    pub fn paste_filters(&mut self, id: SourceId, copied: &[Filter]) -> Result<(), ModelError> {
+        let mut filters = self.source_mut(id)?.filters.clone();
+        let mut copied = copied.to_vec();
+        self.renumber(&mut copied);
+        for mut filter in copied {
+            filter.name = free_name(filter.name, |name| {
+                filters.iter().any(|other| other.name == name)
+            });
+            filters.push(filter);
+        }
+        self.set_filters(id, filters)
     }
 
     pub fn remove_filter(&mut self, source: SourceId, filter: FilterId) -> Result<(), ModelError> {
@@ -1614,6 +1741,81 @@ mod tests {
         assert_eq!(other.rect, Rect::full(Vertical));
         assert!(other.visible);
         assert_eq!(collection.sources().len(), 1);
+    }
+
+    #[test]
+    fn a_copied_source_is_shared_or_separate() {
+        let (mut collection, scene, item) = with_camera();
+        let small = Rect {
+            width: 320.0,
+            height: 180.0,
+            ..Rect::full(Horizontal)
+        };
+        collection.set_rect(scene, item, small).unwrap();
+        collection.set_locked(scene, item, true).unwrap();
+        let camera = collection.item(scene, item).unwrap().1.source;
+        collection.add_filter(camera, "Key", "key").unwrap();
+        let copied = collection.copy_item(scene, item).unwrap();
+
+        let other = collection.add_scene("Other").unwrap();
+        let mut paste = |layout, separate| {
+            let id = collection.paste_item(other, layout, &copied, separate);
+            collection.item(other, id.unwrap()).unwrap().1.clone()
+        };
+        let shared = paste(Horizontal, false);
+        assert_eq!((shared.source, shared.rect), (camera, small));
+        assert!(!shared.locked);
+        assert_eq!(paste(Vertical, false).rect, Rect::full(Vertical));
+        let separate = paste(Horizontal, true).source;
+        assert_ne!(separate, camera);
+        let sources = collection.sources();
+        assert_eq!(sources[&separate].name, "Camera (2)");
+        assert_ne!(
+            sources[&separate].filters[0].id,
+            sources[&camera].filters[0].id
+        );
+
+        // Another collection has no such source.
+        let mut new = Collection::default();
+        let scene = new.current().id;
+        new.paste_item(scene, Vertical, &copied, false).unwrap();
+        assert_eq!(new.sources().len(), 1);
+    }
+
+    #[test]
+    fn pasted_filters_come_after_the_others() {
+        let (mut collection, scene, item) = with_camera();
+        let camera = collection.item(scene, item).unwrap().1.source;
+        collection.add_filter(camera, "Key", "key").unwrap();
+        let filters = collection.sources()[&camera].filters.clone();
+        collection.paste_filters(camera, &filters).unwrap();
+        let filters = &collection.sources()[&camera].filters;
+        let names: Vec<_> = filters.iter().map(|filter| &filter.name[..]).collect();
+        assert_eq!(names, ["Key", "Key (2)"]);
+        assert_ne!(filters[0].id, filters[1].id);
+    }
+
+    #[test]
+    fn scenes_can_be_duplicated_and_moved() {
+        let (mut collection, scene, item) = with_camera();
+        let bundle = collection.make_bundle(scene, item, "Group").unwrap();
+        collection.add_scene("Last").unwrap();
+        let copy = collection.duplicate_scene(scene).unwrap();
+        let names = |collection: &Collection| {
+            let scenes = collection.scenes().iter();
+            scenes.map(|scene| scene.name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(&collection), ["Scene 1", "Scene 1 (2)", "Last"]);
+        let group = &collection.scene(copy).unwrap().horizontal;
+        assert_eq!(group.items[0].bundle, Some(group.bundles[0].id));
+        assert_ne!(group.bundles[0].id, bundle);
+        assert_eq!(collection.sources().len(), 1);
+
+        collection.move_scene(copy, true).unwrap();
+        collection.move_scene(copy, true).unwrap();
+        assert_eq!(names(&collection), ["Scene 1 (2)", "Scene 1", "Last"]);
+        collection.move_scene(copy, false).unwrap();
+        assert_eq!(names(&collection), ["Scene 1", "Scene 1 (2)", "Last"]);
     }
 
     #[test]

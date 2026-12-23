@@ -34,6 +34,10 @@ Two layouts are more work than one. On a computer with a weak graphics card, sta
 | Find anything by name | Ctrl+K, on a Mac Cmd+K |
 | Keep a source at its place | Close the lock beside its name |
 | Place without snapping | Hold Ctrl while you drag |
+| Look closer at a preview | Ctrl and the wheel, or **View, Zoom In**. Ctrl+0 shows the whole picture again |
+| Protect the previews from accidental changes | **View, Lock the Previews** |
+| See what you can do with a source or scene | Right-click it |
+| Use a source in another scene or layout | Right-click, **Copy**, then **Paste** there. A separate copy has its own settings |
 | Prepare a scene while viewers see another | **Studio Mode** |
 | Show chat beside the scenes | **Docks, Chat and Web Pages** |
 | Save the last minutes | Set **Replay length** in the advanced settings, then **Start replay** |

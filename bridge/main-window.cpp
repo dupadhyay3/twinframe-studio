@@ -7,6 +7,8 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QLayout>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -14,8 +16,10 @@
 #include <QQuickItem>
 #include <QScreen>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QWindow>
 
+#include <cmath>
 #include <utility>
 
 namespace {
@@ -24,6 +28,36 @@ constexpr QSize usualSize(1280, 720);
 // The least room for the interface.
 constexpr QSize fullMinimum(800, 560);
 constexpr QSize compactMinimum(480, 400);
+constexpr double zoomStep = 1.25;
+
+QString toText(const QJsonObject &command)
+{
+	return QString::fromUtf8(QJsonDocument(command).toJson(QJsonDocument::Compact));
+}
+
+// The rows are described in ui/Menus.qml.
+void addRows(QMenu *menu, const QJsonArray &rows)
+{
+	for (const QJsonValue &row : rows) {
+		if (row.isNull()) {
+			menu->addSeparator();
+			continue;
+		}
+		const QString text =
+			row[QLatin1String("text")].toString().replace(QLatin1Char('&'), QLatin1String("&&"));
+		if (row[QLatin1String("rows")].isArray()) {
+			addRows(menu->addMenu(text), row[QLatin1String("rows")].toArray());
+			continue;
+		}
+		QAction *action = menu->addAction(text);
+		action->setData(row[QLatin1String("number")].toInt());
+		action->setEnabled(row[QLatin1String("enabled")].toBool(true));
+		if (row[QLatin1String("checked")].isBool()) {
+			action->setCheckable(true);
+			action->setChecked(row[QLatin1String("checked")].toBool());
+		}
+	}
+}
 
 } // namespace
 
@@ -55,6 +89,13 @@ void Preview::mousePressEvent(QMouseEvent *event)
 {
 	if (event->button() == Qt::LeftButton) {
 		sendMouse(Press, event);
+	} else if (event->button() == Qt::MiddleButton) {
+		panStart = event->position();
+	} else if (event->button() == Qt::RightButton) {
+		// Selects what is there.
+		sendMouse(Press, event);
+		sendMouse(Release, event);
+		emit menuRequested();
 	}
 }
 
@@ -62,6 +103,9 @@ void Preview::mouseMoveEvent(QMouseEvent *event)
 {
 	if (event->buttons().testFlag(Qt::LeftButton)) {
 		sendMouse(Move, event);
+	} else if (event->buttons().testFlag(Qt::MiddleButton)) {
+		pan(event->position() - panStart);
+		panStart = event->position();
 	}
 }
 
@@ -70,6 +114,46 @@ void Preview::mouseReleaseEvent(QMouseEvent *event)
 	if (event->button() == Qt::LeftButton) {
 		sendMouse(Release, event);
 	}
+}
+
+void Preview::zoom(double by, QPointF at)
+{
+	const QPointF pixels = at * devicePixelRatioF();
+	emit zoomed({{QStringLiteral("do"), QStringLiteral("zoomPreview")},
+		     {QStringLiteral("by"), by},
+		     {QStringLiteral("at"), QJsonArray{pixels.x(), pixels.y()}}});
+}
+
+void Preview::pan(QPointF by)
+{
+	const QPointF pixels = by * devicePixelRatioF();
+	emit zoomed({{QStringLiteral("do"), QStringLiteral("movePreview")},
+		     {QStringLiteral("by"), QJsonArray{pixels.x(), pixels.y()}}});
+}
+
+// With Ctrl or Command it zooms, otherwise it moves what is zoomed.
+void Preview::wheelEvent(QWheelEvent *event)
+{
+	if (event->modifiers().testFlag(Qt::ControlModifier)) {
+		// 120 is one step of a wheel.
+		zoom(std::pow(zoomStep, event->angleDelta().y() / 120.0), event->position());
+	} else {
+		pan(event->pixelDelta().isNull() ? event->angleDelta() / 2 : event->pixelDelta());
+	}
+	event->accept();
+}
+
+// Two fingers on the trackpad of a Mac.
+bool Preview::event(QEvent *event)
+{
+	if (event->type() == QEvent::NativeGesture) {
+		auto *gesture = static_cast<QNativeGestureEvent *>(event);
+		if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+			zoom(1.0 + gesture->value(), gesture->position());
+			return true;
+		}
+	}
+	return QWidget::event(event);
 }
 
 void Preview::keyPressEvent(QKeyEvent *event)
@@ -127,6 +211,13 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode, const char *plugin
 						       float(pixels.y()), snap);
 			}
 		});
+		connect(previews[layout], &Preview::zoomed, this, [this, layout](QJsonObject change) {
+			change[QLatin1String("layout")] = layout == 0 ? QStringLiteral("horizontal")
+								      : QStringLiteral("vertical");
+			command(toText(change));
+		});
+		connect(previews[layout], &Preview::menuRequested, this,
+			[this] { QMetaObject::invokeMethod(backend, "openPreviewMenu"); });
 	}
 
 	QMenu *file = menuBar()->addMenu(tr("File"));
@@ -137,6 +228,14 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode, const char *plugin
 	QMenu *edit = menuBar()->addMenu(tr("Edit"));
 	edit->addAction(tr("Undo"), QKeySequence::Undo, this, [this] { command(QStringLiteral(R"({"do":"undo"})")); });
 	edit->addAction(tr("Redo"), QKeySequence::Redo, this, [this] { command(QStringLiteral(R"({"do":"redo"})")); });
+	edit->addSeparator();
+	// Text fields take these keys first.
+	edit->addAction(tr("Copy the Source"), QKeySequence::Copy, this,
+			[this] { command(QStringLiteral(R"({"do":"copySelected"})")); });
+	edit->addAction(tr("Paste the Source"), QKeySequence::Paste, this,
+			[this] { command(QStringLiteral(R"({"do":"pasteItem","separate":false})")); });
+	edit->addAction(tr("Paste as a Separate Copy"), QKeySequence(QStringLiteral("Ctrl+Shift+V")), this,
+			[this] { command(QStringLiteral(R"({"do":"pasteItem","separate":true})")); });
 	edit->addSeparator();
 	edit->addAction(tr("Find a Command, Scene or Source"), QKeySequence(QStringLiteral("Ctrl+K")), this,
 			[this] { QMetaObject::invokeMethod(backend, "openPage", Q_ARG(QString, "palette")); });
@@ -152,6 +251,22 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode, const char *plugin
 	view->addAction(tr("Always on Top"), this, [this](bool on) {
 		    windowHandle()->setFlag(Qt::WindowStaysOnTopHint, on);
 	    })->setCheckable(true);
+	view->addSeparator();
+	const auto zoom = [this](double by) {
+		return [this, by] {
+			command(toText(
+				{{QStringLiteral("do"), QStringLiteral("zoomPreview")}, {QStringLiteral("by"), by}}));
+		};
+	};
+	view->addAction(tr("Zoom In"), QKeySequence(QStringLiteral("Ctrl+=")), this, zoom(zoomStep));
+	view->addAction(tr("Zoom Out"), QKeySequence(QStringLiteral("Ctrl+-")), this, zoom(1 / zoomStep));
+	view->addAction(tr("Whole Picture"), QKeySequence(QStringLiteral("Ctrl+0")), this, zoom(0));
+	QAction *lock = view->addAction(tr("Lock the Previews"), this, [this](bool on) {
+		command(toText({{QStringLiteral("do"), QStringLiteral("lockPreviews")}, {QStringLiteral("on"), on}}));
+	});
+	lock->setCheckable(true);
+	connect(view, &QMenu::aboutToShow, lock,
+		[this, lock] { lock->setChecked(backend->property("previewsLocked").toBool()); });
 	view->addSeparator();
 	addLayoutMenu(view->addMenu(tr("Show Horizontal")), 0);
 	addLayoutMenu(view->addMenu(tr("Show Vertical")), 1);
@@ -188,6 +303,7 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode, const char *plugin
 		// Queued, because a dialog runs its own event loop.
 		connect(backend, SIGNAL(pickRequested(QString, QString, QString)), this,
 			SLOT(pick(QString, QString, QString)), Qt::QueuedConnection);
+		connect(backend, SIGNAL(menuRequested(QString)), this, SLOT(showMenu(QString)), Qt::QueuedConnection);
 	}
 }
 
@@ -391,6 +507,15 @@ void MainWindow::placePreview(int layout, double x, double y, double width, doub
 			handlers.preview_shown(handlers.user, layout, shown);
 		}
 	}
+}
+
+void MainWindow::showMenu(const QString &json)
+{
+	QMenu menu(this);
+	addRows(&menu, QJsonDocument::fromJson(json.toUtf8()).array());
+	const QAction *chosen = menu.exec(QCursor::pos());
+	const QVariant number = chosen ? chosen->data() : QVariant(0);
+	QMetaObject::invokeMethod(backend, "picked", Q_ARG(QVariant, number));
 }
 
 void MainWindow::pick(const QString &mode, const QString &filter, const QString &current)

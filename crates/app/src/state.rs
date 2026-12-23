@@ -280,6 +280,8 @@ impl App {
             ("items", json!(items)),
             ("groups", json!(groups)),
             ("placeCopied", json!(self.copied.is_some())),
+            ("itemCopied", json!(self.copied_item.is_some())),
+            ("filtersCopied", json!(self.copied_filters.len())),
             ("selected", json!(selected)),
             ("existing", json!(existing)),
             ("mixer", json!(self.mixer())),
@@ -489,6 +491,8 @@ impl App {
             ("look", json!(self.preferences.look.checked())),
             ("studio", self.studio()),
             ("previewsPaused", json!(self.preferences.previews_paused)),
+            ("previewsLocked", json!(self.preferences.previews_locked)),
+            ("zooms", json!(self.zooms.map(|zoom| zoom.factor))),
             ("setupDone", json!(self.preferences.setup_done)),
         ]
     }

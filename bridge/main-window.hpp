@@ -5,6 +5,7 @@
 #include "live-window.hpp"
 #include "web-docks.hpp"
 
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QPointer>
 #include <QQuickWidget>
@@ -25,6 +26,9 @@ public:
 signals:
 	void resized(QSize pixels);
 	void mouse(int action, QPointF pixels, bool snap);
+	// `change` is a command for this preview, without the layout.
+	void zoomed(QJsonObject change);
+	void menuRequested();
 	void command(const QString &json);
 
 protected:
@@ -34,9 +38,15 @@ protected:
 	void mouseMoveEvent(QMouseEvent *event) override;
 	void mouseReleaseEvent(QMouseEvent *event) override;
 	void keyPressEvent(QKeyEvent *event) override;
+	void wheelEvent(QWheelEvent *event) override;
+	bool event(QEvent *event) override;
 
 private:
 	void sendMouse(Action action, const QMouseEvent *event);
+	void zoom(double by, QPointF at);
+	void pan(QPointF by);
+
+	QPointF panStart;
 };
 
 // A Qt Widgets main window, so that plugin docks attach as in OBS (PLG-10). The
@@ -73,6 +83,7 @@ protected:
 private slots:
 	// Called from QML, in QML coordinates.
 	void placePreview(int layout, double x, double y, double width, double height, bool shown);
+	void showMenu(const QString &json);
 	void pick(const QString &mode, const QString &filter, const QString &current);
 
 private:

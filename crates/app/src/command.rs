@@ -48,6 +48,15 @@ pub enum Command {
     RemoveScene {
         scene: SceneId,
     },
+    /// Adds a copy of a scene, and opens it.
+    DuplicateScene {
+        scene: SceneId,
+    },
+    /// Moves a scene one place in the list.
+    MoveScene {
+        scene: SceneId,
+        up: bool,
+    },
 
     EditLayout {
         layout: Layout,
@@ -145,6 +154,20 @@ pub enum Command {
     /// Moves an item or a group to the middle of its layout.
     Centre {
         item: ItemId,
+    },
+    CopyItem {
+        item: ItemId,
+    },
+    CopySelected,
+    /// Adds the copied source to the edited layout, or its own copy of it.
+    PasteItem {
+        separate: bool,
+    },
+    CopyFilters {
+        source: SourceId,
+    },
+    PasteFilters {
+        source: SourceId,
     },
     CopyPlace {
         item: ItemId,
@@ -356,6 +379,24 @@ pub enum Command {
     },
     PausePreviews {
         on: bool,
+    },
+    /// Ignores the mouse and the arrow keys in the previews.
+    LockPreviews {
+        on: bool,
+    },
+    /// Goes closer to a place in a preview, or further away. Without a place, to
+    /// its middle, and without a layout, in the edited one.
+    ZoomPreview {
+        #[serde(default)]
+        layout: Option<Layout>,
+        by: f32,
+        #[serde(default)]
+        at: Option<(f32, f32)>,
+    },
+    /// Moves the picture in a preview by physical pixels.
+    MovePreview {
+        layout: Layout,
+        by: (f32, f32),
     },
 
     /// A plugin wants its data saved.

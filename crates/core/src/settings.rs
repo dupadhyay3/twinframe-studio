@@ -299,6 +299,8 @@ pub struct Preferences {
     pub hotkeys: BTreeMap<AppAction, Shortcut>,
     /// Whether the previews are off, to save work (LOW-05).
     pub previews_paused: bool,
+    /// Whether the mouse changes nothing in the previews.
+    pub previews_locked: bool,
     /// Plugins that do not load (PLG-04).
     pub plugins_off: BTreeSet<String>,
     /// Whether to load no plugins at all (PLG-05).
@@ -375,6 +377,7 @@ impl Default for Preferences {
             look_for_updates: true,
             hotkeys: BTreeMap::new(),
             previews_paused: false,
+            previews_locked: false,
             plugins_off: BTreeSet::new(),
             safe_mode: false,
             gpu: 0,

@@ -114,6 +114,10 @@ Section {
                     item: item.id
                 })
                 onDoubleClicked: name.edit()
+                onMenuRequested: {
+                    clicked();
+                    Backend.openMenu(Menus.item(() => name.edit()));
+                }
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_F2) {
                         name.edit();

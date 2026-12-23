@@ -14,8 +14,8 @@ mod store;
 mod version;
 
 pub use collection::{
-    Bundle, Collection, Crop, Filter, FilterId, Flip, Group, Item, ItemId, Layout, ModelError,
-    Move, Place, Rect, Scene, SceneId, Source, SourceId, Transition,
+    Bundle, Collection, CopiedItem, Crop, Filter, FilterId, Flip, Group, Item, ItemId, Layout,
+    ModelError, Move, Place, Rect, Scene, SceneId, Source, SourceId, Transition,
 };
 pub use edit::{Grab, ItemBox, Point, picture_rect};
 pub use history::History;

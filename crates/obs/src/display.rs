@@ -40,6 +40,7 @@ struct Drawing {
     /// Drawn instead of the picture of the canvas.
     scene: Mutex<Option<Shown>>,
     outline: Mutex<Option<Outline>>,
+    zoom: Mutex<Zoom>,
 }
 
 /// Keeps a scene and its sources running although no canvas shows it.
@@ -99,6 +100,7 @@ impl Display {
                 canvas: canvas.clone(),
                 scene: Mutex::new(None),
                 outline: Mutex::new(None),
+                zoom: Mutex::new(Zoom::default()),
             }),
         };
         // SAFETY: `raw` is alive, and `drop` removes the callback before the drawing
@@ -126,6 +128,10 @@ impl Display {
     /// Shows or hides the frame around the selected item.
     pub fn set_outline(&self, outline: Option<Outline>) {
         *lock(&self.drawing.outline) = outline;
+    }
+
+    pub fn set_zoom(&self, zoom: Zoom) {
+        *lock(&self.drawing.zoom) = zoom;
     }
 
     /// Stops drawing while the window is hidden, to save the work.
@@ -187,13 +193,20 @@ extern "C" fn draw(drawing: *mut c_void, width: u32, height: u32) {
         return;
     }
     let size = (info.base_width, info.base_height);
-    let view = fit(size, (width, height));
+    let view = lock(&drawing.zoom).view(size, (width, height));
+    // Only the part in the window, because graphics cards limit the size.
+    let scale = size.0 as f32 / view.width.max(1) as f32;
+    let (left, top) = (view.x.max(0), view.y.max(0));
+    let right = (view.x + view.width).min(width as i32);
+    let bottom = (view.y + view.height).min(height as i32);
+    let on_canvas = |x: i32, y: i32| ((x - view.x) as f32 * scale, (y - view.y) as f32 * scale);
+    let (from, to) = (on_canvas(left, top), on_canvas(right, bottom));
     // SAFETY: `libobs` calls this with its graphics context active.
     unsafe {
         obs_sys::gs_viewport_push();
         obs_sys::gs_projection_push();
-        obs_sys::gs_ortho(0.0, size.0 as f32, 0.0, size.1 as f32, -100.0, 100.0);
-        obs_sys::gs_set_viewport(view.x, view.y, view.width, view.height);
+        obs_sys::gs_ortho(from.0, to.0, from.1, to.1, -100.0, 100.0);
+        obs_sys::gs_set_viewport(left, top, right - left, bottom - top);
         match &*lock(&drawing.scene) {
             Some(scene) => {
                 solid(0xFF00_0000, || {
@@ -205,7 +218,7 @@ extern "C" fn draw(drawing: *mut c_void, width: u32, height: u32) {
         }
         let outline = *lock(&drawing.outline);
         if let Some(outline) = outline {
-            draw_outline(&outline, size.0 as f32 / view.width.max(1) as f32);
+            draw_outline(&outline, scale);
         }
         obs_sys::gs_projection_pop();
         obs_sys::gs_viewport_pop();
@@ -281,6 +294,111 @@ pub struct Viewport {
     pub height: i32,
 }
 
+/// How close a preview looks at its canvas, and at which part.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Zoom {
+    /// 1 shows the whole canvas.
+    pub factor: f32,
+    /// What is in the middle, from 0 to 1 of the width and height.
+    middle: (f32, f32),
+}
+
+impl Default for Zoom {
+    fn default() -> Self {
+        Self {
+            factor: 1.0,
+            middle: (0.5, 0.5),
+        }
+    }
+}
+
+impl Zoom {
+    pub const MAX: f32 = 8.0;
+
+    /// Where the whole canvas is. Parts can be outside of the window.
+    pub fn view(&self, canvas: (u32, u32), window: (u32, u32)) -> Viewport {
+        let all = fit(canvas, window);
+        if self.factor <= 1.0 {
+            return all;
+        }
+        let place = |size: i32, window: u32, middle: f32| {
+            let size = (size as f32 * self.factor) as i32;
+            let room = window as i32 - size;
+            let start = (window as f32 / 2.0 - middle * size as f32) as i32;
+            // Without an empty edge if there is enough to fill the window.
+            let start = if room < 0 {
+                start.clamp(room, 0)
+            } else {
+                room / 2
+            };
+            (start, size)
+        };
+        let (x, width) = place(all.width, window.0, self.middle.0);
+        let (y, height) = place(all.height, window.1, self.middle.1);
+        Viewport {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// Goes closer, or further away if `by` is below 1. What is `at` this place
+    /// of the window stays there.
+    pub fn zoomed(self, by: f32, at: (f32, f32), canvas: (u32, u32), window: (u32, u32)) -> Self {
+        let factor = (self.factor * by).clamp(1.0, Self::MAX);
+        if !factor.is_finite() {
+            return self;
+        }
+        let by = factor / self.factor;
+        let view = self.view(canvas, window);
+        let start = |at: f32, start: i32| at - (at - start as f32) * by;
+        let start = (start(at.0, view.x), start(at.1, view.y));
+        let size = (view.width as f32 * by, view.height as f32 * by);
+        Self { factor, ..self }.moved_to(start, size, canvas, window)
+    }
+
+    /// Moves the picture by this many window pixels.
+    pub fn moved(self, by: (f32, f32), canvas: (u32, u32), window: (u32, u32)) -> Self {
+        let view = self.view(canvas, window);
+        let start = (view.x as f32 + by.0, view.y as f32 + by.1);
+        self.moved_to(
+            start,
+            (view.width as f32, view.height as f32),
+            canvas,
+            window,
+        )
+    }
+
+    fn moved_to(
+        self,
+        start: (f32, f32),
+        size: (f32, f32),
+        canvas: (u32, u32),
+        window: (u32, u32),
+    ) -> Self {
+        let middle = |start: f32, size: f32, window: u32| {
+            ((window as f32 / 2.0 - start) / size.max(1.0)).clamp(0.0, 1.0)
+        };
+        let moved = Self {
+            middle: (
+                middle(start.0, size.0, window.0),
+                middle(start.1, size.1, window.1),
+            ),
+            ..self
+        };
+        // The edges may have stopped it.
+        let view = moved.view(canvas, window);
+        Self {
+            middle: (
+                middle(view.x as f32, view.width as f32, window.0),
+                middle(view.y as f32, view.height as f32, window.1),
+            ),
+            ..self
+        }
+    }
+}
+
 /// Centres `canvas` in `window` at the largest size that keeps its shape.
 pub fn fit(canvas: (u32, u32), window: (u32, u32)) -> Viewport {
     let (canvas_w, canvas_h) = (u64::from(canvas.0.max(1)), u64::from(canvas.1.max(1)));
@@ -301,6 +419,30 @@ pub fn fit(canvas: (u32, u32), window: (u32, u32)) -> Viewport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zoom_keeps_the_place_under_the_mouse() {
+        const CANVAS: (u32, u32) = (1920, 1080);
+        const WINDOW: (u32, u32) = (960, 540);
+        let near = |a: i32, b: i32| assert!((a - b).abs() <= 1, "{a} is not {b}");
+        let zoom = Zoom::default().zoomed(2.0, (240.0, 135.0), CANVAS, WINDOW);
+        let view = zoom.view(CANVAS, WINDOW);
+        assert_eq!((view.width, view.height), (1920, 1080));
+        near(view.x, -240);
+        near(view.y, -135);
+        // It stops at the edges, and comes back at once.
+        let edge = zoom.moved((5000.0, 5000.0), CANVAS, WINDOW);
+        let view = edge.view(CANVAS, WINDOW);
+        assert_eq!((view.x, view.y), (0, 0));
+        let back = edge.moved((-10.0, 0.0), CANVAS, WINDOW);
+        near(back.view(CANVAS, WINDOW).x, -10);
+        // Never further away than the whole canvas.
+        let all = zoom.zoomed(0.1, (0.0, 0.0), CANVAS, WINDOW);
+        assert_eq!(all.view(CANVAS, WINDOW), fit(CANVAS, WINDOW));
+        let close = zoom.zoomed(100.0, (0.0, 0.0), CANVAS, WINDOW);
+        assert_eq!(close.factor, Zoom::MAX);
+        assert_eq!(zoom.zoomed(f32::NAN, (0.0, 0.0), CANVAS, WINDOW), zoom);
+    }
 
     #[test]
     fn preview_keeps_the_canvas_shape() {

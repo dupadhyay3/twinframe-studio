@@ -15,6 +15,9 @@ QtObject {
     // Every source in every layout of every scene.
     property var places: []
     property bool placeCopied: false
+    property bool itemCopied: false
+    // How many.
+    property int filtersCopied: 0
     property var selected: null
     property var existing: []
     property var showableScenes: []
@@ -77,6 +80,9 @@ QtObject {
     // The test of the computer, or null.
     property var hardwareTest: null
     property bool previewsPaused: false
+    // Whether the mouse changes nothing in them, and how close they look.
+    property bool previewsLocked: false
+    property var zooms: [1, 1]
     // What viewers see in Studio Mode, or null.
     property var studio: null
     property bool setupDone: true
@@ -129,6 +135,7 @@ QtObject {
     signal command(string json)
     signal previewPlaced(int layout, real x, real y, real width, real height, bool shown)
     signal pageRequested(string name)
+    signal menuRequested(string rows)
     signal pickRequested(string mode, string filter, string current)
 
     function run(name: string, values: var): void {
@@ -142,6 +149,25 @@ QtObject {
     function pick(mode: string, filter: string, current: string, then: var): void {
         whenPicked = then;
         pickRequested(mode, filter, current);
+    }
+
+    // Shows a menu at the mouse. Each row has a `text` and what to `run`, or more
+    // `rows`; it can be `enabled` or `checked`. A line between rows is null.
+    function openMenu(rows: var): void {
+        const actions = [];
+        const numbered = list => list.map(row => {
+                if (row?.run) {
+                    actions.push(row.run);
+                }
+                return row && Object.assign({}, row, row.rows ? {
+                    rows: numbered(row.rows)
+                } : {
+                    number: actions.length
+                });
+            });
+        const described = JSON.stringify(numbered(rows));
+        whenPicked = number => actions[number - 1]();
+        menuRequested(described);
     }
 
     function openFolder(path: string): void {
@@ -217,6 +243,10 @@ QtObject {
         if (updates.on) {
             lookForUpdates();
         }
+    }
+
+    function openPreviewMenu(): void {
+        openMenu(Menus.preview());
     }
 
     function openPage(name: string): void {
