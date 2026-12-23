@@ -52,6 +52,8 @@ TF_EXPORT void tf_log(bool is_error, const char *text);
 
 // Creates the Qt application. Call this before starting libobs.
 TF_EXPORT void tf_app_create(void);
+// Shows a problem and waits until the user has closed the message.
+TF_EXPORT void tf_show_error(const char *text);
 TF_EXPORT void tf_app_destroy(void);
 
 // Creates the main window and registers the OBS frontend API. Call this after

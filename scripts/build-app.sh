@@ -11,7 +11,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 config=RelWithDebInfo
 rundir=build/obs/rundir/$config
 
-cmake_args=(-S bridge -B build/bridge -DCMAKE_BUILD_TYPE=$config)
+cmake_args=(-S bridge -B build/bridge -DCMAKE_BUILD_TYPE="$config")
 if [[ -n "${QT_DIR:-}" ]]; then
   cmake_args+=(-DCMAKE_PREFIX_PATH="$QT_DIR")
 elif [[ "$(uname -s)" != Linux ]]; then

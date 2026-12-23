@@ -1,6 +1,9 @@
 //! The app: a Qt Widgets window that shows the QML of `ui/`, two `libobs`
 //! previews and OBS plugin docks, driven from Rust (PLG-00, PLG-02, PLG-10).
 
+// No console window for the installed app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod args;
 mod bridge;
@@ -14,7 +17,12 @@ mod saver;
 mod session;
 mod state;
 
-use std::{env, error::Error, process::ExitCode};
+use std::{
+    env,
+    error::Error,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 use obs::{Display, Obs};
 use twinframe_core::Layout;
@@ -63,9 +71,30 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
     };
 
     // Without a log file the messages still go to the terminal.
-    let log_file = log::open(&user_folder.join("logs")).ok();
+    let log_folder = user_folder.join("logs");
+    let log_file = log::open(&log_folder).ok();
 
     let qt = QtApp::new();
+    let result = start(args, &qt, &folder, user_folder, log_file);
+    // Nobody can close the message of a test.
+    if let Err(error) = &result
+        && args.smoke_test_ms.is_none()
+    {
+        qt.show_error(&format!(
+            "TwinFrame Studio could not start: {error}.\n\nThe log is in {}.",
+            log_folder.display()
+        ));
+    }
+    result
+}
+
+fn start(
+    args: &Args,
+    qt: &QtApp,
+    folder: &Path,
+    user_folder: PathBuf,
+    log_file: Option<PathBuf>,
+) -> Result<(), Box<dyn Error>> {
     let core = Obs::startup("en-US", &user_folder.join("plugin_config"))?;
     log::info(&format!(
         "TwinFrame Studio {}, libobs {}",

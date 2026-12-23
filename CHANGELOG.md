@@ -33,6 +33,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A plugin that makes the app close at the start is turned off the next time, and the app can start without any plugins (PLG-05).
 - A page that starts and stops each stream and recording on its own (ORI-10, ORI-12).
 - A choice of graphics card in the advanced settings, for laptops with two (LOW-03).
+- A message with the reason and the log folder when the app cannot start (UX-11, UI-04).
 
 ### Changed
 
@@ -43,3 +44,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: a tested scene model with separate horizontal and vertical layouts, linked sources, undo and safe saving (ORI-02 to ORI-05, EDT-03 to EDT-05, EDT-10, SRC-01, SRC-07, UX-03).
 - Development: an engine that shows, records and streams both layouts at once, with one shared audio mix and separate start, stop and errors for each output. Recording and streaming are tested on Linux with x264 and a local server; hardware encoders, the replay buffer and reconnecting are not tested yet (ORI-07 to ORI-13, EDT-12, OUT-01 to OUT-06, OUT-08).
 - Development: the recording test waits for late sound, which made it fail at random on computers without a graphics card (ORI-08).
+- Development: scripts and automatic builds that make a Windows installer, a ZIP and a macOS disk image. They have not run yet, and the files are not signed (PLT-01, PLT-02, PLT-05).

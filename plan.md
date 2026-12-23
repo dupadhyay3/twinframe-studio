@@ -116,7 +116,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | A | Scene model with two layouts, undo, settings, saving | M1, M4 | Done |
 | B | Engine: two canvases, shared sources, one audio mix, recording and streaming | M0, M3, M4 | Done on Linux |
 | C | Interface: scenes, sources, previews, mixer, settings, Go Live and Record, first setup, shortcuts, log, plugins | M2, M6 | Done on Linux |
-| D | Installable builds for Windows and macOS | M7 | Next |
+| D | Installable builds for Windows and macOS | M7 | Scripts written; they need a first run on GitHub Actions |
 | E | The other P0 features: groups and nested scenes (SRC-06), several recording tracks (AUD-05), browser source (SRC-05), remote control (UX-08), import of OBS profiles (UX-04), searchable settings (UI-04) | M2, M5, M6 | |
 
 ## 3. Phase 2

@@ -2,6 +2,7 @@
 #include "main-window.hpp"
 
 #include <QApplication>
+#include <QMessageBox>
 #include <QPalette>
 #include <QStyleFactory>
 #include <QTimer>
@@ -61,6 +62,11 @@ void tf_app_create(void)
 	obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
 	obs_set_nix_platform_display(tf_native_display());
 #endif
+}
+
+void tf_show_error(const char *text)
+{
+	QMessageBox::critical(nullptr, QStringLiteral("TwinFrame Studio"), QString::fromUtf8(text));
 }
 
 void tf_app_destroy(void)

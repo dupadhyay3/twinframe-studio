@@ -41,6 +41,7 @@ unsafe extern "C" {
     fn tf_log_open(folder: *const c_char) -> *const c_char;
     fn tf_log(is_error: bool, text: *const c_char);
     fn tf_app_create();
+    fn tf_show_error(text: *const c_char);
     fn tf_app_destroy();
     fn tf_window_create(qml_path: *const c_char) -> bool;
     fn tf_window_show(handlers: *const RawHandlers);
@@ -116,6 +117,13 @@ impl QtApp {
         Self {
             _not_send: PhantomData,
         }
+    }
+
+    /// Shows a problem and waits until the user has closed the message.
+    pub fn show_error(&self, text: &str) {
+        let text = c_text(text);
+        // SAFETY: Qt is running and copies the text.
+        unsafe { tf_show_error(text.as_ptr()) }
     }
 
     /// Creates the main window and the OBS frontend API for plugins. Returns

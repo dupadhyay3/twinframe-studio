@@ -56,3 +56,59 @@ jobs:
             export PATH="$PWD/build/obs/rundir/RelWithDebInfo/bin/64bit:$PATH"
           fi
           cargo test --locked
+
+      # The Qt of OBS has no Qt Quick.
+      - name: Install Qt 6.11.1
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            qt=$(cygpath -m "$RUNNER_TEMP")/Qt
+            system=(windows desktop 6.11.1 win64_msvc2022_64)
+            folder=msvc2022_64
+          else
+            qt=$RUNNER_TEMP/Qt
+            system=(mac desktop 6.11.1 clang_64)
+            folder=macos
+          fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          bin=$(ls -d "$RUNNER_TEMP"/venv/{bin,Scripts} 2> /dev/null || true)
+          "$bin/python" -m pip install aqtinstall==3.3.0
+          "$bin/python" -m aqt install-qt "${system[@]}" --outputdir "$qt"
+          echo "QT_DIR=$qt/6.11.1/$folder" >> "$GITHUB_ENV"
+
+      - name: Build the app
+        run: scripts/build-app.sh
+
+      - name: Lint the app
+        run: cargo clippy -p twinframe-studio --all-targets --locked -- -D warnings
+
+      - name: Install the installer builder
+        if: runner.os == 'Windows'
+        run: |
+          choco install nsis --yes --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+
+      - name: Package
+        run: scripts/package.sh
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwinFrame Studio, ${{ matrix.name }}
+          path: build/package/*
+          if-no-files-found: error
+
+      # After the upload, because the runners have no graphics card.
+      - name: Start the app with a test plugin
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            app=build/obs/rundir/RelWithDebInfo/bin/64bit/twinframe-studio.exe
+            plugin=build/bridge/RelWithDebInfo/test-dock.dll
+          else
+            app="build/TwinFrame Studio.app/Contents/MacOS/twinframe-studio"
+            plugin=build/bridge/test-dock.so
+          fi
+          "$app" --settings-folder "$RUNNER_TEMP/settings" --smoke-test 5000 --plugin "$PWD/$plugin"
+
+      - name: Show the log of the app
+        if: ${{ !cancelled() }}
+        run: cat "$RUNNER_TEMP"/settings/logs/* || true
