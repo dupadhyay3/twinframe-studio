@@ -69,6 +69,17 @@ camera=$!
   exit 1
 }
 
+# The plugin starts the virtual camera. There is none on macOS.
+if [[ $# -gt 1 && $(uname -s) != Darwin ]]; then
+  for event in started stopped; do
+    grep -q "camera $event" "$folder"/logs/* || {
+      echo "error: the virtual camera has not $event" >&2
+      exit 1
+    }
+  done
+  echo "The virtual camera started and stopped."
+fi
+
 # Counts the pixels of the screen that have about this colour.
 count() { # RED GREEN BLUE
   "$ffmpeg" -v error -i "$picture" -vf scale=640:-2:flags=neighbor -f rawvideo \

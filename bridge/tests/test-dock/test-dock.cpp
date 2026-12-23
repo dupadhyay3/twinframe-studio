@@ -26,10 +26,20 @@ void showScene()
 	obs_source_release(scene);
 }
 
+// The camera runs until the first change of scenes.
 void onEvent(obs_frontend_event event, void *)
 {
-	if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED) {
+	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
+		obs_frontend_start_virtualcam();
+	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED) {
+		blog(LOG_INFO, "[test-dock] camera started");
+	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED) {
+		blog(LOG_INFO, "[test-dock] camera stopped");
+	} else if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED) {
 		showScene();
+		if (obs_frontend_virtualcam_active()) {
+			obs_frontend_stop_virtualcam();
+		}
 	} else if (event == OBS_FRONTEND_EVENT_EXIT) {
 		blog(LOG_INFO, "[test-dock] exit");
 	}
@@ -89,7 +99,7 @@ void stop(void *data, uint64_t)
 {
 	auto *camera = static_cast<Camera *>(data);
 	obs_output_end_data_capture(camera->output);
-	blog(LOG_INFO, "[test-dock] camera: %d frames of %ux%u", camera->frames.load(),
+	blog(LOG_INFO, "[test-dock] camera stand-in: %d frames of %ux%u", camera->frames.load(),
 	     obs_output_get_width(camera->output), obs_output_get_height(camera->output));
 }
 

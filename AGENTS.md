@@ -19,7 +19,7 @@ If they disagree, `requirements.md` wins. Report the conflict.
 
 ## Current state
 
-The app runs on Linux: main window, both layouts, recording and streaming. It has never been built or run on Windows or macOS, so no milestone in `plan.md` is complete. Build phases A to C and E are done on Linux; the packages of phase D are written but were never built. The phase table in `plan.md` shows the order of work. Update this section when a phase or milestone is completed.
+The app runs on Linux: main window, both layouts, recording and streaming. GitHub Actions builds, installs and starts it on Windows and macOS, and checks the window and a recording of both layouts, but those computers have no graphics card, and no person has tried it there. So no milestone in `plan.md` is complete: their exit tests need real computers. The phase table in `plan.md` shows the order of work. Update this section when a phase or milestone is completed.
 
 ## Code layout (planned)
 
@@ -55,8 +55,8 @@ Working steps, from the repository root (Git Bash on Windows):
 1. `scripts/fetch-obs.sh`: fetches OBS Studio 33.0.3 into `vendor/obs-studio` and checks the commit. It is not a submodule because this repository uses SHA-256 objects and OBS uses SHA-1.
 2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window. `obs-browser` downloads Chromium on Windows and macOS and is left out on Linux.
 3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. The engine test needs the FFmpeg command line tools and runs on Linux only. On Linux without a display, use `xvfb-run -a cargo test`.
-4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`). Checked on Linux only; the Windows and macOS parts are not tested yet.
-5. `scripts/package.sh`: makes the installer and ZIP on Windows (needs NSIS and 7-Zip) and the disk image on macOS, in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. Not run yet: only the installer script was checked, with NSIS on Linux.
+4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`).
+5. `scripts/package.sh`: makes the installer and ZIP on Windows (needs NSIS and 7-Zip) and the disk image on macOS, in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. To release, set the version in `Cargo.toml`, date the changelog and push a tag such as `v0.2.0`: this makes a draft release on GitHub, which the owner checks and publishes.
 6. `clang-format -i` for `bridge/`, `qmlformat -i` and `qmllint` for `ui/`.
 
 The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Linux is only for quick development checks. It needs the Ubuntu 26.04 packages listed in `vendor/obs-studio/.github/scripts/utils.zsh/setup_ubuntu`.

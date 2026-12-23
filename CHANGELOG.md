@@ -67,7 +67,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: a tested scene model with separate horizontal and vertical layouts, linked sources, undo and safe saving (ORI-02 to ORI-05, EDT-03 to EDT-05, EDT-10, SRC-01, SRC-07, UX-03).
 - Development: an engine that shows, records and streams both layouts at once, with one shared audio mix and separate start, stop and errors for each output. Recording and streaming are tested on Linux with x264 and a local server; hardware encoders, the replay buffer and reconnecting are not tested yet (ORI-07 to ORI-13, EDT-12, OUT-01 to OUT-06, OUT-08).
 - Development: the recording test waits for late sound, which made it fail at random on computers without a graphics card (ORI-08).
-- Development: scripts and automatic builds that make a Windows installer, a ZIP and a macOS disk image. They have not run yet, and the files are not signed (PLT-01, PLT-02, PLT-05).
+- Development: scripts and automatic builds that make a Windows installer, a ZIP and a macOS disk image. They install and start on the computers of GitHub Actions, a version tag makes a draft release, and the files are not signed (PLT-01, PLT-02, PLT-05).
 - Development: the automatic builds can read this repository, which uses SHA-256 objects (PLT-01, PLT-02).
 - Development: the automatic Windows build installs the ATL headers that OBS needs, and the code passes the checks of Rust 1.100 (PLT-01).
 - Development: the tests find `libobs` on macOS (PLT-02).

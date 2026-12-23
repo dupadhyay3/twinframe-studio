@@ -4,7 +4,7 @@
 
 An open-source streaming and recording app for Windows and macOS. One scene, two layouts: stream horizontal, vertical or both at once.
 
-**Status: early development.** The app runs on Linux for development. It has not been built or tested on Windows or macOS yet, so there is no download. The features below are goals; [CHANGELOG.md](CHANGELOG.md) lists what exists.
+**Status: early development.** Automatic builds for Windows and macOS start and record, but nobody has tried them on a real computer yet, so there is no release. To try one, sign in to GitHub, open the newest successful run under [Actions](https://github.com/dupadhyay3/twinframe-studio/actions) and download the package at the bottom of the page. The files are not signed, so Windows and macOS warn before the first start. The features below are goals; [CHANGELOG.md](CHANGELOG.md) lists what exists.
 
 ## Goals
 

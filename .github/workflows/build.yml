@@ -14,6 +14,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # The virtual camera, which the Windows installer registers.
+  CAMERA: HKCR\CLSID\{A3FCE0F5-3493-419F-958A-ABA1250EC20B}
 
 jobs:
   build:
@@ -144,18 +146,53 @@ jobs:
           if-no-files-found: error
 
       # After the upload, because the runners have no graphics card.
+      - name: Install the package
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            MSYS2_ARG_CONV_EXCL='*' build/package/*-setup.exe /S
+            app="/c/Program Files/TwinFrame Studio/bin/64bit/twinframe-studio.exe"
+            for bits in 32 64; do
+              MSYS2_ARG_CONV_EXCL='*' reg query "$CAMERA" /ve "/reg:$bits"
+            done
+          else
+            hdiutil attach build/package/*.dmg -mountpoint "$RUNNER_TEMP/disk"
+            cp -R "$RUNNER_TEMP/disk/TwinFrame Studio.app" /Applications/
+            app="/Applications/TwinFrame Studio.app/Contents/MacOS/twinframe-studio"
+          fi
+          test -x "$app"
+          echo "app=$app" >> "$GITHUB_ENV"
+
       - name: Start the app with a test plugin, and record
         run: |
           "$bin/python" -m pip install imageio-ffmpeg==0.6.0
           export FFMPEG
           FFMPEG=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
           if [[ $RUNNER_OS == Windows ]]; then
-            scripts/test-app.sh build/obs/rundir/RelWithDebInfo/bin/64bit/twinframe-studio.exe \
-              build/bridge/RelWithDebInfo/test-dock.dll
+            scripts/test-app.sh "$app" build/bridge/RelWithDebInfo/test-dock.dll
           else
-            scripts/test-app.sh "build/TwinFrame Studio.app/Contents/MacOS/twinframe-studio" \
-              build/bridge/test-dock.so
+            scripts/test-app.sh "$app" build/bridge/test-dock.so
           fi
+
+      - name: Uninstall the app
+        if: runner.os == 'Windows'
+        run: |
+          MSYS2_ARG_CONV_EXCL='*' "/c/Program Files/TwinFrame Studio/uninstall.exe" /S
+          # It goes on in the background.
+          for ((second = 0; second < 60; second++)); do
+            [[ -e "/c/Program Files/TwinFrame Studio" ]] || break
+            sleep 1
+          done
+          if [[ -e "/c/Program Files/TwinFrame Studio" ]]; then
+            find "/c/Program Files/TwinFrame Studio" | head -20
+            echo "error: files are left" >&2
+            exit 1
+          fi
+          for bits in 32 64; do
+            if MSYS2_ARG_CONV_EXCL='*' reg query "$CAMERA" "/reg:$bits"; then
+              echo "error: the virtual camera is still registered" >&2
+              exit 1
+            fi
+          done
 
       # As text, so that it can be seen without a download.
       - name: Show the picture of the window
@@ -179,3 +216,30 @@ jobs:
       - name: Show the log of the app
         if: ${{ !cancelled() }}
         run: cat build/test-app/logs/* || true
+
+  # A tag such as v0.2.0 makes a draft, which a person checks and publishes.
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: TwinFrame Studio, *
+          path: packages
+          merge-multiple: true
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          # The app compares its version with the tag.
+          ls ./*-"${GITHUB_REF_NAME#v}"-*
+          sha256sum -- * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "TwinFrame Studio ${GITHUB_REF_NAME#v}" --generate-notes -- *

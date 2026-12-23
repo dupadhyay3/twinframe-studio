@@ -35,7 +35,6 @@ case "$(uname -s)" in
     test_dock=build/bridge/test-dock.so
     ;;
   MINGW* | MSYS*)
-    # Not tested yet.
     bin=$rundir/bin/64bit
     cp target/release/twinframe-studio.exe build/bridge/$config/twinframe-bridge.dll "$bin/"
     "$QT_DIR/bin/windeployqt.exe" --release --qmldir ui "$bin/twinframe-bridge.dll"
@@ -44,7 +43,6 @@ case "$(uname -s)" in
     test_dock=build/bridge/$config/test-dock.dll
     ;;
   Darwin)
-    # Not tested yet.
     contents="build/TwinFrame Studio.app/Contents"
     rm -rf "build/TwinFrame Studio.app"
     mkdir -p "$contents"/{MacOS,Frameworks,PlugIns}
