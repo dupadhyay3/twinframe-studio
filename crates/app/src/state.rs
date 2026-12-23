@@ -422,6 +422,8 @@ impl App {
             ("gpus", json!(self.gpu_list())),
             ("gpu", json!(self.preferences.gpu)),
             ("safeMode", json!(self.preferences.safe_mode)),
+            ("compact", json!(self.preferences.compact)),
+            ("panels", json!(self.preferences.panels)),
             ("look", json!(self.preferences.look.checked())),
             ("studio", self.studio()),
             ("previewsPaused", json!(self.preferences.previews_paused)),

@@ -21,7 +21,7 @@ pub use import::{Import, ImportError, Unplaced, aligned, flipped_align, import_o
 pub use import_profile::{ProfileImport, import_obs_profile};
 pub use performance::{FrameWatch, lost_share};
 pub use settings::{
-    Destination, Encoder, Look, OutputMode, OutputSettings, Preferences, Protocol, Service,
+    Destination, Encoder, Look, OutputMode, OutputSettings, Panels, Preferences, Protocol, Service,
     Settings, SettingsError, Theme,
 };
 pub use shortcut::{AppAction, Shortcut, SoundAction};

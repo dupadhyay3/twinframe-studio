@@ -67,6 +67,9 @@ Sheet {
         add("Edit the " + (Backend.layout === "horizontal" ? "vertical" : "horizontal") + " layout", "", "switch portrait", send("editLayout", {
             layout: Backend.layout === "horizontal" ? "vertical" : "horizontal"
         }));
+        add(Backend.compact ? "End the compact view" : "Compact view", "", "small window mini", send("setCompact", {
+            on: !Backend.compact
+        }));
         add("Undo", "In the " + Backend.layout + " layout", "back", send("undo"));
         add("Redo", "In the " + Backend.layout + " layout", "again", send("redo"));
         add("Add a scene", "", "new", send("addScene", {

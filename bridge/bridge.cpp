@@ -136,6 +136,16 @@ void tf_set_look(int newTheme, int textPercent)
 	QApplication::setFont(font);
 }
 
+void tf_window_restore(const char *state)
+{
+	window->restore(state);
+}
+
+void tf_set_compact(bool on)
+{
+	window->setCompact(on);
+}
+
 void tf_window_close(void)
 {
 	window->closePlugins();

@@ -79,7 +79,7 @@ Rectangle {
         Caption {
             visible: root.isRecording
             Layout.leftMargin: 8
-            text: (root.isPaused ? "Paused " : "Recording ") + root.duration(Backend.recordings)
+            text: (root.isPaused ? "Paused " : Backend.compact ? "" : "Recording ") + root.duration(Backend.recordings)
             color: root.isPaused ? Theme.warning : Theme.live
         }
 
@@ -105,14 +105,15 @@ Rectangle {
         }
 
         TextButton {
-            visible: Backend.settings.replay_seconds > 0
+            visible: Backend.settings.replay_seconds > 0 && !Backend.compact
             text: Backend.replays.length > 0 ? "Stop replay" : "Start replay"
             onClicked: Backend.run(Backend.replays.length > 0 ? "stopReplay" : "startReplay")
         }
 
         TextButton {
             objectName: "record"
-            text: root.isRecording ? "Stop recording" : "Record"
+            text: root.isRecording ? (Backend.compact ? "Stop" : "Stop recording") : "Record"
+            help: root.isRecording ? "Stop recording" : ""
             enabled: !Backend.recordings.some(recording => recording.state === "stopping")
             onClicked: Backend.run(root.isRecording ? "stopRecording" : "startRecording")
         }
@@ -124,12 +125,14 @@ Rectangle {
         }
 
         TextButton {
+            visible: !Backend.compact
             text: root.isNarrow ? "Outputs" : "Streams and recordings"
             help: "Start and stop each stream and recording on its own"
             onClicked: root.outputsRequested()
         }
 
         IconButton {
+            visible: !Backend.compact
             iconName: "settings"
             help: "Settings"
             onClicked: root.settingsRequested()

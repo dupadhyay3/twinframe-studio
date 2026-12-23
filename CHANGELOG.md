@@ -51,6 +51,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Undo and redo work on the layout you are editing and leave the other one as it is. Changes that both layouts share, such as names and volume, are in both (EDT-06).
 - Light colours, or the same as the computer, and text of 125% or 150%, also in menus and plugin docks (UI-07). Choose them under Look in the settings.
 - Find a command, a scene or a source by name with Ctrl+K, or Cmd+K on a Mac (UX-06).
+- Drag the borders between the panels to resize them. The window remembers its place, its docks and these sizes, and Reset the Layout in the View menu brings back the usual ones (UI-08, UX-05).
+- A compact view for a small screen or a second monitor: preview, scene, live status, Record and Go Live. The window can also stay on top (UI-15). Both are in the View menu.
 
 ### Changed
 

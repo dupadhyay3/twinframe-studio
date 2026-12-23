@@ -48,6 +48,8 @@ public:
 	void closePlugins();
 	void update(const QString &json);
 	void updateLevels(const QString &json);
+	void restore(const QByteArray &state);
+	void setCompact(bool on);
 
 	Preview *previews[2];
 	FrontendApi *api;
@@ -65,7 +67,16 @@ private slots:
 	void pick(const QString &mode, const QString &filter, const QString &current);
 
 private:
+	QByteArray place() const;
+	void setPlace(const QByteArray &place);
+	void resetLayout();
+
 	QQuickWidget *panel;
+	QAction *compactAction;
+	// The place of the window and the docks before any change, and before the
+	// compact view.
+	QByteArray usualPlace;
+	QByteArray fullPlace;
 	QObject *backend = nullptr;
 	tf_handlers handlers = {};
 	bool closing = false;

@@ -61,6 +61,15 @@ QtObject {
     property var gpus: []
     property int gpu: 0
     property bool safeMode: false
+    // A small window with only the preview, the sound and the main buttons.
+    property bool compact: false
+    // The sizes of the panels, or 0 for the usual ones.
+    property var panels: ({
+            left: 0,
+            right: 0,
+            scenes: 0,
+            mixer: 0
+        })
     property var look: ({
             theme: "dark",
             textPercent: 100

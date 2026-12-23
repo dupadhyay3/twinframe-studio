@@ -54,6 +54,8 @@ unsafe extern "C" {
     fn tf_window_create(qml_path: *const c_char, safe_mode: bool) -> bool;
     fn tf_window_show(handlers: *const RawHandlers);
     fn tf_set_look(theme: c_int, text_percent: c_int);
+    fn tf_window_restore(state: *const c_char);
+    fn tf_set_compact(on: bool);
     fn tf_window_close();
     fn tf_window_destroy();
     fn tf_update(json: *const c_char);
@@ -198,6 +200,22 @@ impl Window<'_> {
         };
         // SAFETY: Qt is running.
         unsafe { tf_set_look(theme, look.text_percent.cast_signed()) }
+    }
+
+    /// Puts the window and the docks where they were. Call this after loading
+    /// plugins. The place comes back in [`Command::SaveWindow`].
+    ///
+    /// [`Command::SaveWindow`]: crate::command::Command::SaveWindow
+    pub fn restore(&self, state: &str) {
+        let state = c_text(state);
+        // SAFETY: the window exists and copies the text.
+        unsafe { tf_window_restore(state.as_ptr()) }
+    }
+
+    /// Makes the window small, or gives it its place back.
+    pub fn set_compact(&self, on: bool) {
+        // SAFETY: the window exists.
+        unsafe { tf_set_compact(on) }
     }
 
     /// Gives the interface the changed parts of its state, as a JSON object.

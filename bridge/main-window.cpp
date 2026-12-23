@@ -3,13 +3,25 @@
 #include <QCloseEvent>
 #include <QColorDialog>
 #include <QCoreApplication>
+#include <QDockWidget>
 #include <QFileDialog>
 #include <QFontDialog>
+#include <QLayout>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QQmlError>
 #include <QQuickItem>
 #include <QTimer>
+#include <QWindow>
+
+namespace {
+
+constexpr QSize usualSize(1280, 720);
+// The least room for the interface.
+constexpr QSize fullMinimum(800, 560);
+constexpr QSize compactMinimum(480, 400);
+
+} // namespace
 
 Preview::Preview(QWidget *parent) : QWidget(parent)
 {
@@ -88,10 +100,10 @@ void Preview::keyPressEvent(QKeyEvent *event)
 MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuickWidget)
 {
 	setWindowTitle(QStringLiteral("TwinFrame Studio"));
-	resize(1280, 720);
+	resize(usualSize);
 
 	auto *centre = new QWidget(this);
-	centre->setMinimumSize(800, 560);
+	centre->setMinimumSize(fullMinimum);
 	centre->installEventFilter(this);
 	panel->setParent(centre);
 	panel->setResizeMode(QQuickWidget::SizeRootObjectToView);
@@ -120,6 +132,20 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuick
 	edit->addSeparator();
 	edit->addAction(tr("Find a Command, Scene or Source"), QKeySequence(QStringLiteral("Ctrl+K")), this,
 			[this] { QMetaObject::invokeMethod(backend, "openPalette"); });
+	QMenu *view = menuBar()->addMenu(tr("View"));
+	compactAction = view->addAction(tr("Compact View"), QKeySequence(QStringLiteral("Ctrl+Shift+M")), this,
+					[this](bool on) {
+						command(on ? QStringLiteral(R"({"do":"setCompact","on":true})")
+							   : QStringLiteral(R"({"do":"setCompact","on":false})"));
+					});
+	compactAction->setCheckable(true);
+	// On the QWindow, because setWindowFlag would replace the windows that
+	// libobs draws in.
+	view->addAction(tr("Always on Top"), this, [this](bool on) {
+		    windowHandle()->setFlag(Qt::WindowStaysOnTopHint, on);
+	    })->setCheckable(true);
+	view->addSeparator();
+	view->addAction(tr("Reset the Layout"), this, &MainWindow::resetLayout);
 	QMenu *docks = menuBar()->addMenu(tr("Docks"));
 	QMenu *tools = menuBar()->addMenu(tr("Tools"));
 	// Plugins call from their own threads too. Then the command waits for this
@@ -199,8 +225,61 @@ void MainWindow::start(const tf_handlers &newHandlers)
 
 void MainWindow::closePlugins()
 {
+	// Before the docks are gone.
+	const QByteArray state = compactAction->isChecked() ? fullPlace : place();
+	command(QStringLiteral(R"({"do":"saveWindow","state":"%1"})").arg(QString::fromLatin1(state)));
 	handlers = {};
 	api->close();
+}
+
+// The window and its docks, as text.
+QByteArray MainWindow::place() const
+{
+	return saveGeometry().toBase64() + ' ' + saveState().toBase64();
+}
+
+void MainWindow::setPlace(const QByteArray &place)
+{
+	const QList<QByteArray> parts = place.split(' ');
+	if (parts.size() == 2) {
+		restoreGeometry(QByteArray::fromBase64(parts[0]));
+		restoreState(QByteArray::fromBase64(parts[1]));
+	}
+}
+
+void MainWindow::restore(const QByteArray &state)
+{
+	usualPlace = saveState();
+	setPlace(state);
+}
+
+void MainWindow::resetLayout()
+{
+	command(QStringLiteral(R"({"do":"setCompact","on":false})"));
+	command(QStringLiteral(R"({"do":"setPanels"})"));
+	setWindowState(windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen));
+	resize(usualSize);
+	restoreState(usualPlace);
+}
+
+void MainWindow::setCompact(bool on)
+{
+	compactAction->setChecked(on);
+	centralWidget()->setMinimumSize(on ? compactMinimum : fullMinimum);
+	if (!on) {
+		setPlace(fullPlace);
+		return;
+	}
+	fullPlace = place();
+	for (QDockWidget *dock : findChildren<QDockWidget *>()) {
+		if (!dock->isFloating()) {
+			dock->hide();
+		}
+	}
+	setWindowState(windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen));
+	// Otherwise the earlier minimum still counts.
+	layout()->activate();
+	resize(compactMinimum);
 }
 
 void MainWindow::command(const QString &json)
@@ -229,6 +308,10 @@ void MainWindow::placePreview(int layout, double x, double y, double width, doub
 	if (preview->isHidden() == shown) {
 		preview->setVisible(shown);
 		preview->raise();
+		if (!shown) {
+			// Qt can miss this when the preview was only there for a moment.
+			QTimer::singleShot(0, panel, qOverload<>(&QWidget::update));
+		}
 		if (handlers.preview_shown) {
 			handlers.preview_shown(handlers.user, layout, shown);
 		}

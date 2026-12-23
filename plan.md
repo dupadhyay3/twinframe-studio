@@ -120,7 +120,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | E | The other P0 features: groups and nested scenes (SRC-06), several recording tracks (AUD-05), browser source (SRC-05), remote control (UX-08), import of OBS profiles (UX-04), searchable settings (UI-04) | M2, M5, M6 | Done on Linux, except the browser source, which Linux builds do not have |
 | F | Recording and streaming extras: pause, new file, chapters, stream delay, SRT and WHIP (OUT-07, OUT-09, OUT-10, OUT-12) | Phase 2 | Done on Linux, except WHIP, which Linux builds do not have |
 | G | Studio Mode (VID-04, EDT-09), a transition per scene (VID-10), show and hide transitions (SRC-12), undo per layout (EDT-06) | Phase 2 | Done on Linux |
-| H | Window: light theme and text size (UI-07), compact view (UI-15), docks and layout reset (UI-08), command palette (UX-06) | Phase 2 | In progress |
+| H | Window: light theme and text size (UI-07), compact view (UI-15), panel sizes and layout reset (UI-08), command palette (UX-06) | Phase 2 | Done on Linux; the panels do not float (decision 36) |
 
 ## 3. Phase 2
 

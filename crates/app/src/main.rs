@@ -131,6 +131,8 @@ fn start(
     let docks = window.dock_count();
     log::info(&format!("plugin docks: {docks}"));
 
+    window.restore(&saved.preferences.window);
+
     let mut app = App::new(engine, user_folder, log_file, saved, plugins);
     let display = |layout| {
         let (width, height) = window.preview_size(layout);

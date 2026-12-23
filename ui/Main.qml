@@ -12,6 +12,8 @@ Rectangle {
     // The page over the main screen, or null.
     property Component page: null
     property var question: ({})
+    // The sizes of the panels when a drag started.
+    property var before: []
     readonly property bool showInspector: Backend.selected !== null || Backend.form !== null
     readonly property bool isNarrow: width < Theme.size(1100)
 
@@ -24,6 +26,36 @@ Rectangle {
         };
         page = confirmPage;
     }
+
+    // The sizes that the user chose, or the usual ones. A drag ends each
+    // binding of the split view, so they are set again when something changes.
+    function placePanels(): void {
+        const chosen = Backend.panels;
+        const most = root.width * 0.36;
+        left.SplitView.preferredWidth = Math.min(most, chosen.left || Theme.size(isNarrow ? 200 : 240));
+        inspector.SplitView.preferredWidth = Math.min(most, chosen.right || Theme.size(isNarrow ? 260 : 300));
+        scenes.SplitView.preferredHeight = Math.min(root.height * 0.6, chosen.scenes || root.height * 0.34);
+        mixer.SplitView.preferredHeight = Math.min(root.height * 0.5, chosen.mixer || Math.min(Theme.size(220), Theme.size(48 + 40 * Math.max(2, Backend.mixer.length))));
+    }
+
+    function keepSizes(isResizing: bool): void {
+        if (isResizing) {
+            before = [left.width, inspector.width, scenes.height, mixer.height];
+            return;
+        }
+        // Only what was dragged, so that the others still adapt to the window.
+        const pick = (index, now, old) => Math.abs(now - before[index]) > 1 ? Math.round(now) : old;
+        const old = Backend.panels;
+        Backend.run("setPanels", {
+            left: pick(0, left.width, old.left),
+            right: pick(1, inspector.width, old.right),
+            scenes: pick(2, scenes.height, old.scenes),
+            mixer: pick(3, mixer.height, old.mixer)
+        });
+    }
+
+    onWidthChanged: Qt.callLater(placePanels)
+    onHeightChanged: Qt.callLater(placePanels)
 
     // Asks before the stream ends.
     function confirmEnd(): void {
@@ -97,31 +129,32 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            RowLayout {
+            Panels {
                 anchors.fill: parent
                 anchors.margins: Theme.gap
-                spacing: Theme.gap
                 enabled: root.page === null
+                onResizingChanged: root.keepSizes(resizing)
 
-                ColumnLayout {
-                    Layout.preferredWidth: Theme.size(root.isNarrow ? 200 : 240)
-                    Layout.maximumWidth: Layout.preferredWidth
-                    Layout.fillHeight: true
-                    spacing: Theme.gap
+                Panels {
+                    id: left
+
+                    visible: !Backend.compact
+                    orientation: Qt.Vertical
+                    SplitView.minimumWidth: Theme.size(180)
+                    onResizingChanged: root.keepSizes(resizing)
 
                     ScenesPanel {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredHeight: 2
+                        id: scenes
+
+                        SplitView.minimumHeight: Theme.size(170)
                         onRemoveRequested: scene => root.ask("Delete the scene?", "This deletes \"" + scene.name + "\" with both layouts. You can undo it.", "Delete", () => Backend.run("removeScene", {
                                     scene: scene.id
                                 }))
                     }
 
                     SourcesPanel {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredHeight: 3
+                        SplitView.fillHeight: true
+                        SplitView.minimumHeight: Theme.size(170)
                         onAddRequested: root.page = addSourcePage
                         onCreateVerticalRequested: root.ask("Replace the vertical layout?", "The vertical layout is made again from the horizontal one. You can undo it.", "Replace", () => Backend.run("createVertical", {
                                 replace: true
@@ -129,29 +162,32 @@ Rectangle {
                     }
                 }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: Theme.gap
+                Panels {
+                    orientation: Qt.Vertical
+                    SplitView.fillWidth: true
+                    SplitView.minimumWidth: 240
+                    onResizingChanged: root.keepSizes(resizing)
 
                     PreviewArea {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        SplitView.fillHeight: true
+                        SplitView.minimumHeight: 160
                         covered: root.page !== null
                     }
 
                     Mixer {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(Theme.size(220), Theme.size(48 + 40 * Math.max(2, Backend.mixer.length)))
+                        id: mixer
+
+                        visible: !Backend.compact || root.height > Theme.size(540)
+                        SplitView.minimumHeight: Theme.size(80)
                         onAddRequested: root.page = addSoundPage
                     }
                 }
 
                 Inspector {
-                    visible: root.showInspector
-                    Layout.preferredWidth: Theme.size(root.isNarrow ? 260 : 300)
-                    Layout.maximumWidth: Layout.preferredWidth
-                    Layout.fillHeight: true
+                    id: inspector
+
+                    visible: root.showInspector && !Backend.compact
+                    SplitView.minimumWidth: Theme.size(240)
                 }
             }
 
@@ -189,6 +225,18 @@ Rectangle {
             if (!Backend.setupDone) {
                 root.page = setupPage;
             }
+        }
+
+        function onPanelsChanged(): void {
+            root.placePanels();
+        }
+
+        function onMixerChanged(): void {
+            Qt.callLater(root.placePanels);
+        }
+
+        function onLookChanged(): void {
+            Qt.callLater(root.placePanels);
         }
 
         function onPaletteRequested(): void {

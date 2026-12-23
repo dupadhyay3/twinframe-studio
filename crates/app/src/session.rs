@@ -24,6 +24,7 @@ pub struct Session<'w> {
     queue: RefCell<VecDeque<Command>>,
     frontend: RefCell<Option<Frontend>>,
     look: Cell<Option<Look>>,
+    compact: Cell<bool>,
     statistics_due: Cell<Instant>,
     window: &'w Window<'w>,
 }
@@ -35,6 +36,7 @@ impl<'w> Session<'w> {
             queue: RefCell::default(),
             frontend: RefCell::default(),
             look: Cell::default(),
+            compact: Cell::default(),
             statistics_due: Cell::new(Instant::now()),
             window,
         }
@@ -61,9 +63,13 @@ impl<'w> Session<'w> {
         let changes = app.changes();
         let frontend = frontend(&app);
         let look = app.preferences.look.checked();
+        let compact = app.preferences.compact;
         drop(app);
         if self.look.replace(Some(look)) != Some(look) {
             self.window.set_look(look);
+        }
+        if self.compact.replace(compact) != compact {
+            self.window.set_compact(compact);
         }
         if let Some(changes) = changes {
             self.window.update(&changes);

@@ -11,7 +11,7 @@ Item {
     readonly property bool isWide: width >= Theme.size(520)
     readonly property bool isTight: width < Theme.size(620)
     readonly property bool sideBySide: isWide && show === "both"
-    readonly property real slotTop: tabs.height + 4 + (studio.visible ? studio.height + 6 : 0)
+    readonly property real slotTop: tabs.height + 4 + (sceneChoice.visible ? sceneChoice.height + 6 : 0) + (studio.visible ? studio.height + 6 : 0)
     // Shares the width so that both previews get the same height.
     readonly property real horizontalShare: (16 / 9) / (16 / 9 + 9 / 16)
 
@@ -79,12 +79,31 @@ Item {
         }
     }
 
+    // Takes the place of the scene list in the compact view (UI-15).
+    Choice {
+        id: sceneChoice
+
+        y: tabs.height + 6
+        width: root.width
+        height: visible ? implicitHeight : 0
+        visible: Backend.compact
+        options: Backend.scenes.map(scene => ({
+                    label: scene.name,
+                    value: scene.id
+                }))
+        value: Backend.scene
+        Accessible.name: "Scene"
+        onChosen: value => Backend.run("selectScene", {
+                scene: value
+            })
+    }
+
     // Studio Mode (VID-04, EDT-09).
     RowLayout {
         id: studio
 
         x: 0
-        y: tabs.height + 6
+        y: tabs.height + 6 + (sceneChoice.visible ? sceneChoice.height + 6 : 0)
         width: root.width
         height: visible ? implicitHeight : 0
         visible: Backend.studio !== null

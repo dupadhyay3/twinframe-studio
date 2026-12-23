@@ -698,6 +698,21 @@ impl App {
                 self.save_preferences();
                 Ok(())
             }
+            Command::SetCompact { on } => {
+                self.preferences.compact = on;
+                self.save_preferences();
+                Ok(())
+            }
+            Command::SetPanels(panels) => {
+                self.preferences.panels = panels;
+                self.save_preferences();
+                Ok(())
+            }
+            Command::SaveWindow { state } => {
+                self.preferences.window = state;
+                self.save_preferences();
+                Ok(())
+            }
             Command::PausePreviews { on } => {
                 self.preferences.previews_paused = on;
                 self.save_preferences();

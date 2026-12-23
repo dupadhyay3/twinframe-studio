@@ -28,12 +28,14 @@ Rectangle {
         }
 
         Caption {
+            visible: root.width >= Theme.size(640)
             text: "Processor " + (root.numbers.cpu ?? 0).toFixed(0) + "%"
             quiet: true
             font.pixelSize: Theme.small
         }
 
         Caption {
+            visible: root.width >= Theme.size(640)
             text: "Memory " + (root.numbers.memoryMb ?? 0) + " MB"
             quiet: true
             font.pixelSize: Theme.small

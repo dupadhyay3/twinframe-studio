@@ -269,6 +269,21 @@ pub struct Preferences {
     /// The number of the graphics card that draws and captures (LOW-03).
     pub gpu: u32,
     pub look: Look,
+    /// Whether the window is small, with only the most important parts (UI-15).
+    pub compact: bool,
+    pub panels: Panels,
+    /// Where the window and the docks are, as Qt describes it.
+    pub window: String,
+}
+
+/// The sizes of the panels that the user chose, or 0 for the usual ones (UI-08).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Panels {
+    pub left: u32,
+    pub right: u32,
+    pub scenes: u32,
+    pub mixer: u32,
 }
 
 /// Which colours the window has (UI-07).
@@ -321,6 +336,9 @@ impl Default for Preferences {
             safe_mode: false,
             gpu: 0,
             look: Look::default(),
+            compact: false,
+            panels: Panels::default(),
+            window: String::new(),
         }
     }
 }

@@ -75,6 +75,11 @@ TF_EXPORT void tf_window_show(const struct tf_handlers *handlers);
 // Colours and text size of Qt Widgets. `theme` is 0 for the colours of the
 // system, 1 for dark and 2 for light.
 TF_EXPORT void tf_set_look(int theme, int text_percent);
+// Puts the window and the docks where the command "saveWindow" said they were.
+// Call this once, after loading plugins.
+TF_EXPORT void tf_window_restore(const char *state);
+// Makes the window small, without docks, or gives it its place back.
+TF_EXPORT void tf_set_compact(bool on);
 // Tells plugins that the app is closing and removes their docks.
 TF_EXPORT void tf_window_close(void);
 TF_EXPORT void tf_window_destroy(void);

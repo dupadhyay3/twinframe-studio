@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::Value;
 use twinframe_core::{
-    Crop, FilterId, Flip, ItemId, Layout, Look, Move, Rect, SceneId, Settings, SourceId,
+    Crop, FilterId, Flip, ItemId, Layout, Look, Move, Panels, Rect, SceneId, Settings, SourceId,
 };
 
 use crate::hotkeys::Action;
@@ -303,6 +303,15 @@ pub enum Command {
     },
     /// Changes the colours and the text size (UI-07).
     SetLook(Look),
+    /// Shows only the most important parts, in a small window (UI-15).
+    SetCompact {
+        on: bool,
+    },
+    SetPanels(Panels),
+    /// Keeps the place of the window and the docks for the next start.
+    SaveWindow {
+        state: String,
+    },
     PausePreviews {
         on: bool,
     },
