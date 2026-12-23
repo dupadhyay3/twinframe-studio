@@ -11,6 +11,7 @@ Sheet {
     property var draft: JSON.parse(JSON.stringify(Backend.settings))
     property var keys: ({})
     property bool showAdvanced: false
+    readonly property var searched: search.text.toLowerCase().split(" ").filter(word => word !== "")
     readonly property var services: [
         {
             label: "YouTube",
@@ -48,6 +49,12 @@ Sheet {
     signal logRequested
     signal hotkeysRequested
     signal pluginsRequested
+
+    // Whether something with these words belongs to the search (UI-04).
+    function shows(words: string): bool {
+        const text = words.toLowerCase();
+        return searched.every(word => text.includes(word));
+    }
 
     function change(values: var): void {
         draft = Object.assign({}, draft, values);
@@ -99,8 +106,12 @@ Sheet {
         id: row
 
         required property string label
+        // Other words that people search for.
+        property string words
+        property bool available: true
         default property alias content: slot.data
 
+        visible: available && root.shows(label + " " + words)
         Layout.fillWidth: true
         spacing: 12
 
@@ -118,6 +129,7 @@ Sheet {
     }
 
     component Heading: Caption {
+        visible: root.searched.length === 0
         Layout.topMargin: 8
         font.pixelSize: Theme.large
         font.weight: Font.DemiBold
@@ -128,6 +140,14 @@ Sheet {
     ColumnLayout {
         anchors.fill: parent
         spacing: 12
+
+        Field {
+            id: search
+
+            Layout.fillWidth: true
+            placeholderText: "Search the settings"
+            Accessible.name: placeholderText
+        }
 
         ScrollView {
             id: scroll
@@ -146,6 +166,7 @@ Sheet {
                 }
 
                 Segments {
+                    visible: root.shows("What to stream and record: layout, horizontal, vertical, both, portrait")
                     Layout.preferredWidth: 360
                     options: root.layouts.concat([
                         {
@@ -164,7 +185,7 @@ Sheet {
                 }
 
                 Caption {
-                    visible: root.draft.destinations.length === 0
+                    visible: root.draft.destinations.length === 0 && root.searched.length === 0
                     text: "Add a channel. You find its stream key in the live settings of the service."
                     quiet: true
                 }
@@ -185,6 +206,7 @@ Sheet {
                             enabled: false
                         }
 
+                        visible: root.shows("Where to stream: channel, stream key, server, service, layout " + entry.name)
                         Layout.fillWidth: true
                         implicitHeight: form.implicitHeight + 20
                         radius: Theme.radius
@@ -273,6 +295,7 @@ Sheet {
                 }
 
                 TextButton {
+                    visible: root.shows("Where to stream: add a channel, stream key, server, service, YouTube, Twitch, Facebook")
                     text: "Add a channel"
                     iconName: "add"
                     onClicked: root.addDestination()
@@ -291,6 +314,7 @@ Sheet {
                         required property var modelData
 
                         label: modelData.label
+                        words: "quality resolution bitrate 1080p 720p 480p"
 
                         Choice {
                             options: root.qualities
@@ -322,6 +346,7 @@ Sheet {
 
                 Row2 {
                     label: "Frames per second"
+                    words: "fps frame rate quality"
 
                     Choice {
                         options: [60, 30].map(fps => ({
@@ -346,6 +371,7 @@ Sheet {
 
                 Row2 {
                     label: "Folder"
+                    words: "recording save video files"
 
                     Caption {
                         Layout.fillWidth: true
@@ -362,18 +388,20 @@ Sheet {
                 }
 
                 Check {
+                    visible: root.searched.length === 0
                     text: "Advanced settings"
                     checked: root.showAdvanced
                     onToggled: root.showAdvanced = checked
                 }
 
                 ColumnLayout {
-                    visible: root.showAdvanced
+                    visible: root.showAdvanced || root.searched.length > 0
                     Layout.fillWidth: true
                     spacing: 10
 
                     Row2 {
                         label: "Video encoder"
+                        words: "hardware nvidia nvenc amd intel quick sync apple x264 processor"
 
                         Choice {
                             Layout.preferredWidth: 220
@@ -394,8 +422,9 @@ Sheet {
                     }
 
                     Row2 {
-                        visible: Backend.gpus.length > 1
+                        available: Backend.gpus.length > 1
                         label: "Graphics card"
+                        words: "gpu adapter black capture"
 
                         Choice {
                             Layout.preferredWidth: 320
@@ -416,6 +445,7 @@ Sheet {
                     }
 
                     Check {
+                        visible: root.shows(text + " low end slow lag performance")
                         text: "Weak computer: less work for each frame, with a slightly softer picture"
                         checked: root.draft.low_end
                         onToggled: root.change({
@@ -425,6 +455,7 @@ Sheet {
 
                     Row2 {
                         label: "Audio bitrate"
+                        words: "sound quality"
 
                         NumberField {
                             Layout.preferredWidth: 90
@@ -446,6 +477,7 @@ Sheet {
 
                     Row2 {
                         label: "Replay length"
+                        words: "buffer clip instant"
 
                         NumberField {
                             Layout.preferredWidth: 90
@@ -466,6 +498,7 @@ Sheet {
                     }
 
                     NamedFiles {
+                        visible: root.shows("Scene collection")
                         label: "Scene collection"
                         names: Backend.collections
                         current: Backend.collection
@@ -474,6 +507,7 @@ Sheet {
 
                     Row2 {
                         label: "Move from OBS Studio"
+                        words: "import scenes profile"
 
                         TextButton {
                             text: "Import scenes"
@@ -483,6 +517,7 @@ Sheet {
                     }
 
                     NamedFiles {
+                        visible: root.shows("Profile")
                         label: "Profile"
                         names: Backend.profiles
                         current: Backend.profile
@@ -496,21 +531,25 @@ Sheet {
                     spacing: 8
 
                     TextButton {
+                        visible: root.shows(text + " hotkeys push to talk")
                         text: "Keyboard shortcuts"
                         onClicked: root.hotkeysRequested()
                     }
 
                     TextButton {
+                        visible: root.shows(text + " obs safe mode")
                         text: "Plugins"
                         onClicked: root.pluginsRequested()
                     }
 
                     TextButton {
+                        visible: root.shows(text + " computer test wizard")
                         text: "Run the first setup again"
                         onClicked: root.setupRequested()
                     }
 
                     TextButton {
+                        visible: root.shows(text + " error report problem")
                         text: "Show the log"
                         help: "What the app did, to find or report a problem"
                         onClicked: root.logRequested()
