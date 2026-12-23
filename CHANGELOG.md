@@ -57,6 +57,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A long test of 1, 10 or 60 minutes that shows whether the computer keeps up with your scene and settings, on the Performance page (LOW-06).
 - A virtual camera on Windows that shows either layout in calls and other programs, under Streams and recordings, by shortcut or by remote control (VID-06). The installer sets it up; other programs list it as "OBS Virtual Camera".
 - The app looks for a new version on GitHub at each start and shows a link in the bar at the bottom. Settings can turn this off or look at once (UX-12).
+- Chats and other web pages in docks beside the scenes, on Windows and macOS: Twitch, Kick or any address, in the Docks menu (UX-05).
 
 ### Changed
 

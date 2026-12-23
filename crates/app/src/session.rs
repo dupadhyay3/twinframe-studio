@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use twinframe_core::{Layout, Look, Point};
+use twinframe_core::{Layout, Look, Point, WebPage};
 use twinframe_engine::OutputId;
 
 use crate::{
@@ -25,6 +25,7 @@ pub struct Session<'w> {
     frontend: RefCell<Option<Frontend>>,
     look: Cell<Option<Look>>,
     compact: Cell<bool>,
+    pages: RefCell<Vec<WebPage>>,
     statistics_due: Cell<Instant>,
     window: &'w Window<'w>,
 }
@@ -32,6 +33,8 @@ pub struct Session<'w> {
 impl<'w> Session<'w> {
     pub fn new(app: App, window: &'w Window<'w>) -> Self {
         Self {
+            // The window has these already.
+            pages: RefCell::new(app.preferences.pages.clone()),
             app: RefCell::new(app),
             queue: RefCell::default(),
             frontend: RefCell::default(),
@@ -64,12 +67,17 @@ impl<'w> Session<'w> {
         let frontend = frontend(&app);
         let look = app.preferences.look.checked();
         let compact = app.preferences.compact;
+        let pages = app.preferences.pages.clone();
         drop(app);
         if self.look.replace(Some(look)) != Some(look) {
             self.window.set_look(look);
         }
         if self.compact.replace(compact) != compact {
             self.window.set_compact(compact);
+        }
+        // Closing a page takes a moment, in which other events come in.
+        if self.pages.replace(pages.clone()) != pages {
+            self.window.set_pages(&pages);
         }
         if let Some(changes) = changes {
             self.window.update(&changes);

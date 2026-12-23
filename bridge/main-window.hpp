@@ -2,9 +2,12 @@
 
 #include "bridge.h"
 #include "frontend-api.hpp"
+#include "web-docks.hpp"
 
 #include <QMainWindow>
 #include <QQuickWidget>
+
+#include <memory>
 
 // A native child window that libobs draws in. Qt must not paint over it.
 class Preview : public QWidget {
@@ -53,6 +56,7 @@ public:
 
 	Preview *previews[2];
 	FrontendApi *api;
+	std::unique_ptr<WebDocks> pages;
 
 public slots:
 	void command(const QString &json);

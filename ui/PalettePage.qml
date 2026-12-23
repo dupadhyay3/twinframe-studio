@@ -91,6 +91,7 @@ Sheet {
             add("Get version " + Backend.updates.newVersion, "Opens the browser", "update download", () => Backend.openDownloads());
         }
         addPage("Keyboard shortcuts", "hotkeys push to talk", "hotkeys");
+        addPage("Chat and web pages", "dock browser twitch kick", "pages");
         addPage("Plugins", "obs safe mode", "plugins");
         addPage("Performance", "slow lag processor graphics cost statistics", "performance");
         addPage("Show the log", "problem error report", "log");

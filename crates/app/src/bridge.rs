@@ -11,7 +11,7 @@ use std::{
 
 use obs::NativeWindow;
 use obs_sys::{obs_output_t, obs_source_t};
-use twinframe_core::{Layout, Look, Point, Theme};
+use twinframe_core::{Layout, Look, Point, Theme, WebPage};
 
 use crate::app::Mouse;
 
@@ -45,6 +45,13 @@ struct RawFrontendState {
     profile: *const c_char,
 }
 
+#[repr(C)]
+struct RawPage {
+    id: u32,
+    name: *const c_char,
+    address: *const c_char,
+}
+
 // SAFETY: these match `bridge/bridge.h`.
 unsafe extern "C" {
     fn tf_log_open(folder: *const c_char) -> *const c_char;
@@ -56,6 +63,8 @@ unsafe extern "C" {
     fn tf_window_show(handlers: *const RawHandlers);
     fn tf_set_look(theme: c_int, text_percent: c_int);
     fn tf_window_restore(state: *const c_char);
+    fn tf_has_browser() -> bool;
+    fn tf_set_pages(pages: *const RawPage, count: usize);
     fn tf_set_compact(on: bool);
     fn tf_window_close();
     fn tf_window_destroy();
@@ -212,6 +221,31 @@ impl Window<'_> {
         let state = c_text(state);
         // SAFETY: the window exists and copies the text.
         unsafe { tf_window_restore(state.as_ptr()) }
+    }
+
+    /// Whether web pages can be shown. Call this after loading modules.
+    pub fn has_browser(&self) -> bool {
+        // SAFETY: `libobs` is running while the window exists.
+        unsafe { tf_has_browser() }
+    }
+
+    /// Shows a dock for each of these web pages, and no others.
+    pub fn set_pages(&self, pages: &[WebPage]) {
+        let texts: Vec<_> = pages
+            .iter()
+            .map(|page| (c_text(&page.name), c_text(&page.address)))
+            .collect();
+        let raw: Vec<_> = pages
+            .iter()
+            .zip(&texts)
+            .map(|(page, (name, address))| RawPage {
+                id: page.id,
+                name: name.as_ptr(),
+                address: address.as_ptr(),
+            })
+            .collect();
+        // SAFETY: the window exists and copies the pages.
+        unsafe { tf_set_pages(raw.as_ptr(), raw.len()) }
     }
 
     /// Makes the window small, or gives it its place back.

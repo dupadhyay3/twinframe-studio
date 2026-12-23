@@ -132,9 +132,12 @@ fn start(
     let docks = window.dock_count();
     log::info(&format!("plugin docks: {docks}"));
 
+    // Before their places are restored.
+    window.set_pages(&saved.preferences.pages);
     window.restore(&saved.preferences.window);
 
     let mut app = App::new(engine, user_folder, log_file, saved, plugins);
+    app.has_browser = window.has_browser();
     let display = |layout| {
         let (width, height) = window.preview_size(layout);
         let canvas = app.engine.canvas(layout);

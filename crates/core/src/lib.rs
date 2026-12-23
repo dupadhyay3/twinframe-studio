@@ -6,6 +6,7 @@ mod edit;
 mod history;
 mod import;
 mod import_profile;
+mod page;
 mod performance;
 mod settings;
 mod shortcut;
@@ -20,6 +21,7 @@ pub use edit::{Grab, ItemBox, Point, picture_rect};
 pub use history::History;
 pub use import::{Import, ImportError, Unplaced, aligned, flipped_align, import_obs};
 pub use import_profile::{ProfileImport, import_obs_profile};
+pub use page::WebPage;
 pub use performance::{FrameWatch, lost_share};
 pub use settings::{
     Destination, Encoder, Look, OutputMode, OutputSettings, Panels, Preferences, Protocol, Service,

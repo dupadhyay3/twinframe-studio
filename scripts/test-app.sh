@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts the built app with a red source, records both layouts, and checks the
 # window and the files. On Windows and macOS a blue web page covers the right
-# half. Nothing may cover the window.
+# half, and a green one is in a dock. Nothing may cover the window.
 #
 # Usage: scripts/test-app.sh APP [PLUGIN]
 # FFMPEG is the FFmpeg program to use. The app's files stay in build/test-app.
@@ -43,7 +43,12 @@ cat > "$folder/collections/Default.json" << 'JSON'
   "current": 5, "next_id": 20}}
 JSON
 
-echo '{"format": 1, "data": {"setup_done": true}}' > "$folder/preferences.json"
+# The green page is in a dock.
+cat > "$folder/preferences.json" << 'JSON'
+{"format": 1, "data": {"setup_done": true, "last_page_id": 1, "pages": [
+  {"id": 1, "name": "Green page",
+    "address": "data:text/html,<body style='background:rgb(0,200,0)'>"}]}}
+JSON
 
 ffmpeg=${FFMPEG:-ffmpeg}
 picture=$folder/window.png
@@ -93,9 +98,15 @@ count() { # RED GREEN BLUE
 wait "$camera"
 buttons=$(count 108 99 255)
 preview=$(count 255 0 0)
-echo "The window: $buttons points of buttons, $preview points of the red source"
+page=$(count 0 200 0)
+echo "The window: $buttons points of buttons, $preview points of the red source, $page points of the web page"
 if ((buttons < 300 || preview < 3000)); then
   echo "error: the window is not drawn" >&2
+  exit 1
+fi
+
+if [[ $(uname -s) != Linux ]] && ((page < 1000)); then
+  echo "error: the web page in the dock is not drawn" >&2
   exit 1
 fi
 

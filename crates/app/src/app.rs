@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
     Layout, ModelError, Place, Point, Preferences, Rect, Scene, SceneId, Settings, Shortcut,
-    SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, import_obs,
+    SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, WebPage, import_obs,
     import_obs_profile, is_newer, load, named_file, picture_rect,
 };
 use twinframe_engine::{
@@ -92,6 +92,8 @@ pub struct App {
     pub measures_costs: bool,
     /// A release that is newer than this app.
     pub new_version: Option<String>,
+    /// Whether web pages can be shown in docks.
+    pub has_browser: bool,
 }
 
 /// What viewers see in Studio Mode.
@@ -282,6 +284,7 @@ impl App {
             cpu: CpuMeter::new(),
             measures_costs: false,
             new_version: None,
+            has_browser: false,
         };
         if app.settings.mode == twinframe_core::OutputMode::Vertical {
             app.editing = Layout::Vertical;
@@ -748,6 +751,20 @@ impl App {
             }
             Command::SetCompact { on } => {
                 self.preferences.compact = on;
+                self.save_preferences();
+                Ok(())
+            }
+            Command::AddPage { name, address } => {
+                let id = self.preferences.last_page_id + 1;
+                let page = WebPage::new(id, &name, &address)
+                    .ok_or("This is not the address of a web page.")?;
+                self.preferences.last_page_id = id;
+                self.preferences.pages.push(page);
+                self.save_preferences();
+                Ok(())
+            }
+            Command::RemovePage { id } => {
+                self.preferences.pages.retain(|page| page.id != id);
                 self.save_preferences();
                 Ok(())
             }

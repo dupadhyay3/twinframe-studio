@@ -81,6 +81,9 @@ QtObject {
     property var studio: null
     property bool setupDone: true
     property var outputs: []
+    // The web pages in docks, and whether this version can show them.
+    property var pages: []
+    property bool hasBrowser: false
     // Whether a virtual camera is installed.
     property bool hasCamera: false
     property var statistics: ({})
@@ -125,7 +128,7 @@ QtObject {
 
     signal command(string json)
     signal previewPlaced(int layout, real x, real y, real width, real height, bool shown)
-    signal paletteRequested
+    signal pageRequested(string name)
     signal pickRequested(string mode, string filter, string current)
 
     function run(name: string, values: var): void {
@@ -201,8 +204,8 @@ QtObject {
         }
     }
 
-    function openPalette(): void {
-        paletteRequested();
+    function openPage(name: string): void {
+        pageRequested(name);
     }
 
     function receive(json: string): void {

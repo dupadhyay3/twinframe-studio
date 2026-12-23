@@ -131,7 +131,7 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuick
 	edit->addAction(tr("Redo"), QKeySequence::Redo, this, [this] { command(QStringLiteral(R"({"do":"redo"})")); });
 	edit->addSeparator();
 	edit->addAction(tr("Find a Command, Scene or Source"), QKeySequence(QStringLiteral("Ctrl+K")), this,
-			[this] { QMetaObject::invokeMethod(backend, "openPalette"); });
+			[this] { QMetaObject::invokeMethod(backend, "openPage", Q_ARG(QString, "palette")); });
 	QMenu *view = menuBar()->addMenu(tr("View"));
 	compactAction = view->addAction(tr("Compact View"), QKeySequence(QStringLiteral("Ctrl+Shift+M")), this,
 					[this](bool on) {
@@ -147,6 +147,10 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuick
 	view->addSeparator();
 	view->addAction(tr("Reset the Layout"), this, &MainWindow::resetLayout);
 	QMenu *docks = menuBar()->addMenu(tr("Docks"));
+	docks->addAction(tr("Chat and Web Pages"), this,
+			 [this] { QMetaObject::invokeMethod(backend, "openPage", Q_ARG(QString, "pages")); });
+	docks->addSeparator();
+	pages = std::make_unique<WebDocks>(this, docks);
 	QMenu *tools = menuBar()->addMenu(tr("Tools"));
 	// Plugins call from their own threads too. Then the command waits for this
 	// one. The plugin does not, or both could wait for each other.
@@ -229,6 +233,7 @@ void MainWindow::closePlugins()
 	const QByteArray state = compactAction->isChecked() ? fullPlace : place();
 	command(QStringLiteral(R"({"do":"saveWindow","state":"%1"})").arg(QString::fromLatin1(state)));
 	handlers = {};
+	pages->close();
 	api->close();
 }
 

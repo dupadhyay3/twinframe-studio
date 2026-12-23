@@ -79,6 +79,17 @@ TF_EXPORT void tf_set_look(int theme, int text_percent);
 // Puts the window and the docks where the command "saveWindow" said they were.
 // Call this once, after loading plugins.
 TF_EXPORT void tf_window_restore(const char *state);
+// A web page in a dock. The place of the dock is kept with the ID.
+struct tf_page {
+	uint32_t id;
+	const char *name;
+	const char *address;
+};
+
+// Whether the browser module can show web pages. Call this after loading modules.
+TF_EXPORT bool tf_has_browser(void);
+// Shows a dock for each of these pages, and no others.
+TF_EXPORT void tf_set_pages(const struct tf_page *pages, size_t count);
 // Makes the window small, without docks, or gives it its place back.
 TF_EXPORT void tf_set_compact(bool on);
 // Tells plugins that the app is closing and removes their docks.

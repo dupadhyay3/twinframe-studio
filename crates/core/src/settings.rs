@@ -6,7 +6,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AppAction, Layout, Shortcut};
+use crate::{AppAction, Layout, Shortcut, WebPage};
 
 /// Which layouts go out (ORI-01).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,6 +276,9 @@ pub struct Preferences {
     pub panels: Panels,
     /// Where the window and the docks are, as Qt describes it.
     pub window: String,
+    /// Chats and other web pages in docks.
+    pub pages: Vec<WebPage>,
+    pub last_page_id: u32,
 }
 
 /// The sizes of the panels that the user chose, or 0 for the usual ones (UI-08).
@@ -342,6 +345,8 @@ impl Default for Preferences {
             compact: false,
             panels: Panels::default(),
             window: String::new(),
+            pages: Vec::new(),
+            last_page_id: 0,
         }
     }
 }

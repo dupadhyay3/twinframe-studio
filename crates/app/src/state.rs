@@ -465,6 +465,8 @@ impl App {
                 "hardwareTest",
                 json!(self.hardware_test.as_ref().map(HardwareTest::state)),
             ),
+            ("pages", json!(self.preferences.pages)),
+            ("hasBrowser", json!(self.has_browser)),
             ("hasCamera", json!(self.engine.has_camera())),
             ("plugins", self.plugins.state(&self.preferences)),
             ("pluginFolder", json!(plugins::folder())),

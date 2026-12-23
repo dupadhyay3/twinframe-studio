@@ -7,7 +7,7 @@ set(OBS_BUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/obs" CACHE PATH "OBS Stu
 set(OBS_BUILD_CONFIG "RelWithDebInfo" CACHE STRING "OBS Studio build configuration")
 option(BUILD_TEST_PLUGIN "Build the dock plugin used for testing" ON)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
@@ -57,6 +57,13 @@ add_library(twinframe-bridge SHARED
   log.cpp
   main-window.cpp
   main-window.hpp
+  web-docks.cpp
+  web-docks.hpp
+)
+target_include_directories(
+  twinframe-bridge
+  SYSTEM
+  PRIVATE "${OBS_SOURCE_DIR}/plugins/obs-browser/panel"
 )
 target_link_libraries(twinframe-bridge PRIVATE obs-libs Qt6::Widgets Qt6::Quick Qt6::QuickWidgets)
 

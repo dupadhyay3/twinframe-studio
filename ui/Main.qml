@@ -27,6 +27,21 @@ Rectangle {
         page = confirmPage;
     }
 
+    function open(name: string): void {
+        page = {
+            palette: palettePage,
+            source: addSourcePage,
+            sound: addSoundPage,
+            outputs: outputsPage,
+            settings: settingsPage,
+            hotkeys: hotkeysPage,
+            plugins: pluginsPage,
+            log: logPage,
+            performance: performancePage,
+            pages: pagesPage
+        }[name];
+    }
+
     // The sizes that the user chose, or the usual ones. A drag ends each
     // binding of the split view, so they are set again when something changes.
     function placePanels(): void {
@@ -241,10 +256,10 @@ Rectangle {
             Qt.callLater(root.placePanels);
         }
 
-        function onPaletteRequested(): void {
+        function onPageRequested(name: string): void {
             // A page can hold something that is not saved.
             if (root.page === null) {
-                root.page = palettePage;
+                root.open(name);
             }
         }
     }
@@ -255,16 +270,7 @@ Rectangle {
         PalettePage {
             onClosed: root.page = null
             onConfirmEndRequested: root.confirmEnd()
-            onPageRequested: name => root.page = {
-                    source: addSourcePage,
-                    sound: addSoundPage,
-                    outputs: outputsPage,
-                    settings: settingsPage,
-                    hotkeys: hotkeysPage,
-                    plugins: pluginsPage,
-                    log: logPage,
-                    performance: performancePage
-                }[name]
+            onPageRequested: name => root.open(name)
         }
     }
 
@@ -317,6 +323,14 @@ Rectangle {
         id: hotkeysPage
 
         HotkeysPage {
+            onClosed: root.page = null
+        }
+    }
+
+    Component {
+        id: pagesPage
+
+        PagesPage {
             onClosed: root.page = null
         }
     }

@@ -333,6 +333,14 @@ pub enum Command {
     MeasureCosts {
         on: bool,
     },
+    /// Shows a web page, such as a chat, in a dock.
+    AddPage {
+        name: String,
+        address: String,
+    },
+    RemovePage {
+        id: u32,
+    },
     /// Keeps the place of the window and the docks for the next start.
     SaveWindow {
         state: String,
