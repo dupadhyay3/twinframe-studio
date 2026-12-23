@@ -42,6 +42,7 @@ QtObject {
     property var obsFolder: null
     property var profiles: []
     property string profile: ""
+    property var hotkeys: []
     property string log: ""
     property string logFolder: ""
     property bool setupDone: true

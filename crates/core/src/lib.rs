@@ -6,6 +6,7 @@ mod edit;
 mod history;
 mod import;
 mod settings;
+mod shortcut;
 mod store;
 
 pub use collection::{
@@ -18,4 +19,5 @@ pub use import::{Import, ImportError, Unplaced, import_obs};
 pub use settings::{
     Destination, Encoder, OutputMode, OutputSettings, Preferences, Service, Settings, SettingsError,
 };
+pub use shortcut::{AppAction, Shortcut, SoundAction};
 pub use store::{StoreError, Stored, file_names, load, named_file, save};

@@ -20,6 +20,12 @@ fn main() {
     );
     println!("cargo::rustc-link-search=native={}", dir.display());
     println!("cargo::rustc-link-lib=dylib=twinframe-bridge");
+    // The unit tests run from Cargo's folder.
+    if os != "windows" && env::var("PROFILE").is_ok_and(|profile| profile == "debug") {
+        for dir in [dir, root.join("build/obs/libobs")] {
+            println!("cargo::rustc-link-arg-bins=-Wl,-rpath,{}", dir.display());
+        }
+    }
     match os.as_str() {
         "linux" => println!("cargo::rustc-link-arg-bins=-Wl,-rpath,$ORIGIN/../lib"),
         "macos" => {

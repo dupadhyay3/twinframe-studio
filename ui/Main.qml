@@ -181,6 +181,15 @@ Rectangle {
             onClosed: root.page = null
             onSetupRequested: root.page = setupPage
             onLogRequested: root.page = logPage
+            onHotkeysRequested: root.page = hotkeysPage
+        }
+    }
+
+    Component {
+        id: hotkeysPage
+
+        HotkeysPage {
+            onClosed: root.page = null
         }
     }
 

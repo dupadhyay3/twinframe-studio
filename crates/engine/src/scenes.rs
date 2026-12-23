@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use obs::{Canvas, Data, Meter, Obs, Placement, Show};
 use serde_json::{Map, Value};
@@ -16,6 +16,7 @@ pub(crate) struct Scenes {
     sources: BTreeMap<SourceId, LiveSource>,
     /// One for each canvas; `None` for a cut or a missing plugin.
     transition: Option<LiveTransition>,
+    silent: BTreeSet<SourceId>,
     shown: Option<SceneId>,
 }
 
@@ -52,6 +53,8 @@ struct LiveItem {
 struct LiveSource {
     model: Source,
     meter: Option<Meter>,
+    /// Muted by a push-to-talk key.
+    silent: bool,
     filters: Vec<LiveFilter>,
     source: obs::Source,
 }
@@ -122,6 +125,13 @@ impl Scenes {
         self.transition.as_ref().map(|live| &live.sources[0])
     }
 
+    pub(crate) fn set_silent(&mut self, silent: BTreeSet<SourceId>) {
+        for (id, live) in &mut self.sources {
+            live.set_silent(silent.contains(id));
+        }
+        self.silent = silent;
+    }
+
     pub(crate) fn filter(&self, source: SourceId, filter: FilterId) -> Option<&obs::Source> {
         let mut filters = self.sources.get(&source)?.filters.iter();
         filters
@@ -175,7 +185,7 @@ impl Scenes {
         for (&id, source) in model.sources() {
             if let Some(live) = self.sources.get_mut(&id) {
                 live.apply(core, source);
-            } else if let Some(live) = LiveSource::new(core, source) {
+            } else if let Some(live) = LiveSource::new(core, source, self.silent.contains(&id)) {
                 self.sources.insert(id, live);
             }
         }
@@ -196,14 +206,15 @@ impl Scenes {
 impl LiveSource {
     /// Returns `None` if the plugin of this source is missing. The model keeps
     /// the source, so it works again when the plugin is back.
-    fn new(core: &Obs, model: &Source) -> Option<Self> {
+    fn new(core: &Obs, model: &Source, silent: bool) -> Option<Self> {
         let source = obs::Source::new(core, &model.kind, &model.name, &data(&model.settings))?;
         source.set_volume(model.volume);
-        source.set_muted(model.muted);
+        source.set_muted(model.muted || silent);
         source.set_sync_offset(model.sync_offset_ms);
         source.set_monitored(model.monitored);
         Some(Self {
             model: model.clone(),
+            silent,
             filters: live_filters(core, &source, &model.filters),
             meter: source
                 .has_audio()
@@ -227,7 +238,7 @@ impl LiveSource {
             self.source.set_volume(model.volume);
         }
         if self.model.muted != model.muted {
-            self.source.set_muted(model.muted);
+            self.source.set_muted(model.muted || self.silent);
         }
         if self.model.sync_offset_ms != model.sync_offset_ms {
             self.source.set_sync_offset(model.sync_offset_ms);
@@ -243,6 +254,13 @@ impl LiveSource {
 }
 
 impl LiveSource {
+    fn set_silent(&mut self, silent: bool) {
+        if self.silent != silent {
+            self.source.set_muted(self.model.muted || silent);
+            self.silent = silent;
+        }
+    }
+
     fn apply_filters(&mut self, core: &Obs, model: &[Filter]) {
         let identity = |filter: &Filter| (filter.id, filter.kind.clone());
         let same_list = self.filters.len() == model.len()

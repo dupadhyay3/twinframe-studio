@@ -1,7 +1,7 @@
 //! Reads scene collections of OBS Studio into the horizontal layout (ORI-14).
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fmt,
 };
 
@@ -351,6 +351,7 @@ impl Importer {
             filters,
             sync_offset_ms: (source.sync / 1_000_000).clamp(-950, 20_000) as i32,
             monitored: source.monitoring_type != 0,
+            hotkeys: BTreeMap::new(),
         })
     }
 

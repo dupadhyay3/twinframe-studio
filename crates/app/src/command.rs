@@ -4,6 +4,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use twinframe_core::{Crop, FilterId, ItemId, Layout, Move, Rect, SceneId, Settings, SourceId};
 
+use crate::hotkeys::Action;
+
 /// What the interface can ask for. `ui/Backend.qml` sends these as JSON.
 #[derive(Debug, Deserialize)]
 #[serde(
@@ -198,9 +200,24 @@ pub enum Command {
         name: String,
     },
 
+    /// Sets a shortcut from a key press of Qt, or removes it (UX-02).
+    SetHotkey {
+        action: Action,
+        press: Option<KeyPress>,
+    },
+    /// Keeps shortcuts from working while the user chooses them.
+    PauseHotkeys {
+        on: bool,
+    },
     /// Reads the log file again (UX-11).
     ReadLog,
     DismissMessage,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct KeyPress {
+    pub key: u32,
+    pub modifiers: u32,
 }
 
 #[cfg(test)]

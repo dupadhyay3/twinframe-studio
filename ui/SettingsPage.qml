@@ -46,6 +46,7 @@ Sheet {
 
     signal setupRequested
     signal logRequested
+    signal hotkeysRequested
 
     function change(values: var): void {
         draft = Object.assign({}, draft, values);
@@ -462,6 +463,11 @@ Sheet {
 
                 RowLayout {
                     spacing: 8
+
+                    TextButton {
+                        text: "Keyboard shortcuts"
+                        onClicked: root.hotkeysRequested()
+                    }
 
                     TextButton {
                         text: "Run the first setup again"

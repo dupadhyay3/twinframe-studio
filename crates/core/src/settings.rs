@@ -1,8 +1,8 @@
-use std::{fmt, path::PathBuf};
+use std::{collections::BTreeMap, fmt, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::Layout;
+use crate::{AppAction, Layout, Shortcut};
 
 /// Which layouts go out (ORI-01).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,6 +203,7 @@ pub struct Preferences {
     pub profile: String,
     /// Whether the first-run setup was finished or skipped (UX-01).
     pub setup_done: bool,
+    pub hotkeys: BTreeMap<AppAction, Shortcut>,
 }
 
 impl Default for Preferences {
@@ -211,6 +212,7 @@ impl Default for Preferences {
             collection: "Default".into(),
             profile: "Default".into(),
             setup_done: false,
+            hotkeys: BTreeMap::new(),
         }
     }
 }

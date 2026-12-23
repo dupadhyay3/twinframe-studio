@@ -5,6 +5,7 @@ mod app;
 mod args;
 mod bridge;
 mod command;
+mod hotkeys;
 mod keys;
 mod log;
 mod saver;
@@ -58,10 +59,10 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
             .join("twinframe-studio"),
     };
 
-    let qt = QtApp::new();
     // Without a log file the messages still go to the terminal.
     let log_file = log::open(&user_folder.join("logs")).ok();
 
+    let qt = QtApp::new();
     let core = Obs::startup("en-US", &user_folder.join("plugin_config"))?;
     log::info(&format!(
         "TwinFrame Studio {}, libobs {}",

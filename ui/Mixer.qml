@@ -44,6 +44,7 @@ Section {
                 name: "",
                 volume: 1,
                 muted: false,
+                talkKey: null,
                 everywhere: false
             }
             readonly property real peak: Backend.levels[sound.source] ?? -60
@@ -68,7 +69,7 @@ Section {
 
                 Caption {
                     Layout.preferredWidth: 120
-                    text: strip.sound.name
+                    text: strip.sound.talkKey ? strip.sound.name + " (hold " + strip.sound.talkKey + ")" : strip.sound.name
                 }
 
                 Rectangle {

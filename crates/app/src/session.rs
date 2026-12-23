@@ -112,7 +112,7 @@ impl Handlers for Session<'_> {
         };
         let message = app.message.as_ref().map(|message| message.id);
         app.tick();
-        let changed = std::mem::take(&mut app.outputs_changed)
+        let changed = std::mem::take(&mut app.state_changed)
             || app.message.as_ref().map(|message| message.id) != message;
         let levels = app.levels();
         let now = Instant::now();

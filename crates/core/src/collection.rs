@@ -3,6 +3,8 @@ use std::{collections::BTreeMap, fmt};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::{Shortcut, SoundAction};
+
 /// One of the two layouts of a scene.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -121,6 +123,8 @@ pub struct Source {
     /// Whether the user hears it too (AUD-04).
     #[serde(default)]
     pub monitored: bool,
+    #[serde(default)]
+    pub hotkeys: BTreeMap<SoundAction, Shortcut>,
 }
 
 /// Changes the picture or sound of a source (VID-02, AUD-03).
@@ -192,6 +196,9 @@ pub struct Scene {
     pub name: String,
     pub horizontal: Group,
     pub vertical: Group,
+    /// Shows the scene (UX-02).
+    #[serde(default)]
+    pub hotkey: Option<Shortcut>,
 }
 
 impl Scene {
@@ -250,6 +257,7 @@ impl Default for Collection {
                 name: "Scene 1".into(),
                 horizontal: Group::default(),
                 vertical: Group::default(),
+                hotkey: None,
             }],
             sources: BTreeMap::new(),
             global_audio: Vec::new(),
@@ -304,6 +312,7 @@ impl Collection {
             name,
             horizontal: Group::default(),
             vertical: Group::default(),
+            hotkey: None,
         });
         Ok(id)
     }
@@ -365,6 +374,7 @@ impl Collection {
             name,
             horizontal: Group::default(),
             vertical: Group::default(),
+            hotkey: None,
         });
         id
     }
@@ -428,6 +438,7 @@ impl Collection {
                 filters: Vec::new(),
                 sync_offset_ms: 0,
                 monitored: false,
+                hotkeys: BTreeMap::new(),
             },
         );
         Ok(id)
@@ -535,6 +546,8 @@ impl Collection {
         for filter in &mut copy.filters {
             filter.id = FilterId(self.new_id());
         }
+        // One key for two sounds would be a surprise.
+        copy.hotkeys.clear();
         let id = SourceId(self.new_id());
         self.sources.insert(id, copy);
         self.scene_mut(scene)?.group_mut(layout).items[index].source = id;
@@ -666,6 +679,29 @@ impl Collection {
 
     pub fn set_monitored(&mut self, id: SourceId, on: bool) -> Result<(), ModelError> {
         self.source_mut(id)?.monitored = on;
+        Ok(())
+    }
+
+    pub fn set_scene_hotkey(
+        &mut self,
+        scene: SceneId,
+        keys: Option<Shortcut>,
+    ) -> Result<(), ModelError> {
+        self.scene_mut(scene)?.hotkey = keys;
+        Ok(())
+    }
+
+    pub fn set_sound_hotkey(
+        &mut self,
+        source: SourceId,
+        action: SoundAction,
+        keys: Option<Shortcut>,
+    ) -> Result<(), ModelError> {
+        let hotkeys = &mut self.source_mut(source)?.hotkeys;
+        match keys {
+            Some(keys) => hotkeys.insert(action, keys),
+            None => hotkeys.remove(&action),
+        };
         Ok(())
     }
 

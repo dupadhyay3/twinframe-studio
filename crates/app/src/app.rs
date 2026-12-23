@@ -9,14 +9,15 @@ use std::{
 use obs::{CpuMeter, Display, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
-    Collection, FilterId, Grab, History, Item, ItemBox, ItemId, Layout, ModelError, Point,
-    Preferences, Rect, Settings, SourceId, StoreError, Stored, Transition, Unplaced, import_obs,
-    load, named_file, picture_rect,
+    AppAction, Collection, FilterId, Grab, History, Item, ItemBox, ItemId, Layout, ModelError,
+    Point, Preferences, Rect, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored,
+    Transition, Unplaced, import_obs, load, named_file, picture_rect,
 };
 use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
 
 use crate::{
     command::Command,
+    hotkeys::{Action, Hotkeys},
     keys, log,
     saver::{File, Saver},
     state::State,
@@ -32,6 +33,7 @@ const SNAP_DISTANCE: f32 = 8.0;
 pub struct App {
     // Fields drop in this order: forms and displays use the engine.
     form: Option<Form>,
+    pub hotkeys: Hotkeys,
     pub displays: Option<[Display; 2]>,
     pub engine: Engine,
 
@@ -61,7 +63,7 @@ pub struct App {
     pub message: Option<Message>,
     message_count: u64,
     pub state: State,
-    pub outputs_changed: bool,
+    pub state_changed: bool,
     pub cpu: Option<CpuMeter>,
 }
 
@@ -150,6 +152,7 @@ impl App {
     pub fn new(engine: Engine, folder: PathBuf, log_file: Option<PathBuf>, saved: Saved) -> Self {
         let mut app = Self {
             form: None,
+            hotkeys: Hotkeys::new(),
             displays: None,
             choices: source_choices(engine.core()),
             filter_kinds: engine.core().filter_kinds(),
@@ -173,7 +176,7 @@ impl App {
             message: None,
             message_count: 0,
             state: State::default(),
-            outputs_changed: false,
+            state_changed: false,
             cpu: CpuMeter::new(),
         };
         if app.settings.mode == twinframe_core::OutputMode::Vertical {
@@ -182,7 +185,7 @@ impl App {
         if let Some(problem) = saved.problem {
             app.tell(problem, true);
         }
-        app.engine.apply(&app.model);
+        app.apply();
         app
     }
 
@@ -432,6 +435,19 @@ impl App {
             Command::OpenCollection { name } => self.open_collection(name),
             Command::ImportCollection { file } => self.import_collection(&file),
             Command::OpenProfile { name } => self.open_profile(name),
+            Command::SetHotkey { action, press } => {
+                let keys = press.map(|press| {
+                    let is_mac = cfg!(target_os = "macos");
+                    Shortcut::from_qt(press.key, press.modifiers, is_mac)
+                        .ok_or("This key cannot be a shortcut. Choose another one.")
+                });
+                self.set_hotkey(action, keys.transpose()?)
+            }
+            Command::PauseHotkeys { on } => {
+                self.hotkeys.paused = on;
+                self.apply();
+                Ok(())
+            }
             Command::ReadLog => {
                 self.log = match &self.log_file {
                     Some(file) => log::read_end(file).map_err(text)?,
@@ -474,8 +490,16 @@ impl App {
         Ok(())
     }
 
-    fn model_changed(&mut self) {
+    fn apply(&mut self) {
+        self.hotkeys
+            .apply(self.engine.core(), &self.preferences, &self.model);
+        // First, so that a push-to-talk microphone is never heard too early.
+        self.engine.set_silent(self.hotkeys.silent(&self.model));
         self.engine.apply(&self.model);
+    }
+
+    fn model_changed(&mut self) {
+        self.apply();
         self.unsaved_since.get_or_insert_with(Instant::now);
         let scene = self.model.current().id;
         if let Some(item) = self.selected
@@ -502,6 +526,56 @@ impl App {
                 self.open_form(form.target);
             }
         }
+    }
+
+    fn set_hotkey(&mut self, action: Action, keys: Option<Shortcut>) -> Outcome {
+        match action {
+            Action::App(action) => {
+                match keys {
+                    Some(keys) => self.preferences.hotkeys.insert(action, keys),
+                    None => self.preferences.hotkeys.remove(&action),
+                };
+                self.save_preferences();
+                self.apply();
+                Ok(())
+            }
+            Action::Scene(scene) => self.edit(None, |model| model.set_scene_hotkey(scene, keys)),
+            Action::Sound(source, action) => {
+                self.edit(None, |model| model.set_sound_hotkey(source, action, keys))
+            }
+        }
+    }
+
+    /// Does what the shortcuts ask that were pressed. Returns whether the
+    /// interface has something new to show.
+    fn run_hotkeys(&mut self) -> bool {
+        let pressed = self.hotkeys.poll();
+        self.engine.set_silent(self.hotkeys.silent(&self.model));
+        for &action in &pressed {
+            let command = match action {
+                Action::App(AppAction::GoLive) => Command::GoLive,
+                Action::App(AppAction::EndLive) => Command::EndLive,
+                Action::App(AppAction::Record) => {
+                    if self.is_running(|id| matches!(id, OutputId::Recording(_))) {
+                        Command::StopRecording
+                    } else {
+                        Command::StartRecording
+                    }
+                }
+                Action::App(AppAction::SaveReplay) => Command::SaveReplay,
+                Action::Scene(scene) => Command::SelectScene { scene },
+                Action::Sound(source, SoundAction::Mute) => {
+                    let Some(sound) = self.model.sources().get(&source) else {
+                        continue;
+                    };
+                    let on = !sound.muted;
+                    Command::SetMuted { source, on }
+                }
+                Action::Sound(_, SoundAction::PushToTalk | SoundAction::PushToMute) => continue,
+            };
+            self.handle(command);
+        }
+        !pressed.is_empty()
     }
 
     fn select_scene(&mut self, scene: twinframe_core::SceneId) -> Outcome {
@@ -1001,8 +1075,9 @@ impl App {
 
     /// Runs about 30 times a second.
     pub fn tick(&mut self) {
+        self.state_changed |= self.run_hotkeys();
         let changed = self.engine.poll();
-        self.outputs_changed |= !changed.is_empty();
+        self.state_changed |= !changed.is_empty();
         let stopped = changed
             .iter()
             .any(|status| matches!(status.state, OutputState::Stopped(_)));

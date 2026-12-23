@@ -7,11 +7,12 @@ use std::{
 
 use obs::{Field, FieldKind, ListValue, PathKind, TextKind};
 use serde_json::{Map, Value, json};
-use twinframe_core::{Collection, Layout, SourceId};
+use twinframe_core::{AppAction, Collection, Layout, Shortcut, SoundAction, SourceId};
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
     app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_collections_folder},
+    hotkeys::Action,
     keys,
 };
 
@@ -187,6 +188,7 @@ impl App {
                     "name": source.name,
                     "volume": source.volume,
                     "muted": source.muted,
+                    "talkKey": source.hotkeys.get(&SoundAction::PushToTalk).map(ToString::to_string),
                     "everywhere": model.global_audio().contains(&id),
                 })
             })
@@ -293,10 +295,53 @@ impl App {
             ("obsFolder", json!(obs_collections_folder())),
             ("profiles", json!(self.names(PROFILES))),
             ("profile", json!(self.preferences.profile)),
+            ("hotkeys", json!(self.hotkey_list())),
             ("log", json!(self.log)),
             ("logFolder", json!(self.log_folder())),
             ("setupDone", json!(self.preferences.setup_done)),
         ]
+    }
+
+    /// Everything that can have a shortcut.
+    fn hotkey_list(&self) -> Vec<Value> {
+        let row = |group: &str, label: &str, action: Action, keys: Option<&Shortcut>| {
+            json!({
+                "group": group,
+                "label": label,
+                "action": action,
+                "keys": keys.map(ToString::to_string),
+            })
+        };
+        let app = AppAction::ALL.iter().map(|&action| {
+            let label = match action {
+                AppAction::GoLive => "Go live",
+                AppAction::EndLive => "End the stream",
+                AppAction::Record => "Start or stop recording",
+                AppAction::SaveReplay => "Save the replay",
+            };
+            let keys = self.preferences.hotkeys.get(&action);
+            row("Stream and recording", label, Action::App(action), keys)
+        });
+        let scenes = self.model.scenes().iter().map(|scene| {
+            let action = Action::Scene(scene.id);
+            row("Show a scene", &scene.name, action, scene.hotkey.as_ref())
+        });
+        let sounds = self.model.sources().iter().filter(|(id, source)| {
+            let has_audio = self.engine.source(**id).is_some_and(obs::Source::has_audio);
+            has_audio || !source.hotkeys.is_empty()
+        });
+        let sounds = sounds.flat_map(|(&id, source)| {
+            SoundAction::ALL.map(|action| {
+                let label = match action {
+                    SoundAction::Mute => "Mute or unmute",
+                    SoundAction::PushToTalk => "Hold to talk",
+                    SoundAction::PushToMute => "Hold to mute",
+                };
+                let keys = source.hotkeys.get(&action);
+                row(&source.name, label, Action::Sound(id, action), keys)
+            })
+        });
+        app.chain(scenes).chain(sounds).collect()
     }
 
     fn outputs(&mut self) -> Value {

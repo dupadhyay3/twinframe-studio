@@ -5,7 +5,10 @@ mod kinds;
 mod outputs;
 mod scenes;
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use obs::{Canvas, Obs, VideoError, VideoSettings};
 use twinframe_core::{Collection, FilterId, Layout, SceneId, Settings, SourceId};
@@ -91,6 +94,12 @@ impl Engine {
     /// The live source, for its properties and picture size.
     pub fn source(&self, id: SourceId) -> Option<&obs::Source> {
         self.scenes.source(id)
+    }
+
+    /// Silences these sources, and only these, whatever the model says. Takes
+    /// effect at once and for sources that are added later (AUD-08).
+    pub fn set_silent(&mut self, silent: BTreeSet<SourceId>) {
+        self.scenes.set_silent(silent);
     }
 
     pub fn filter(&self, source: SourceId, filter: FilterId) -> Option<&obs::Source> {
