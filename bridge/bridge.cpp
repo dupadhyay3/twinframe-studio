@@ -166,7 +166,8 @@ int tf_app_run(int quit_after_ms)
 	if (quit_after_ms > 0) {
 		QTimer::singleShot(quit_after_ms / 2, window,
 				   [] { window->command(QStringLiteral(R"({"do":"addScene","name":"Test"})")); });
-		QTimer::singleShot(quit_after_ms, window, [] { QCoreApplication::quit(); });
+		// Unlike `quit`, this does not ask whether to end a recording.
+		QTimer::singleShot(quit_after_ms, window, [] { QCoreApplication::exit(); });
 	}
 	return app->exec();
 }

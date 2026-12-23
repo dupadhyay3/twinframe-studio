@@ -117,6 +117,7 @@ jobs:
           "$bin/python" -m pip install aqtinstall==3.3.0
           "$bin/python" -m aqt install-qt "${system[@]}" --outputdir "$qt"
           echo "QT_DIR=$qt/6.11.1/$folder" >> "$GITHUB_ENV"
+          echo "bin=$bin" >> "$GITHUB_ENV"
 
       - name: Build the app
         run: scripts/build-app.sh
@@ -141,21 +142,28 @@ jobs:
           if-no-files-found: error
 
       # After the upload, because the runners have no graphics card.
-      - name: Start the app with a test plugin
+      - name: Start the app with a test plugin, and record
         run: |
+          "$bin/python" -m pip install imageio-ffmpeg==0.6.0
+          export FFMPEG
+          FFMPEG=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
           if [[ $RUNNER_OS == Windows ]]; then
-            app=build/obs/rundir/RelWithDebInfo/bin/64bit/twinframe-studio.exe
-            plugin=build/bridge/RelWithDebInfo/test-dock.dll
+            scripts/test-app.sh build/obs/rundir/RelWithDebInfo/bin/64bit/twinframe-studio.exe \
+              build/bridge/RelWithDebInfo/test-dock.dll
           else
-            app="build/TwinFrame Studio.app/Contents/MacOS/twinframe-studio"
-            plugin=build/bridge/test-dock.so
+            scripts/test-app.sh "build/TwinFrame Studio.app/Contents/MacOS/twinframe-studio" \
+              build/bridge/test-dock.so
           fi
-          "$app" --settings-folder "$RUNNER_TEMP/settings" --smoke-test 5000 --plugin "$PWD/$plugin"
 
-      - name: Check that the browser module runs
-        run: |
-          grep -F '[obs-browser]: CEF Version' "$RUNNER_TEMP"/settings/logs/*
+      - name: Keep the recordings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Test recordings, ${{ matrix.name }}
+          path: build/test-app/recordings
+          if-no-files-found: ignore
+          retention-days: 5
 
       - name: Show the log of the app
         if: ${{ !cancelled() }}
-        run: cat "$RUNNER_TEMP"/settings/logs/* || true
+        run: cat build/test-app/logs/* || true

@@ -141,6 +141,10 @@ fn start(
     };
     app.displays = Some([display(Layout::Horizontal)?, display(Layout::Vertical)?]);
 
+    if args.record {
+        app.record_both()?;
+    }
+
     let session = Session::new(app, &window);
     session.publish();
     window.run(&session, args.smoke_test_ms);

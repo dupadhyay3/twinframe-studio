@@ -57,5 +57,6 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the automatic Windows build installs the ATL headers that OBS needs, and the code passes the checks of Rust 1.100 (PLT-01).
 - Development: the tests find `libobs` on macOS (PLT-02).
 - Development: the code builds for Windows, where C enums are signed, and the automatic builds reuse an earlier build of OBS (PLT-01, PLT-02).
+- Development: `scripts/test-app.sh` starts the built app, records both layouts and checks the files; it runs on Windows and macOS after every push (PLT-01, PLT-02, ORI-07).
 - Development: the packages include the licence of Chromium (SRC-05).
 - The README describes the current state.

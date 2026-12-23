@@ -1208,6 +1208,14 @@ impl App {
         Ok(())
     }
 
+    /// Records both layouts into the settings folder, for tests.
+    pub fn record_both(&mut self) -> Outcome {
+        self.settings.recording_folder = Some(self.folder.join("recordings"));
+        Layout::ALL
+            .into_iter()
+            .try_for_each(|layout| self.record(layout))
+    }
+
     fn record(&mut self, layout: Layout) -> Outcome {
         self.require_no_test()?;
         let folder = self.recording_folder();

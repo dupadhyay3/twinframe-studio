@@ -9,7 +9,9 @@ Usage: twinframe-studio [options]
   --settings-folder DIR
                       Keep scenes and settings in this folder
   --smoke-test MS     Add a scene, close after MS milliseconds and fail if the
-                      plugin added no dock";
+                      plugin added no dock
+  --record            Record both layouts from the start, into the folder
+                      `recordings` in the settings folder";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
@@ -17,6 +19,7 @@ pub struct Args {
     pub safe_mode: bool,
     pub settings_folder: Option<PathBuf>,
     pub smoke_test_ms: Option<u16>,
+    pub record: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -33,6 +36,7 @@ impl Args {
         let mut safe_mode = false;
         let mut settings_folder = None;
         let mut smoke_test_ms = None;
+        let mut record = false;
         while let Some(arg) = args.next() {
             let mut value = || {
                 args.next()
@@ -42,6 +46,7 @@ impl Args {
                 Some("--plugin") => binary = Some(value()?.into()),
                 Some("--plugin-data") => data = Some(value()?.into()),
                 Some("--safe-mode") => safe_mode = true,
+                Some("--record") => record = true,
                 Some("--settings-folder") => settings_folder = Some(value()?.into()),
                 Some("--smoke-test") => {
                     let ms = value()?;
@@ -64,6 +69,7 @@ impl Args {
             safe_mode,
             settings_folder,
             smoke_test_ms,
+            record,
         })
     }
 }
@@ -80,7 +86,14 @@ mod tests {
     fn reads_options() {
         assert_eq!(parse(&[]), Ok(Args::default()));
         assert_eq!(
-            parse(&["--plugin", "a/b.so", "--safe-mode", "--smoke-test", "500"]),
+            parse(&[
+                "--plugin",
+                "a/b.so",
+                "--safe-mode",
+                "--smoke-test",
+                "500",
+                "--record"
+            ]),
             Ok(Args {
                 plugin: Some(Plugin {
                     binary: "a/b.so".into(),
@@ -89,6 +102,7 @@ mod tests {
                 safe_mode: true,
                 settings_folder: None,
                 smoke_test_ms: Some(500),
+                record: true,
             })
         );
     }
