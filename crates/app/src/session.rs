@@ -89,6 +89,7 @@ fn frontend(app: &App) -> Frontend {
         scenes: scenes.iter().map(|(_, scene)| scene.source()).collect(),
         streaming: app.engine.output(|id| matches!(id, OutputId::Stream(_))),
         recording: app.engine.output(|id| matches!(id, OutputId::Recording(_))),
+        recording_paused: app.is_recording_paused(),
         replay: app.engine.output(|id| matches!(id, OutputId::Replay(_))),
         recording_folder: app.recording_folder().display().to_string(),
         collections: app.names(COLLECTIONS),

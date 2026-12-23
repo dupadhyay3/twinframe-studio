@@ -136,6 +136,10 @@ pub struct Settings {
     pub recording_folder: Option<PathBuf>,
     /// The length of the replay in seconds. Zero turns it off (OUT-05).
     pub replay_seconds: u32,
+    /// Encodes recordings apart from streams, so that they can pause while live.
+    pub separate_recording: bool,
+    /// Starts a new recording file after this time. Zero keeps one file (OUT-09).
+    pub split_minutes: u32,
 }
 
 impl Default for Settings {
@@ -151,6 +155,8 @@ impl Default for Settings {
             destinations: Vec::new(),
             recording_folder: None,
             replay_seconds: 0,
+            separate_recording: false,
+            split_minutes: 0,
         }
     }
 }
@@ -182,6 +188,9 @@ impl Settings {
         }
         if self.replay_seconds > 600 {
             return Err(SettingsError::Replay);
+        }
+        if self.split_minutes > 24 * 60 {
+            return Err(SettingsError::Split);
         }
         for destination in &self.destinations {
             let server = destination.server();
@@ -244,6 +253,7 @@ pub enum SettingsError {
     VideoBitrate,
     Server,
     Replay,
+    Split,
 }
 
 impl fmt::Display for SettingsError {
@@ -254,6 +264,7 @@ impl fmt::Display for SettingsError {
             Self::Quality => "Choose 1080p, 720p or 480p.",
             Self::VideoBitrate => "Choose a video bitrate from 500 to 51000 kbps.",
             Self::Replay => "Choose a replay of up to 10 minutes.",
+            Self::Split => "Choose a new recording file after 24 hours or less.",
             Self::Server => "Enter a server address that starts with rtmp:// or rtmps://.",
         })
     }

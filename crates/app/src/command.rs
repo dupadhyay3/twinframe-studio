@@ -226,6 +226,17 @@ pub enum Command {
         layout: Layout,
         on: bool,
     },
+    /// Pauses or resumes all recordings.
+    PauseRecording {
+        on: bool,
+    },
+    /// Continues all recordings in new files (OUT-09).
+    SplitRecording,
+    /// Marks this moment in all recordings (OUT-10).
+    AddChapter {
+        #[serde(default)]
+        name: String,
+    },
     StartReplay,
     StopReplay,
     SaveReplay,

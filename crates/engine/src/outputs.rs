@@ -31,6 +31,8 @@ pub enum OutputState {
     Running,
     /// The connection was lost and is being restored (OUT-06).
     Reconnecting,
+    /// A recording that waits to go on.
+    Paused,
     Stopping,
     /// Ended, with the problem if it was not asked for.
     Stopped(Option<String>),
@@ -48,8 +50,9 @@ pub struct OutputStatus {
 #[derive(Debug)]
 pub(crate) struct Outputs {
     running: BTreeMap<OutputId, Running>,
-    video: [Option<VideoEncoder>; 2],
-    /// One for each track.
+    /// For each layout, the shared encoder and the one of its recording.
+    video: [[Option<VideoEncoder>; 2]; 2],
+    /// One for each track, for all but recordings.
     audio: [Option<AudioEncoder>; Source::TRACKS as usize],
     /// Tells a new output apart from an earlier one with the same ID.
     next_token: u64,
@@ -61,6 +64,8 @@ pub(crate) struct Outputs {
 struct Running {
     token: u64,
     layout: Layout,
+    /// Whether it uses the shared video encoder of its layout.
+    shares: bool,
     state: OutputState,
     output: Output,
 }
@@ -82,7 +87,7 @@ impl Default for Outputs {
         let (sender, events) = channel();
         Self {
             running: BTreeMap::new(),
-            video: [None, None],
+            video: Default::default(),
             audio: Default::default(),
             next_token: 0,
             sender,
@@ -105,16 +110,24 @@ impl Outputs {
         tracks: u8,
     ) -> Result<PathBuf, OutputError> {
         fs::create_dir_all(folder).map_err(|_| OutputError::Folder)?;
-        let name = canvas
-            .core()
-            .dated_file_name(&format!("{FILE_NAME} {}", label(layout)), "mp4");
+        let format = format!("{FILE_NAME} {}", label(layout));
+        let name = canvas.core().dated_file_name(&format, "mp4");
         let file = free_path(folder.join(name));
         let path = file.to_str().ok_or(OutputError::Folder)?;
+        // `path` is the first file; the others are for those after a split.
+        let data = Data::new()
+            .text("path", path)
+            .text("directory", folder.to_str().ok_or(OutputError::Folder)?)
+            .text("format", &format)
+            .text("extension", "mp4")
+            .flag("allow_spaces", true)
+            .flag("split_file", true)
+            .int("max_time_sec", i64::from(settings.split_minutes) * 60);
         let request = Request {
             id: OutputId::Recording(layout),
             layout,
             kind: "mp4_output",
-            data: Data::new().text("path", path),
+            data,
             tracks,
             server: None,
         };
@@ -169,7 +182,7 @@ impl Outputs {
     }
 
     pub(crate) fn encoder_name(&self, layout: Layout) -> Option<&'static str> {
-        let encoder = self.video[layout as usize].as_ref()?;
+        let encoder = self.video[layout as usize].iter().flatten().next()?;
         let choice = CHOICES.iter().find(|&&c| is_kind(&encoder.kind(), c))?;
         Some(match choice {
             Encoder::Nvenc => "NVIDIA graphics card",
@@ -183,7 +196,63 @@ impl Outputs {
     pub(crate) fn save_replay(&self, layout: Layout) -> bool {
         self.running
             .get(&OutputId::Replay(layout))
-            .is_some_and(|running| running.output.call("save"))
+            .is_some_and(|running| running.output.call("save", &[]))
+    }
+
+    /// Pauses or resumes all recordings. Changes nothing if a stream or replay
+    /// would pause too.
+    pub(crate) fn pause_recordings(&mut self, on: bool) -> Result<(), OutputError> {
+        let (from, to) = if on {
+            (OutputState::Running, OutputState::Paused)
+        } else {
+            (OutputState::Paused, OutputState::Running)
+        };
+        let shared = |layout| {
+            let users = self.running.values();
+            users.filter(|r| r.shares && r.layout == layout).count() > 1
+        };
+        if on
+            && self
+                .recordings()
+                .any(|running| running.shares && shared(running.layout))
+        {
+            return Err(OutputError::PauseShared);
+        }
+        let recordings = self.running.iter_mut();
+        let mut changed = false;
+        for (_, running) in
+            recordings.filter(|(id, r)| matches!(id, OutputId::Recording(_)) && r.state == from)
+        {
+            if !running.output.pause(on) {
+                return Err(OutputError::Start(running.output.last_error()));
+            }
+            running.state = to.clone();
+            changed = true;
+        }
+        changed.then_some(()).ok_or(OutputError::NotRecording)
+    }
+
+    /// Goes on in a new file at the next key frame (OUT-09).
+    pub(crate) fn split_recordings(&self) -> bool {
+        self.call_recordings("split_file", &[])
+    }
+
+    /// Marks this moment in the recordings (OUT-10). An empty name gets a number.
+    pub(crate) fn add_chapter(&self, name: &str) -> bool {
+        self.call_recordings("add_chapter", &[("chapter_name", name)])
+    }
+
+    /// Whether at least one recording did it.
+    fn call_recordings(&self, procedure: &str, texts: &[(&str, &str)]) -> bool {
+        let called = |running: &&Running| running.output.call(procedure, texts);
+        self.recordings().filter(called).count() > 0
+    }
+
+    fn recordings(&self) -> impl Iterator<Item = &Running> {
+        let recordings = self.running.iter();
+        recordings
+            .filter(|(id, _)| matches!(id, OutputId::Recording(_)))
+            .map(|(_, running)| running)
     }
 
     pub(crate) fn start_stream(
@@ -265,16 +334,20 @@ impl Outputs {
         changed
     }
 
+    /// Whether something uses the shared video encoder of this layout.
     fn uses(&self, layout: Layout) -> bool {
         self.running
             .values()
-            .any(|running| running.layout == layout)
+            .any(|r| r.shares && r.layout == layout)
     }
 
     fn drop_idle_encoders(&mut self) {
         for layout in Layout::ALL {
             if !self.uses(layout) {
-                self.video[layout as usize] = None;
+                self.video[layout as usize][0] = None;
+            }
+            if !self.running.contains_key(&OutputId::Recording(layout)) {
+                self.video[layout as usize][1] = None;
             }
         }
         if self.running.is_empty() {
@@ -299,8 +372,9 @@ impl Outputs {
         result
     }
 
-    /// Everything of one layout shares a video encoder, and all layouts share the
-    /// audio encoders, so nothing is encoded twice.
+    /// Everything of one layout shares a video encoder, unless the settings keep
+    /// recordings apart. All share the audio encoders, except recordings: audio is
+    /// cheap to encode, and a pause must not reach the others.
     fn try_start(
         &mut self,
         canvas: &Canvas,
@@ -309,13 +383,27 @@ impl Outputs {
     ) -> Result<(), OutputError> {
         let layout = request.layout;
         let core = canvas.core();
+        let is_recording = matches!(request.id, OutputId::Recording(_));
+        let shares = !(is_recording && settings.separate_recording);
+        let mut others = self.running.values().filter(|r| r.layout == layout);
+        if shares && others.any(|r| r.shares && r.state == OutputState::Paused) {
+            return Err(OutputError::Paused);
+        }
         let audio = (0..self.audio.len())
             .filter(|track| request.tracks & (1 << track) != 0)
-            .map(|track| self.audio_encoder(core, settings, track))
+            .map(|track| {
+                if is_recording {
+                    let name = format!("{} recording track {}", label(layout), track + 1);
+                    audio_encoder(core, settings, &name, track)
+                } else {
+                    self.shared_audio_encoder(core, settings, track)
+                }
+            })
             .collect::<Option<Vec<_>>>()
             .ok_or(OutputError::Encoder)?;
 
-        let kinds = match self.video[layout as usize] {
+        let slot = usize::from(!shares);
+        let kinds = match self.video[layout as usize][slot] {
             Some(_) => vec![None],
             None => encoder_order(settings.encoder, &core.encoder_kinds())
                 .into_iter()
@@ -325,9 +413,9 @@ impl Outputs {
         let mut error = OutputError::Encoder;
         for kind in kinds {
             if let Some(kind) = kind {
-                self.video[layout as usize] = video_encoder(canvas, layout, settings, &kind);
+                self.video[layout as usize][slot] = video_encoder(canvas, layout, settings, &kind);
             }
-            let Some(video) = &self.video[layout as usize] else {
+            let Some(video) = &self.video[layout as usize][slot] else {
                 continue;
             };
             let mut output = Output::new(
@@ -351,6 +439,7 @@ impl Outputs {
                     Running {
                         token: self.next_token,
                         layout,
+                        shares,
                         state: OutputState::Starting,
                         output,
                     },
@@ -362,7 +451,7 @@ impl Outputs {
         Err(error)
     }
 
-    fn audio_encoder(
+    fn shared_audio_encoder(
         &mut self,
         core: &Obs,
         settings: &Settings,
@@ -370,10 +459,7 @@ impl Outputs {
     ) -> Option<AudioEncoder> {
         let encoder = &mut self.audio[track];
         if encoder.is_none() {
-            let bitrate = i64::from(settings.audio_bitrate_kbps);
-            let data = Data::new().int("bitrate", bitrate);
-            let name = format!("Track {}", track + 1);
-            *encoder = AudioEncoder::new(core, "ffmpeg_aac", &name, &data, track);
+            *encoder = audio_encoder(core, settings, &format!("Track {}", track + 1), track);
         }
         encoder.clone()
     }
@@ -390,6 +476,16 @@ impl Running {
             total_frames,
         }
     }
+}
+
+fn audio_encoder(
+    core: &Obs,
+    settings: &Settings,
+    name: &str,
+    track: usize,
+) -> Option<AudioEncoder> {
+    let data = Data::new().int("bitrate", i64::from(settings.audio_bitrate_kbps));
+    AudioEncoder::new(core, "ffmpeg_aac", name, &data, track)
 }
 
 fn label(layout: Layout) -> &'static str {
@@ -486,6 +582,11 @@ pub enum OutputError {
     Folder,
     Encoder,
     Unavailable,
+    NotRecording,
+    /// The recording shares its encoder with something that must go on.
+    PauseShared,
+    /// A paused recording holds the encoder.
+    Paused,
     Engine(EngineError),
     /// Refused, with the details that `libobs` gave.
     Start(Option<String>),
@@ -500,6 +601,13 @@ impl fmt::Display for OutputError {
             Self::Folder => "The recording folder cannot be used. Choose another one.",
             Self::Encoder => "No video encoder works on this computer.",
             Self::Unavailable => "A part of the app is missing. Install it again.",
+            Self::NotRecording => "Start a recording first.",
+            Self::PauseShared => {
+                "The recording shares its video encoder with a stream or replay, which would pause \
+                 too. Turn on \u{201c}Encode recordings separately\u{201d} in the advanced settings, \
+                 before the next recording."
+            }
+            Self::Paused => "Resume or stop the paused recording first.",
             Self::Engine(error) => return error.fmt(f),
             Self::Start(Some(details)) => return write!(f, "Could not start. {details}"),
             Self::Start(None) => "Could not start. The log has details.",

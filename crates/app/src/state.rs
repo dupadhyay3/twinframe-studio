@@ -28,7 +28,9 @@ pub struct State {
 }
 
 struct Traffic {
+    /// Moves on during a pause, so that only recorded time counts.
     started: Instant,
+    seen: Instant,
     measured: Instant,
     bytes: u64,
     kbps: u64,
@@ -383,6 +385,9 @@ impl App {
                 AppAction::GoLive => "Go live",
                 AppAction::EndLive => "End the stream",
                 AppAction::Record => "Start or stop recording",
+                AppAction::PauseRecording => "Pause or resume recording",
+                AppAction::SplitRecording => "Continue recording in a new file",
+                AppAction::AddChapter => "Add a chapter to the recording",
                 AppAction::SaveReplay => "Save the replay",
             };
             let keys = self.preferences.hotkeys.get(&action);
@@ -418,6 +423,7 @@ impl App {
             let now = Instant::now();
             let entry = traffic.entry(status.id).or_insert(Traffic {
                 started: now,
+                seen: now,
                 measured: now,
                 bytes: 0,
                 kbps: 0,
@@ -425,6 +431,10 @@ impl App {
             if status.state == OutputState::Starting {
                 entry.started = now;
             }
+            if status.state == OutputState::Paused {
+                entry.started += now - entry.seen;
+            }
+            entry.seen = now;
             let time = now - entry.measured;
             if time.as_secs_f32() > 0.9 {
                 // Restarts from zero after a reconnection.
@@ -459,6 +469,7 @@ impl App {
                 OutputState::Starting => "starting",
                 OutputState::Running => "running",
                 OutputState::Reconnecting => "reconnecting",
+                OutputState::Paused => "paused",
                 OutputState::Stopping => "stopping",
                 OutputState::Stopped(_) => "stopped",
             },

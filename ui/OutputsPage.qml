@@ -50,6 +50,7 @@ Sheet {
             starting: "Starting",
             running: "On",
             reconnecting: "Reconnecting",
+            paused: "Paused",
             stopping: "Stopping",
             stopped: "Off"
         };
@@ -127,10 +128,28 @@ Sheet {
             }
         }
 
-        TextButton {
-            text: "Open the recordings"
-            help: Backend.recordingFolder
-            onClicked: Backend.openFolder(Backend.recordingFolder)
+        RowLayout {
+            spacing: 8
+
+            TextButton {
+                text: "Open the recordings"
+                help: Backend.recordingFolder
+                onClicked: Backend.openFolder(Backend.recordingFolder)
+            }
+
+            TextButton {
+                visible: Backend.recordings.length > 0
+                text: "New file"
+                help: "Continue recording in a new file, without a gap"
+                onClicked: Backend.run("splitRecording")
+            }
+
+            TextButton {
+                visible: Backend.recordings.length > 0
+                text: "Add chapter"
+                help: "Mark this moment in the recording, to find it again in a player or editor"
+                onClicked: Backend.run("addChapter")
+            }
         }
     }
 }

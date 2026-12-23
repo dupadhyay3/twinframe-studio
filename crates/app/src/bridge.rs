@@ -33,6 +33,7 @@ struct RawFrontendState {
     current_scene: usize,
     streaming: *mut obs_output_t,
     recording: *mut obs_output_t,
+    recording_paused: bool,
     replay: *mut obs_output_t,
     recording_folder: *const c_char,
     collections: *const *const c_char,
@@ -101,6 +102,7 @@ pub struct Frontend {
     /// One running output of each kind, or null.
     pub streaming: *mut obs_output_t,
     pub recording: *mut obs_output_t,
+    pub recording_paused: bool,
     pub replay: *mut obs_output_t,
     pub recording_folder: String,
     pub collections: Vec<String>,
@@ -218,6 +220,7 @@ impl Window<'_> {
             current_scene: state.current_scene,
             streaming: state.streaming,
             recording: state.recording,
+            recording_paused: state.recording_paused,
             replay: state.replay,
             recording_folder: folder.as_ptr(),
             collections: collections.0.as_ptr(),

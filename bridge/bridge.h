@@ -41,6 +41,7 @@ struct tf_frontend_state {
 	// One running output of each kind, or null. They are only borrowed.
 	obs_output_t *streaming;
 	obs_output_t *recording;
+	bool recording_paused;
 	obs_output_t *replay;
 	const char *recording_folder;
 	// Lists of names that end with null.

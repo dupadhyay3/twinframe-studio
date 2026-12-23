@@ -91,6 +91,10 @@ void FrontendApi::update(const tf_frontend_state &state)
 		     state.streaming ? OBS_FRONTEND_EVENT_STREAMING_STARTED : OBS_FRONTEND_EVENT_STREAMING_STOPPED);
 		note(change(recording, state.recording),
 		     state.recording ? OBS_FRONTEND_EVENT_RECORDING_STARTED : OBS_FRONTEND_EVENT_RECORDING_STOPPED);
+		note(recording.active && recordingPaused != state.recording_paused,
+		     state.recording_paused ? OBS_FRONTEND_EVENT_RECORDING_PAUSED
+					    : OBS_FRONTEND_EVENT_RECORDING_UNPAUSED);
+		recordingPaused = state.recording_paused;
 		note(change(replay, state.replay), state.replay ? OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED
 								: OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED);
 
@@ -153,6 +157,31 @@ void FrontendApi::open(const char *name, const char *file)
 	const QJsonObject message{{QStringLiteral("do"), QString::fromUtf8(name)},
 				  {QStringLiteral("name"), QString::fromUtf8(file)}};
 	command(QJsonDocument(message).toJson(QJsonDocument::Compact));
+}
+
+void FrontendApi::obs_frontend_recording_pause(bool pause)
+{
+	const QJsonObject message{{QStringLiteral("do"), QStringLiteral("pauseRecording")},
+				  {QStringLiteral("on"), pause}};
+	command(QJsonDocument(message).toJson(QJsonDocument::Compact));
+}
+
+bool FrontendApi::obs_frontend_recording_split_file()
+{
+	if (!recording.active || recordingPaused) {
+		return false;
+	}
+	send("splitRecording");
+	return true;
+}
+
+bool FrontendApi::obs_frontend_recording_add_chapter(const char *name)
+{
+	if (!recording.active || recordingPaused) {
+		return false;
+	}
+	open("addChapter", name ? name : "");
+	return true;
 }
 
 void FrontendApi::obs_frontend_get_scene_collections(std::vector<std::string> &names)

@@ -193,6 +193,23 @@ impl Engine {
         self.outputs.save_replay(layout)
     }
 
+    /// Pauses or resumes all recordings.
+    pub fn pause_recordings(&mut self, on: bool) -> Result<(), OutputError> {
+        self.outputs.pause_recordings(on)
+    }
+
+    /// Continues the recordings in new files (OUT-09). Returns `false` if none is
+    /// running.
+    pub fn split_recordings(&self) -> bool {
+        self.outputs.split_recordings()
+    }
+
+    /// Adds a chapter to the recordings, with a number for an empty name (OUT-10).
+    /// Returns `false` if none is running.
+    pub fn add_chapter(&self, name: &str) -> bool {
+        self.outputs.add_chapter(name)
+    }
+
     /// Streams to one destination of the settings (ORI-10, OUT-04).
     pub fn start_stream(
         &mut self,

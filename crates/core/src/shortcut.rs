@@ -28,11 +28,24 @@ pub enum AppAction {
     EndLive,
     /// Starts or stops recording.
     Record,
+    /// Pauses or resumes the recording.
+    PauseRecording,
+    /// Continues the recording in a new file.
+    SplitRecording,
+    AddChapter,
     SaveReplay,
 }
 
 impl AppAction {
-    pub const ALL: [Self; 4] = [Self::GoLive, Self::EndLive, Self::Record, Self::SaveReplay];
+    pub const ALL: [Self; 7] = [
+        Self::GoLive,
+        Self::EndLive,
+        Self::Record,
+        Self::PauseRecording,
+        Self::SplitRecording,
+        Self::AddChapter,
+        Self::SaveReplay,
+    ];
 }
 
 /// What a shortcut can do with one sound (AUD-08).

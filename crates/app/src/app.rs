@@ -15,7 +15,7 @@ use twinframe_core::{
     named_file, picture_rect,
 };
 use twinframe_engine::{
-    Engine, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
+    Engine, OutputError, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
 };
 
 use crate::{
@@ -535,6 +535,21 @@ impl App {
                 self.engine.stop(OutputId::Recording(layout));
                 Ok(())
             }
+            Command::PauseRecording { on } => self.engine.pause_recordings(on).map_err(text),
+            Command::SplitRecording => {
+                if !self.engine.split_recordings() {
+                    return Err(text(OutputError::NotRecording));
+                }
+                self.tell("The recording goes on in a new file.", false);
+                Ok(())
+            }
+            Command::AddChapter { name } => {
+                if !self.engine.add_chapter(&name) {
+                    return Err(text(OutputError::NotRecording));
+                }
+                self.tell("Chapter added.", false);
+                Ok(())
+            }
             Command::StartReplay => self.start_replay(),
             Command::StopReplay => {
                 self.stop_all(|id| matches!(id, OutputId::Replay(_)));
@@ -735,6 +750,13 @@ impl App {
                         Command::StartRecording
                     }
                 }
+                Action::App(AppAction::PauseRecording) => Command::PauseRecording {
+                    on: !self.is_recording_paused(),
+                },
+                Action::App(AppAction::SplitRecording) => Command::SplitRecording,
+                Action::App(AppAction::AddChapter) => Command::AddChapter {
+                    name: String::new(),
+                },
                 Action::App(AppAction::SaveReplay) => Command::SaveReplay,
                 Action::Scene(scene) => Command::SelectScene { scene },
                 Action::Sound(source, SoundAction::Mute) => {
@@ -1599,6 +1621,11 @@ impl App {
             self.open_form(form.target);
         }
         self.state_changed = true;
+    }
+
+    pub fn is_recording_paused(&self) -> bool {
+        let mut outputs = self.engine.output_status();
+        outputs.any(|status| status.state == OutputState::Paused)
     }
 
     pub fn output_name(&self, id: OutputId) -> String {

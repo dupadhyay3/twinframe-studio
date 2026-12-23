@@ -204,18 +204,39 @@ impl Output {
         (dropped.max(0) as u32, total.max(0) as u32)
     }
 
-    /// Calls a procedure without parameters, such as `save` of a replay buffer.
-    pub fn call(&self, procedure: &str) -> bool {
+    /// Pauses or resumes a recording. All that shares its encoders pauses with
+    /// it. Returns `false` if that is not possible now.
+    pub fn pause(&self, on: bool) -> bool {
+        // SAFETY: the output is alive.
+        unsafe { obs_sys::obs_output_pause(self.raw.as_ptr(), on) }
+    }
+
+    /// Calls a procedure, such as `save` of a replay buffer, with texts as its
+    /// parameters.
+    pub fn call(&self, procedure: &str, texts: &[(&str, &str)]) -> bool {
         let procedure = c_text(procedure);
-        // SAFETY: the output is alive. All zeros is an empty parameter list, and
-        // the procedure adds nothing to it.
+        // SAFETY: the output is alive. All zeros is an empty parameter list, which
+        // `libobs` grows with its own memory and copies the texts into. A text is
+        // passed with its final zero, as `calldata_set_string` does.
         unsafe {
             let mut parameters: obs_sys::calldata_t = std::mem::zeroed();
-            obs_sys::proc_handler_call(
+            for (name, text) in texts {
+                let (name, text) = (c_text(name), c_text(text));
+                let bytes = text.as_bytes_with_nul();
+                obs_sys::calldata_set_data(
+                    &mut parameters,
+                    name.as_ptr(),
+                    bytes.as_ptr().cast(),
+                    bytes.len(),
+                );
+            }
+            let called = obs_sys::proc_handler_call(
                 obs_sys::obs_output_get_proc_handler(self.raw.as_ptr()),
                 procedure.as_ptr(),
                 &mut parameters,
-            )
+            );
+            obs_sys::bfree(parameters.stack.cast());
+            called
         }
     }
 

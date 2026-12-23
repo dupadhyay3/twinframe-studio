@@ -7,6 +7,7 @@ Rectangle {
 
     readonly property bool isLive: Backend.streams.length > 0
     readonly property bool isRecording: Backend.recordings.length > 0
+    readonly property bool isPaused: Backend.recordings.some(recording => recording.state === "paused")
     readonly property bool isNarrow: width < 1000
 
     signal settingsRequested
@@ -78,8 +79,17 @@ Rectangle {
         Caption {
             visible: root.isRecording
             Layout.leftMargin: 8
-            text: "Recording " + root.duration(Backend.recordings)
-            color: Theme.live
+            text: (root.isPaused ? "Paused " : "Recording ") + root.duration(Backend.recordings)
+            color: root.isPaused ? Theme.warning : Theme.live
+        }
+
+        IconButton {
+            visible: root.isRecording
+            iconName: root.isPaused ? "resume" : "pause"
+            help: root.isPaused ? "Resume recording" : "Pause recording"
+            onClicked: Backend.run("pauseRecording", {
+                on: !root.isPaused
+            })
         }
 
         Item {

@@ -42,6 +42,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Show a scene inside another scene, each layout with its own version of it. Imports from OBS keep these too (SRC-06, UX-04).
 - Import a profile from OBS Studio: channel, quality, encoder, recording folder and replay. The stream key goes to the system's password store (UX-04, OUT-04).
 - Remote control with tools for OBS, such as Stream Deck and phone apps: turn it on under Tools, WebSocket Server Settings. They can switch scenes, start and stop the outputs, show, hide, move and change sources, and change the sound. The app saves these changes and can undo them (UX-08, PLG-11).
+- Pause and resume recordings, continue in a new file at any time or after a set number of minutes, and mark chapters. Each has a keyboard shortcut. To pause while live, turn on "Encode recordings separately" (OUT-03, OUT-09, OUT-10, PLG-02).
 
 ### Changed
 

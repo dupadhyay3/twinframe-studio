@@ -453,6 +453,37 @@ Sheet {
                         })
                     }
 
+                    Check {
+                        visible: root.shows(text + " pause recording video")
+                        text: "Encode recordings separately: they can pause while live, but it is more work"
+                        checked: root.draft.separate_recording
+                        onToggled: root.change({
+                            separate_recording: checked
+                        })
+                    }
+
+                    Row2 {
+                        label: "New recording file"
+                        words: "split file size length minutes"
+
+                        NumberField {
+                            Layout.preferredWidth: 90
+                            number: root.draft.split_minutes
+                            minimum: 0
+                            maximum: 1440
+                            Accessible.name: "Minutes before a new recording file"
+                            onEntered: number => root.change({
+                                    split_minutes: Math.round(number)
+                                })
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "minutes after the last one, 0 for one file"
+                            quiet: true
+                        }
+                    }
+
                     Row2 {
                         label: "Audio bitrate"
                         words: "sound quality"

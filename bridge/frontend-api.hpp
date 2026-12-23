@@ -72,10 +72,10 @@ public:
 	void obs_frontend_recording_start() override { send("startRecording"); }
 	void obs_frontend_recording_stop() override { send("stopRecording"); }
 	bool obs_frontend_recording_active() override { return recording.active; }
-	void obs_frontend_recording_pause(bool) override {}
-	bool obs_frontend_recording_paused() override { return false; }
-	bool obs_frontend_recording_split_file() override { return false; }
-	bool obs_frontend_recording_add_chapter(const char *) override { return false; }
+	void obs_frontend_recording_pause(bool pause) override;
+	bool obs_frontend_recording_paused() override { return recordingPaused; }
+	bool obs_frontend_recording_split_file() override;
+	bool obs_frontend_recording_add_chapter(const char *name) override;
 
 	void obs_frontend_replay_buffer_start() override { send("startReplay"); }
 	void obs_frontend_replay_buffer_save() override { send("saveReplay"); }
@@ -195,6 +195,7 @@ private:
 	size_t currentScene = 0;
 	Running streaming;
 	Running recording;
+	std::atomic_bool recordingPaused = false;
 	Running replay;
 	std::string recordingFolder;
 	std::vector<std::string> collections;

@@ -49,6 +49,8 @@ QtObject {
             copy: "M9 9H20V20H9ZM6 15H4V4H15V6",
             paste: "M8 5H5V21H19V5H16M8 3H16V7H8Z",
             fill: "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15",
+            pause: "M8 5V19M16 5V19",
+            resume: "M8 5L19 12L8 19Z",
             replay: "M5 12A7 7 0 1 0 8 6.3M8 2V7H13",
             edit: "M5 19L6 15L16 5L19 8L9 18Z"
         })

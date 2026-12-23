@@ -92,7 +92,7 @@ fn generate(source: &Path, header: &Path, config_dir: &Path) {
         builder = builder.clang_arg(format!("-I{}", dir.display()));
     }
     builder
-        .allowlist_function("obs_.*|bnum_allocs|bfree")
+        .allowlist_function("obs_.*|bnum_allocs|bfree|calldata_set_data")
         .allowlist_function("gs_(viewport|projection)_(push|pop)|gs_ortho|gs_set_viewport|gs_matrix_.*3?f?|gs_effect_.*|gs_draw_sprite|gs_enum_adapters")
         .allowlist_function(
             "signal_handler_(dis)?connect|calldata_get_data|proc_handler_call|video_output_get_.*",
