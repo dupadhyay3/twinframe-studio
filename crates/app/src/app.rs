@@ -21,6 +21,7 @@ use twinframe_engine::{
 };
 
 use crate::{
+    benchmark::Benchmark,
     command::Command,
     hardware_test::{self, HardwareTest},
     hotkeys::{Action, Hotkeys},
@@ -46,6 +47,7 @@ pub struct App {
     pub gpus: Vec<Gpu>,
     pub plugins: Plugins,
     pub hardware_test: Option<HardwareTest>,
+    pub benchmark: Option<Benchmark>,
     computer_watch: FrameWatch,
     network_watch: FrameWatch,
     /// Whether each problem was told since everything last stopped.
@@ -86,6 +88,7 @@ pub struct App {
     pub state: State,
     pub state_changed: bool,
     pub cpu: Option<CpuMeter>,
+    pub measures_costs: bool,
 }
 
 /// What viewers see in Studio Mode.
@@ -242,6 +245,7 @@ impl App {
             gpus: engine.core().gpus(),
             plugins,
             hardware_test: None,
+            benchmark: None,
             computer_watch: FrameWatch::default(),
             network_watch: FrameWatch::default(),
             told_slow: [false; 2],
@@ -273,6 +277,7 @@ impl App {
             state: State::default(),
             state_changed: false,
             cpu: CpuMeter::new(),
+            measures_costs: false,
         };
         if app.settings.mode == twinframe_core::OutputMode::Vertical {
             app.editing = Layout::Vertical;
@@ -650,6 +655,7 @@ impl App {
                 Ok(())
             }
             Command::StartHardwareTest => {
+                self.require_no_test()?;
                 if self.engine.any_running() {
                     return Err("Stop your stream and recording first.".into());
                 }
@@ -657,6 +663,21 @@ impl App {
                 Ok(())
             }
             Command::EndHardwareTest { apply } => self.end_hardware_test(apply),
+            Command::StartBenchmark { minutes } => {
+                self.require_no_test()?;
+                if self.engine.any_running() {
+                    return Err("Stop your stream and recording first.".into());
+                }
+                let length = Duration::from_secs(60 * u64::from(minutes.clamp(1, 240)));
+                let test = Benchmark::start(&mut self.engine, &self.settings, length);
+                self.benchmark = Some(test.map_err(text)?);
+                Ok(())
+            }
+            Command::EndBenchmark => {
+                self.benchmark = None;
+                hardware_test::stop(&mut self.engine);
+                Ok(())
+            }
             Command::UseLighterSettings => {
                 self.message = None;
                 let lighter = self.settings.lighter();
@@ -696,6 +717,11 @@ impl App {
             Command::SetLook(look) => {
                 self.preferences.look = look.checked();
                 self.save_preferences();
+                Ok(())
+            }
+            Command::MeasureCosts { on } => {
+                self.measures_costs = on;
+                self.core().measure_costs(on);
                 Ok(())
             }
             Command::SetCompact { on } => {
@@ -1288,12 +1314,17 @@ impl App {
 
     /// The test uses its own quality, and other outputs would disturb it.
     fn require_no_test(&self) -> Outcome {
-        match &self.hardware_test {
-            Some(test) if test.is_running() => {
-                Err("Wait until the test of your computer is done.".into())
-            }
-            _ => Ok(()),
+        if self
+            .hardware_test
+            .as_ref()
+            .is_some_and(HardwareTest::is_running)
+        {
+            return Err("Wait until the test of your computer is done.".into());
         }
+        if self.benchmark.as_ref().is_some_and(Benchmark::is_running) {
+            return Err("Stop the long test first, on the Performance page.".into());
+        }
+        Ok(())
     }
 
     fn end_hardware_test(&mut self, apply: bool) -> Outcome {
@@ -1698,6 +1729,9 @@ impl App {
         self.state_changed |= self.run_hotkeys();
         if let Some(test) = &mut self.hardware_test {
             self.state_changed |= test.tick(&mut self.engine);
+        }
+        if let Some(test) = &mut self.benchmark {
+            test.tick(&mut self.engine);
         }
         let changed = self.engine.poll();
         self.state_changed |= !changed.is_empty();

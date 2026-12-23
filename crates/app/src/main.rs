@@ -6,6 +6,7 @@
 
 mod app;
 mod args;
+mod benchmark;
 mod bridge;
 mod command;
 mod hardware_test;

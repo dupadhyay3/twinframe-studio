@@ -32,7 +32,7 @@ fn main() {
     );
 
     link(&source, &build, &config);
-    generate(&source, &header, &config_dir);
+    generate(&source, &config_dir);
 }
 
 fn dir_from_env(name: &str, default: PathBuf) -> PathBuf {
@@ -73,12 +73,11 @@ fn link(source: &Path, build: &Path, config: &str) {
     }
 }
 
-fn generate(source: &Path, header: &Path, config_dir: &Path) {
+fn generate(source: &Path, config_dir: &Path) {
     let mut builder = bindgen::Builder::default()
-        .header(header.to_str().expect("path is UTF-8"))
         .header_contents(
-            "extra.h",
-            "#include <util/bmem.h>\n#include <util/platform.h>",
+            "bindings.h",
+            "#include <obs.h>\n#include <util/bmem.h>\n#include <util/platform.h>\n#include <util/source-profiler.h>",
         )
         .clang_arg(format!("-I{}", source.join("libobs").display()))
         .clang_arg(format!("-I{}", config_dir.display()));
@@ -98,7 +97,7 @@ fn generate(source: &Path, header: &Path, config_dir: &Path) {
             "signal_handler_(dis)?connect|calldata_get_data|proc_handler_call|video_output_get_.*",
         )
         .allowlist_function(
-            "os_generate_formatted_filename|os_cpu_usage_info_.*|os_get_proc_resident_size",
+            "source_profiler_.*|os_generate_formatted_filename|os_cpu_usage_info_.*|os_get_proc_resident_size",
         )
         .allowlist_type("obs_.*")
         .allowlist_var("OBS_.*|LIBOBS_.*|MODULE_.*|MAX_AUDIO_CHANNELS")

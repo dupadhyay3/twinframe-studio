@@ -82,6 +82,10 @@ QtObject {
     property bool setupDone: true
     property var outputs: []
     property var statistics: ({})
+    // What each source costs, or null when it is not measured.
+    property var costs: null
+    // The long test, or null.
+    property var benchmark: null
 
     property var levels: ({})
     property bool started: false

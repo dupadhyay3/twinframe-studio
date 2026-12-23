@@ -53,6 +53,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Find a command, a scene or a source by name with Ctrl+K, or Cmd+K on a Mac (UX-06).
 - Drag the borders between the panels to resize them. The window remembers its place, its docks and these sizes, and Reset the Layout in the View menu brings back the usual ones (UI-08, UX-05).
 - A compact view for a small screen or a second monitor: preview, scene, live status, Record and Go Live. The window can also stay on top (UI-15). Both are in the View menu.
+- Click the bar at the bottom to see how much time each source and plugin takes from every frame (UX-07).
+- A long test of 1, 10 or 60 minutes that shows whether the computer keeps up with your scene and settings, on the Performance page (LOW-06).
 
 ### Changed
 

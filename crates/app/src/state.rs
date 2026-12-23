@@ -1,8 +1,9 @@
 //! What the interface shows, as JSON for `ui/Backend.qml`.
 
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use obs::{Field, FieldKind, Gpu, ListValue, PathKind, TextKind};
@@ -14,6 +15,7 @@ use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
     app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_folder},
+    benchmark::Benchmark,
     hardware_test::HardwareTest,
     hotkeys::Action,
     keys, plugins,
@@ -67,6 +69,8 @@ impl App {
         values.extend(self.form_state());
         values.extend(self.settings_values());
         values.push(("outputs", self.outputs()));
+        let benchmark = self.benchmark.as_ref().map(Benchmark::state);
+        values.push(("benchmark", json!(benchmark)));
         self.state.changes(values)
     }
 
@@ -87,8 +91,52 @@ impl App {
             "encoded": encoded,
         });
         let outputs = self.outputs();
-        self.state
-            .changes(vec![("statistics", statistics), ("outputs", outputs)])
+        let costs = if self.measures_costs {
+            self.costs()
+        } else {
+            Value::Null
+        };
+        self.state.changes(vec![
+            ("statistics", statistics),
+            ("outputs", outputs),
+            ("costs", costs),
+            (
+                "benchmark",
+                json!(self.benchmark.as_ref().map(Benchmark::state)),
+            ),
+        ])
+    }
+
+    /// What each source costs, in milliseconds per frame (UX-07).
+    fn costs(&self) -> Value {
+        let ms = |time: Duration| (time.as_secs_f64() * 100_000.0).round() / 100.0;
+        let mut rows: Vec<_> = self
+            .model
+            .sources()
+            .iter()
+            .filter(|(_, source)| source.scene.is_none())
+            .filter_map(|(id, source)| {
+                let live = self.engine.source(*id)?;
+                let cost = live.cost()?;
+                Some((cost.processor + cost.graphics, source, cost, live.plugin()))
+            })
+            .collect();
+        rows.sort_by_key(|(total, ..)| Reverse(*total));
+        let sources: Vec<_> = rows
+            .iter()
+            .map(|(_, source, cost, plugin)| {
+                json!({
+                    "name": source.name,
+                    "plugin": plugin,
+                    "filters": source.filters.len(),
+                    "processorMs": ms(cost.processor),
+                    "graphicsMs": ms(cost.graphics),
+                    "fps": cost.fps.map(f64::round),
+                })
+            })
+            .collect();
+        let (used, available) = self.core().frame_time();
+        json!({"usedMs": ms(used), "availableMs": ms(available), "sources": sources})
     }
 
     /// The loudest peak of each source since the last call, in dB.

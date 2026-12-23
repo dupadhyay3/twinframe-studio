@@ -84,6 +84,7 @@ Sheet {
         addPage("Settings", "options preferences quality channel key", "settings");
         addPage("Keyboard shortcuts", "hotkeys push to talk", "hotkeys");
         addPage("Plugins", "obs safe mode", "plugins");
+        addPage("Performance", "slow lag processor graphics cost statistics", "performance");
         addPage("Show the log", "problem error report", "log");
         return list;
     }

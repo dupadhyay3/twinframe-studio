@@ -202,6 +202,8 @@ Rectangle {
 
         StatusBar {
             Layout.fillWidth: true
+            canOpen: root.page === null
+            onOpened: root.page = performancePage
         }
     }
 
@@ -260,7 +262,8 @@ Rectangle {
                     settings: settingsPage,
                     hotkeys: hotkeysPage,
                     plugins: pluginsPage,
-                    log: logPage
+                    log: logPage,
+                    performance: performancePage
                 }[name]
         }
     }
@@ -314,6 +317,14 @@ Rectangle {
         id: hotkeysPage
 
         HotkeysPage {
+            onClosed: root.page = null
+        }
+    }
+
+    Component {
+        id: performancePage
+
+        PerformancePage {
             onClosed: root.page = null
         }
     }

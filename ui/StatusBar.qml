@@ -1,23 +1,39 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// How the computer copes (UX-10).
-Rectangle {
+// How the computer copes (UX-10). Opens the details.
+AbstractButton {
     id: root
 
+    property bool canOpen: true
+
     readonly property var numbers: Backend.statistics
+
+    signal opened
 
     function share(part: var, all: var): string {
         return all > 0 ? (100 * part / all).toFixed(1) + "%" : "0%";
     }
 
     implicitHeight: Theme.size(26)
-    color: Theme.panel
+    enabled: canOpen
+    leftPadding: 14
+    rightPadding: 14
+    Accessible.name: "Performance"
+    ToolTip.visible: hovered
+    ToolTip.text: "Show what each source costs"
+    ToolTip.delay: 600
+    Keys.onReturnPressed: clicked()
+    onClicked: opened()
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+    background: Rectangle {
+        color: root.hovered ? Theme.control : Theme.panel
+        border.width: root.visualFocus ? 2 : 0
+        border.color: Theme.text
+    }
+
+    contentItem: RowLayout {
         spacing: 20
 
         Caption {

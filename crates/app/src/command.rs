@@ -287,6 +287,13 @@ pub enum Command {
     EndHardwareTest {
         apply: bool,
     },
+    /// Encodes the current scene for some minutes and counts the lost frames
+    /// (LOW-06).
+    StartBenchmark {
+        minutes: u32,
+    },
+    /// Stops the test, or forgets its result.
+    EndBenchmark,
     /// Uses the next lighter settings from the next stream on (LOW-04).
     UseLighterSettings,
     /// Turns a plugin on or off from the next start on (PLG-04).
@@ -308,6 +315,10 @@ pub enum Command {
         on: bool,
     },
     SetPanels(Panels),
+    /// Measures what each source costs, while the user looks at it (UX-07).
+    MeasureCosts {
+        on: bool,
+    },
     /// Keeps the place of the window and the docks for the next start.
     SaveWindow {
         state: String,
