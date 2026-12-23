@@ -227,6 +227,9 @@ private:
 	size_t transition() const;
 	void sendTransition(const std::string &kind, int duration);
 	config_t *profileConfigOf(const std::string &name);
+	// What plugins keep for a profile follows its name.
+	void renameProfile(const std::string &old, const std::string &now);
+	void retireConfig(const std::string &name);
 	// On the thread that wrote the replay.
 	static void replaySaved(void *data, calldata_t *);
 
@@ -280,6 +283,8 @@ private:
 	std::string profileFolder(const std::string &name) const { return folder + "/profiles/" + name; }
 	// Stay open, because plugins may still use an earlier one.
 	std::map<std::string, config_t *> profileConfigs;
+	// Those of renamed and deleted profiles, open for the same reason.
+	std::vector<config_t *> oldConfigs;
 	config_t *profileConfig = nullptr;
 	config_t *appConfig = nullptr;
 	config_t *userConfig = nullptr;

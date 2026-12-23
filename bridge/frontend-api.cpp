@@ -6,6 +6,7 @@
 
 #include <QAction>
 #include <QCoreApplication>
+#include <QDir>
 #include <QDockWidget>
 #include <QGuiApplication>
 #include <QJsonDocument>
@@ -102,12 +103,10 @@ FrontendApi::FrontendApi(MainWindow *window, QMenu *docks, QMenu *tools, bool sa
 FrontendApi::~FrontendApi()
 {
 	for (const auto &[name, config] : profileConfigs) {
-		// The others were renamed or deleted.
-		if (std::find(profiles.begin(), profiles.end(), name) == profiles.end()) {
-			config_close(config);
-			continue;
-		}
 		closeConfig(config);
+	}
+	for (config_t *config : oldConfigs) {
+		config_close(config);
 	}
 	closeConfig(appConfig);
 	closeConfig(userConfig);
@@ -120,6 +119,27 @@ config_t *FrontendApi::profileConfigOf(const std::string &name)
 		config = openConfig(profileFolder(name), "basic.ini");
 	}
 	return config;
+}
+
+void FrontendApi::retireConfig(const std::string &name)
+{
+	const auto found = profileConfigs.find(name);
+	if (found != profileConfigs.end()) {
+		oldConfigs.push_back(found->second);
+		profileConfigs.erase(found);
+	}
+}
+
+void FrontendApi::renameProfile(const std::string &old, const std::string &now)
+{
+	const auto found = profileConfigs.find(old);
+	if (found != profileConfigs.end() && config_num_sections(found->second) > 0) {
+		config_save_safe(found->second, "tmp", nullptr);
+	}
+	retireConfig(old);
+	if (!QDir().rename(QString::fromStdString(profileFolder(old)), QString::fromStdString(profileFolder(now)))) {
+		blog(LOG_WARNING, "the settings of plugins could not follow the new name of the profile");
+	}
 }
 
 char *FrontendApi::obs_frontend_get_current_profile_path()
@@ -280,6 +300,14 @@ void FrontendApi::update(const tf_frontend_state &state)
 	if (!profile.empty() && profile != state.profile && !isProfileRenamed) {
 		// Plugins still get the old settings now.
 		on_event(OBS_FRONTEND_EVENT_PROFILE_CHANGING);
+	}
+	for (const std::string &name : profiles) {
+		const bool isGone = std::find(newProfiles.begin(), newProfiles.end(), name) == newProfiles.end();
+		if (isGone && isProfileRenamed && name == profile) {
+			renameProfile(name, state.profile);
+		} else if (isGone) {
+			retireConfig(name);
+		}
 	}
 	std::vector<obs_frontend_event> events;
 	const auto note = [&events](bool changed, obs_frontend_event event) {

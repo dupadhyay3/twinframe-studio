@@ -136,7 +136,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | U | User guide, list of tested plugins (PLG-06), VST 2 (AUD-06), level meters (AUD-01) | Phase 2 | Tested on Windows by GitHub Actions, waiting for a Mac there. Plugins from others need real computers |
 | V | Icon and version details of the app (PLT-05) | Phase 2 | Tested on Windows by GitHub Actions, waiting for a Mac there |
 | W | Zoom and lock of the previews, menus on the right mouse button, copies of sources, filters and scenes (EDT-01, SRC-01) | M4 | Tried by hand on Linux, builds and starts on Windows by GitHub Actions; pinch on a Mac trackpad needs a real one |
-| X | Sources and events of plugins, messages with a button to the fix (PLG-01, PLG-02, UI-04) | Phase 2 | Done on Linux; new names of profiles were not tried with a plugin |
+| X | Sources and events of plugins, messages with a button to the fix (PLG-01, PLG-02, UI-04) | Phase 2 | Done on Linux, tried by hand with the test plugin |
 
 ## 3. Phase 2
 

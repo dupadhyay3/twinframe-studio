@@ -1887,11 +1887,6 @@ impl App {
         fs::rename(&from, &to).map_err(text)?;
         // There may be none.
         let _ = fs::rename(backup(&from), backup(&to));
-        if kind == PROFILES {
-            // What plugins keep there. Most profiles have nothing.
-            let folder = self.folder.join(kind);
-            let _ = fs::rename(folder.join(&old), folder.join(&name));
-        }
         *self.open_name(kind) = name;
         self.save_preferences();
         Ok(())
@@ -1918,8 +1913,8 @@ impl App {
             for destination in &settings.destinations {
                 keys::save(destination.id, "")?;
             }
-            // What plugins keep there. Most profiles have nothing.
-            let _ = fs::remove_dir_all(self.folder.join(kind).join(name));
+            // There may be nothing.
+            let _ = fs::remove_dir_all(self.folder.join(PLUGIN_SETTINGS).join(kind).join(name));
         }
         // There may be none.
         let _ = fs::remove_file(backup(&path));
@@ -2400,6 +2395,8 @@ impl App {
 const PREFERENCES: &str = "preferences.json";
 pub const COLLECTIONS: &str = "collections";
 pub const PROFILES: &str = "profiles";
+/// What plugins keep, with a folder for each profile. The bridge makes them.
+pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 
 /// What was on disk when the app started.
 #[derive(Default)]

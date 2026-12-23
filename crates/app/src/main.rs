@@ -146,7 +146,7 @@ fn start(
         .create_window(
             &folder.join("ui/Main.qml"),
             safe_mode,
-            &user_folder.join("plugin-settings"),
+            &user_folder.join(app::PLUGIN_SETTINGS),
             &saved.preferences.profile,
         )
         .ok_or("the interface did not load")?;

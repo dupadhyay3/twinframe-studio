@@ -2,6 +2,7 @@
 // third-party plugin would, and shows the current scene name.
 
 #include <obs-frontend-api.h>
+#include <util/config-file.h>
 #include <obs-module.h>
 #include <obs.hpp>
 
@@ -238,6 +239,7 @@ void onEvent(obs_frontend_event event, void *)
 		if (qEnvironmentVariableIsSet("TEST_DOCK_CRASH")) {
 			*static_cast<volatile int *>(nullptr) = 0;
 		}
+		config_set_string(obs_frontend_get_profile_config(), "TestDock", "MadeFor", "the start");
 		obs_frontend_start_virtualcam();
 		obs_frontend_take_screenshot();
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED) {
@@ -260,7 +262,13 @@ void onEvent(obs_frontend_event event, void *)
 	} else if (event == OBS_FRONTEND_EVENT_PROFILE_CHANGING || event == OBS_FRONTEND_EVENT_PROFILE_CHANGED ||
 		   event == OBS_FRONTEND_EVENT_PROFILE_RENAMED) {
 		char *name = obs_frontend_get_current_profile();
-		blog(LOG_INFO, "[test-dock] profile event %d: %s", int(event), name);
+		config_t *config = obs_frontend_get_profile_config();
+		const char *made = config_get_string(config, "TestDock", "MadeFor");
+		blog(LOG_INFO, "[test-dock] profile event %d: %s, settings made for %s", int(event), name,
+		     made ? made : "none");
+		if (!made && event != OBS_FRONTEND_EVENT_PROFILE_CHANGING) {
+			config_set_string(config, "TestDock", "MadeFor", name);
+		}
 		bfree(name);
 	} else if (event == OBS_FRONTEND_EVENT_EXIT) {
 		blog(LOG_INFO, "[test-dock] exit");
