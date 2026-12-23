@@ -89,6 +89,14 @@ impl Scenes {
             .retain(|id, _| model.sources().contains_key(id));
     }
 
+    pub(crate) fn clear(&mut self, core: &Obs, [horizontal, vertical]: &[Canvas; 2]) {
+        core.show_together(&[(horizontal, None), (vertical, None)]);
+        for channel in 1..=Collection::MAX_GLOBAL_AUDIO as u32 {
+            core.set_global_audio(channel, None);
+        }
+        *self = Self::default();
+    }
+
     fn apply_sources(&mut self, core: &Obs, model: &Collection) {
         for (&id, source) in model.sources() {
             if let Some(live) = self.sources.get_mut(&id) {

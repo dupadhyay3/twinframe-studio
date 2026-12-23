@@ -76,7 +76,7 @@ PLIST
     ;;
 esac
 mkdir -p "$ui"
-cp ui/*.qml "$ui/"
+cp ui/qmldir ui/*.qml "$ui/"
 
 echo
 echo "Built. To run it with the test plugin:"

@@ -1,0 +1,121 @@
+import QtQuick
+import QtQuick.Layouts
+
+// Go Live, Record and the live status are always visible (UI-05, UI-11).
+Rectangle {
+    id: root
+
+    readonly property bool isLive: Backend.streams.length > 0
+    readonly property bool isRecording: Backend.recordings.length > 0
+    readonly property bool isNarrow: width < 1000
+
+    signal settingsRequested
+    signal confirmEndRequested
+
+    function duration(outputs: var): string {
+        const seconds = Math.max(0, ...outputs.map(output => output.seconds));
+        const two = number => String(number).padStart(2, "0");
+        return Math.floor(seconds / 3600) + ":" + two(Math.floor(seconds / 60) % 60) + ":" + two(seconds % 60);
+    }
+
+    function streamStatus(): string {
+        if (!isLive) {
+            return "Not live";
+        }
+        if (Backend.streams.some(stream => stream.state === "reconnecting")) {
+            return "Reconnecting";
+        }
+        if (Backend.streams.every(stream => stream.state === "starting")) {
+            return "Connecting";
+        }
+        if (Backend.streams.every(stream => stream.state === "stopping")) {
+            return "Ending";
+        }
+        return "Live " + duration(Backend.streams);
+    }
+
+    function streamDetails(): string {
+        const kbps = Backend.streams.reduce((sum, stream) => sum + stream.kbps, 0);
+        const dropped = Backend.streams.reduce((sum, stream) => sum + stream.dropped, 0);
+        return (kbps / 1000).toFixed(1) + " Mbps, " + dropped + " dropped";
+    }
+
+    implicitHeight: 56
+    color: Theme.panel
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 12
+        spacing: 10
+
+        Rectangle {
+            Layout.preferredWidth: 10
+            Layout.preferredHeight: 10
+            radius: 5
+            color: !root.isLive ? Theme.quiet : Backend.streams.some(stream => stream.state !== "running") ? Theme.warning : Theme.live
+        }
+
+        ColumnLayout {
+            spacing: 0
+
+            Caption {
+                text: root.streamStatus()
+                font.weight: Font.DemiBold
+                Accessible.role: Accessible.StaticText
+                Accessible.name: "Stream status: " + text
+            }
+
+            Caption {
+                visible: root.isLive
+                text: root.streamDetails()
+                quiet: true
+                font.pixelSize: Theme.small
+            }
+        }
+
+        Caption {
+            visible: root.isRecording
+            Layout.leftMargin: 8
+            text: "Recording " + root.duration(Backend.recordings)
+            color: Theme.live
+        }
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        TextButton {
+            visible: Backend.replays.length > 0
+            text: root.isNarrow ? "" : "Save replay"
+            help: "Save the last moments to a file"
+            iconName: "replay"
+            onClicked: Backend.run("saveReplay")
+        }
+
+        TextButton {
+            visible: Backend.settings.replay_seconds > 0
+            text: Backend.replays.length > 0 ? "Stop replay" : "Start replay"
+            onClicked: Backend.run(Backend.replays.length > 0 ? "stopReplay" : "startReplay")
+        }
+
+        TextButton {
+            objectName: "record"
+            text: root.isRecording ? "Stop recording" : "Record"
+            enabled: !Backend.recordings.some(recording => recording.state === "stopping")
+            onClicked: Backend.run(root.isRecording ? "stopRecording" : "startRecording")
+        }
+
+        TextButton {
+            text: root.isLive ? "End stream" : "Go Live"
+            colour: root.isLive ? Theme.live : Theme.accent
+            onClicked: root.isLive ? root.confirmEndRequested() : Backend.run("goLive")
+        }
+
+        IconButton {
+            iconName: "settings"
+            help: "Settings"
+            onClicked: root.settingsRequested()
+        }
+    }
+}

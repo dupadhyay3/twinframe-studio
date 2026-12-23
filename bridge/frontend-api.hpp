@@ -1,5 +1,8 @@
 #pragma once
 
+#include "bridge.h"
+
+#include <obs.hpp>
 #include <obs-frontend-internal.hpp>
 #include <util/config-file.h>
 
@@ -7,19 +10,23 @@
 #include <QMenu>
 #include <QSet>
 
+#include <functional>
 #include <utility>
 #include <vector>
 
-// The OBS frontend API for plugins (PLG-02), limited to what M0 has to prove:
-// docks, menus, events, settings and the current scene. Every other call is
-// answered as an idle app would, and does nothing.
+// The OBS frontend API for plugins (PLG-02): docks, menus, events, settings,
+// scenes, and starting and stopping outputs. Scenes are those of the horizontal
+// layout. Every other call is answered as an idle app would, and does nothing.
 class FrontendApi : public obs_frontend_callbacks {
 public:
-	FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools);
+	using Command = std::function<void(const QByteArray &json)>;
+
+	FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, Command command);
 	~FrontendApi() override;
 
 	int dockCount() const { return dockIds.size(); }
-	void setScene(obs_source_t *source);
+	void update(const tf_frontend_state &state);
+	bool isBusy() const { return streaming || recording; }
 	void close();
 
 	void *obs_frontend_get_main_window() override { return window; }
@@ -28,7 +35,7 @@ public:
 
 	void obs_frontend_get_scenes(obs_frontend_source_list *) override;
 	obs_source_t *obs_frontend_get_current_scene() override;
-	void obs_frontend_set_current_scene(obs_source_t *) override {}
+	void obs_frontend_set_current_scene(obs_source_t *source) override;
 
 	void obs_frontend_get_transitions(obs_frontend_source_list *) override {}
 	obs_source_t *obs_frontend_get_current_transition() override { return nullptr; }
@@ -52,22 +59,22 @@ public:
 	void obs_frontend_duplicate_profile(const char *) override {}
 	void obs_frontend_delete_profile(const char *) override {}
 
-	void obs_frontend_streaming_start() override {}
-	void obs_frontend_streaming_stop() override {}
-	bool obs_frontend_streaming_active() override { return false; }
+	void obs_frontend_streaming_start() override { send("goLive"); }
+	void obs_frontend_streaming_stop() override { send("endLive"); }
+	bool obs_frontend_streaming_active() override { return streaming; }
 
-	void obs_frontend_recording_start() override {}
-	void obs_frontend_recording_stop() override {}
-	bool obs_frontend_recording_active() override { return false; }
+	void obs_frontend_recording_start() override { send("startRecording"); }
+	void obs_frontend_recording_stop() override { send("stopRecording"); }
+	bool obs_frontend_recording_active() override { return recording; }
 	void obs_frontend_recording_pause(bool) override {}
 	bool obs_frontend_recording_paused() override { return false; }
 	bool obs_frontend_recording_split_file() override { return false; }
 	bool obs_frontend_recording_add_chapter(const char *) override { return false; }
 
-	void obs_frontend_replay_buffer_start() override {}
-	void obs_frontend_replay_buffer_save() override {}
-	void obs_frontend_replay_buffer_stop() override {}
-	bool obs_frontend_replay_buffer_active() override { return false; }
+	void obs_frontend_replay_buffer_start() override { send("startReplay"); }
+	void obs_frontend_replay_buffer_save() override { send("saveReplay"); }
+	void obs_frontend_replay_buffer_stop() override { send("stopReplay"); }
+	bool obs_frontend_replay_buffer_active() override { return replay; }
 
 	void *obs_frontend_add_tools_menu_qaction(const char *name) override;
 	void obs_frontend_add_tools_menu_item(const char *name, obs_frontend_cb callback, void *data) override;
@@ -160,12 +167,18 @@ private:
 	template<typename Callback> using Callbacks = std::vector<std::pair<Callback, void *>>;
 
 	bool reserveDockId(const QString &id);
+	void send(const char *name) { command(QByteArray("{\"do\":\"") + name + "\"}"); }
 
 	QMainWindow *window;
 	QMenu *docks;
 	QMenu *tools;
 	QSet<QString> dockIds;
-	obs_source_t *scene = nullptr;
+	Command command;
+	std::vector<OBSSource> scenes;
+	size_t currentScene = 0;
+	bool streaming = false;
+	bool recording = false;
+	bool replay = false;
 
 	config_t *profileConfig = nullptr;
 	config_t *appConfig = nullptr;

@@ -1,0 +1,153 @@
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
+
+use twinframe_core::{Layout, Point};
+use twinframe_engine::OutputId;
+
+use crate::{
+    app::{App, Mouse},
+    bridge::{Frontend, Handlers, Window},
+    command::Command,
+};
+
+/// Connects the app to its window.
+///
+/// Updating the window can make a plugin or the interface send a new command
+/// before the update returns. So the app is never borrowed during an update, and
+/// commands wait in a queue while another one runs.
+pub struct Session<'w> {
+    app: RefCell<App>,
+    queue: RefCell<VecDeque<Command>>,
+    frontend: RefCell<Frontend>,
+    statistics_due: Cell<Instant>,
+    window: &'w Window<'w>,
+}
+
+impl<'w> Session<'w> {
+    pub fn new(app: App, window: &'w Window<'w>) -> Self {
+        Self {
+            app: RefCell::new(app),
+            queue: RefCell::default(),
+            frontend: RefCell::default(),
+            statistics_due: Cell::new(Instant::now()),
+            window,
+        }
+    }
+
+    /// Runs waiting commands, then shows the result.
+    fn run_queue(&self) {
+        let Ok(mut app) = self.app.try_borrow_mut() else {
+            return;
+        };
+        let next = || self.queue.borrow_mut().pop_front();
+        while let Some(command) = next() {
+            app.handle(command);
+        }
+        drop(app);
+        self.publish();
+    }
+
+    /// Shows the current state in the window and tells plugins.
+    pub fn publish(&self) {
+        let Ok(mut app) = self.app.try_borrow_mut() else {
+            return;
+        };
+        let changes = app.changes();
+        let frontend = frontend(&app);
+        drop(app);
+        if let Some(changes) = changes {
+            self.window.update(&changes);
+        }
+        let is_new = self.frontend.replace(frontend.clone()) != frontend;
+        if is_new {
+            // SAFETY: the engine keeps the scenes. A command that removes one can
+            // only run after the window took its references.
+            unsafe { self.window.update_frontend(&frontend) }
+        }
+    }
+
+    /// Completes recordings and saves everything.
+    pub fn finish(&self) {
+        self.app.borrow_mut().finish();
+    }
+}
+
+fn frontend(app: &App) -> Frontend {
+    let shown = app.model.current().id;
+    let scenes: Vec<_> = app
+        .model
+        .scenes()
+        .iter()
+        .filter_map(|scene| Some((scene.id, app.engine.scene(scene.id, Layout::Horizontal)?)))
+        .collect();
+    Frontend {
+        current_scene: scenes.iter().position(|(id, _)| *id == shown).unwrap_or(0),
+        scenes: scenes.iter().map(|(_, scene)| scene.source()).collect(),
+        streaming: app.is_running(|id| matches!(id, OutputId::Stream(_))),
+        recording: app.is_running(|id| matches!(id, OutputId::Recording(_))),
+        replay: app.is_running(|id| matches!(id, OutputId::Replay(_))),
+    }
+}
+
+impl Handlers for Session<'_> {
+    fn command(&self, json: &str) {
+        match serde_json::from_str(json) {
+            Ok(command) => self.queue.borrow_mut().push_back(command),
+            // The error can quote the command, which can hold a stream key.
+            Err(_) => {
+                eprintln!("error: the interface sent an unknown command");
+                return;
+            }
+        }
+        self.run_queue();
+    }
+
+    fn tick(&self) {
+        let Ok(mut app) = self.app.try_borrow_mut() else {
+            return;
+        };
+        let message = app.message.as_ref().map(|message| message.id);
+        app.tick();
+        let changed = std::mem::take(&mut app.outputs_changed)
+            || app.message.as_ref().map(|message| message.id) != message;
+        let levels = app.levels();
+        let now = Instant::now();
+        let statistics = (now >= self.statistics_due.get())
+            .then(|| {
+                self.statistics_due.set(now + Duration::from_secs(1));
+                app.statistics()
+            })
+            .flatten();
+        drop(app);
+
+        self.window.update_levels(&levels);
+        if let Some(statistics) = statistics {
+            self.window.update(&statistics);
+        }
+        if changed {
+            self.publish();
+        }
+    }
+
+    fn preview_resized(&self, layout: Layout, width: u32, height: u32) {
+        if let Ok(mut app) = self.app.try_borrow_mut() {
+            app.preview_resized(layout, width, height);
+        }
+    }
+
+    fn preview_shown(&self, layout: Layout, shown: bool) {
+        if let Ok(app) = self.app.try_borrow() {
+            app.preview_shown(layout, shown);
+        }
+    }
+
+    fn preview_mouse(&self, layout: Layout, mouse: Mouse, position: Point, snap: bool) {
+        if let Ok(mut app) = self.app.try_borrow_mut() {
+            app.mouse(layout, mouse, position, snap);
+        }
+        self.publish();
+    }
+}

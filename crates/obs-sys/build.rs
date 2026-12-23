@@ -77,7 +77,7 @@ fn generate(source: &Path, header: &Path, config_dir: &Path) {
     }
     builder
         .allowlist_function("obs_.*|bnum_allocs|bfree")
-        .allowlist_function("gs_(viewport|projection)_(push|pop)|gs_ortho|gs_set_viewport")
+        .allowlist_function("gs_(viewport|projection)_(push|pop)|gs_ortho|gs_set_viewport|gs_matrix_.*3?f?|gs_effect_.*|gs_draw_sprite")
         .allowlist_function(
             "signal_handler_(dis)?connect|calldata_get_data|proc_handler_call|video_output_get_.*",
         )

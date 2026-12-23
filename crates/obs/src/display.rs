@@ -1,4 +1,8 @@
-use std::{ffi::c_void, ptr::NonNull};
+use std::{
+    ffi::c_void,
+    ptr::{self, NonNull},
+    sync::{Mutex, PoisonError},
+};
 
 use crate::{Canvas, video::empty_info};
 
@@ -15,7 +19,25 @@ pub struct NativeWindow {
 #[derive(Debug)]
 pub struct Display {
     raw: NonNull<obs_sys::obs_display_t>,
+    drawing: Box<Drawing>,
+}
+
+/// A frame with corner handles around the selected item.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Outline {
+    /// Left, top, width and height in canvas pixels.
+    pub rect: [f32; 4],
+    /// Degrees clockwise around the middle.
+    pub rotation: f32,
+    /// Line width in window pixels.
+    pub line: f32,
+}
+
+/// What [`draw`] needs, shared with the graphics thread.
+#[derive(Debug)]
+struct Drawing {
     canvas: Canvas,
+    outline: Mutex<Option<Outline>>,
 }
 
 impl Display {
@@ -41,18 +63,38 @@ impl Display {
         };
         // SAFETY: the core is running and the caller guarantees the window.
         let raw = NonNull::new(unsafe { obs_sys::obs_display_create(&init, 0xFF18_1818) })?;
-        // SAFETY: `raw` is alive, and the display keeps the canvas that `draw` uses.
-        unsafe {
-            obs_sys::obs_display_add_draw_callback(
-                raw.as_ptr(),
-                Some(draw),
-                canvas.as_ptr().cast(),
-            );
-        }
-        Some(Self {
+        let display = Self {
             raw,
-            canvas: canvas.clone(),
-        })
+            drawing: Box::new(Drawing {
+                canvas: canvas.clone(),
+                outline: Mutex::new(None),
+            }),
+        };
+        // SAFETY: `raw` is alive, and `drop` removes the callback before the drawing
+        // is freed.
+        unsafe {
+            obs_sys::obs_display_add_draw_callback(raw.as_ptr(), Some(draw), display.drawing());
+        }
+        Some(display)
+    }
+
+    /// Shows or hides the frame around the selected item.
+    pub fn set_outline(&self, outline: Option<Outline>) {
+        *self
+            .drawing
+            .outline
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = outline;
+    }
+
+    /// Stops drawing while the window is hidden, to save the work.
+    pub fn set_enabled(&self, enabled: bool) {
+        // SAFETY: the display is alive.
+        unsafe { obs_sys::obs_display_set_enabled(self.raw.as_ptr(), enabled) }
+    }
+
+    fn drawing(&self) -> *mut c_void {
+        (&raw const *self.drawing).cast_mut().cast()
     }
 
     /// Follows a window size change, in physical pixels.
@@ -69,7 +111,7 @@ impl Drop for Display {
             obs_sys::obs_display_remove_draw_callback(
                 self.raw.as_ptr(),
                 Some(draw),
-                self.canvas.as_ptr().cast(),
+                self.drawing(),
             );
             obs_sys::obs_display_destroy(self.raw.as_ptr());
         }
@@ -94,8 +136,10 @@ fn gs_window(window: NativeWindow) -> obs_sys::gs_window {
 
 /// Runs on the graphics thread. A panic here aborts instead of unwinding into
 /// C, because the function is `extern "C"` (TEC-05).
-extern "C" fn draw(canvas: *mut c_void, width: u32, height: u32) {
-    let canvas: *mut obs_sys::obs_canvas_t = canvas.cast();
+extern "C" fn draw(drawing: *mut c_void, width: u32, height: u32) {
+    // SAFETY: the display keeps the drawing until this callback is removed.
+    let drawing = unsafe { &*drawing.cast::<Drawing>() };
+    let canvas = drawing.canvas.as_ptr();
     let mut info = empty_info();
     // SAFETY: the display holds a reference to the canvas; `info` is writable.
     if !unsafe { obs_sys::obs_canvas_get_video_info(canvas, &mut info) } {
@@ -110,21 +154,71 @@ extern "C" fn draw(canvas: *mut c_void, width: u32, height: u32) {
         obs_sys::gs_ortho(0.0, size.0 as f32, 0.0, size.1 as f32, -100.0, 100.0);
         obs_sys::gs_set_viewport(view.x, view.y, view.width, view.height);
         obs_sys::obs_render_canvas_texture(canvas);
+        let outline = *drawing
+            .outline
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(outline) = outline {
+            draw_outline(&outline, size.0 as f32 / view.width.max(1) as f32);
+        }
         obs_sys::gs_projection_pop();
         obs_sys::gs_viewport_pop();
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-struct Viewport {
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
+/// `scale` is the size of a window pixel in canvas pixels.
+///
+/// # Safety
+///
+/// The graphics context must be active.
+unsafe fn draw_outline(outline: &Outline, scale: f32) {
+    const COLOUR: u32 = 0xFFFF_8A5C;
+    let [x, y, width, height] = outline.rect;
+    let line = outline.line * scale;
+    let handle = line * 4.0;
+    let (right, bottom) = (width / 2.0, height / 2.0);
+    let edges = [
+        (0.0, -bottom, width, line),
+        (0.0, bottom, width, line),
+        (-right, 0.0, line, height),
+        (right, 0.0, line, height),
+        (-right, -bottom, handle, handle),
+        (right, -bottom, handle, handle),
+        (-right, bottom, handle, handle),
+        (right, bottom, handle, handle),
+    ];
+    // SAFETY: the caller guarantees the context, and every push has its pop.
+    unsafe {
+        let effect = obs_sys::obs_get_base_effect(obs_sys::obs_base_effect::OBS_EFFECT_SOLID);
+        let colour = obs_sys::gs_effect_get_param_by_name(effect, c"color".as_ptr());
+        obs_sys::gs_effect_set_color(colour, COLOUR);
+        obs_sys::gs_matrix_push();
+        obs_sys::gs_matrix_translate3f(x + right, y + bottom, 0.0);
+        obs_sys::gs_matrix_rotaa4f(0.0, 0.0, 1.0, outline.rotation.to_radians());
+        while obs_sys::gs_effect_loop(effect, c"Solid".as_ptr()) {
+            for (x, y, width, height) in edges {
+                obs_sys::gs_matrix_push();
+                obs_sys::gs_matrix_translate3f(x - width / 2.0, y - height / 2.0, 0.0);
+                obs_sys::gs_matrix_scale3f(width, height, 1.0);
+                obs_sys::gs_draw_sprite(ptr::null_mut(), 0, 1, 1);
+                obs_sys::gs_matrix_pop();
+            }
+        }
+        obs_sys::gs_matrix_pop();
+    }
+}
+
+/// Where a canvas is shown in a window, in window pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Viewport {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 /// Centres `canvas` in `window` at the largest size that keeps its shape.
-fn fit(canvas: (u32, u32), window: (u32, u32)) -> Viewport {
+pub fn fit(canvas: (u32, u32), window: (u32, u32)) -> Viewport {
     let (canvas_w, canvas_h) = (u64::from(canvas.0.max(1)), u64::from(canvas.1.max(1)));
     let (window_w, window_h) = (u64::from(window.0), u64::from(window.1));
     let (width, height) = if window_w * canvas_h > window_h * canvas_w {

@@ -2,6 +2,7 @@
 //! all of it can be tested without a GPU.
 
 mod collection;
+mod edit;
 mod history;
 mod settings;
 mod store;
@@ -10,8 +11,9 @@ pub use collection::{
     Collection, Crop, Group, Item, ItemId, Layout, ModelError, Move, Rect, Scene, SceneId, Source,
     SourceId,
 };
+pub use edit::{Grab, ItemBox, Point, picture_rect};
 pub use history::History;
 pub use settings::{
-    Destination, Encoder, OutputMode, OutputSettings, Service, Settings, SettingsError,
+    Destination, Encoder, OutputMode, OutputSettings, Preferences, Service, Settings, SettingsError,
 };
-pub use store::{StoreError, load, save};
+pub use store::{StoreError, Stored, file_names, load, named_file, save};

@@ -4,19 +4,36 @@
 
 use std::{
     cell::Cell,
-    ffi::{CString, c_char, c_int, c_void},
+    ffi::{CStr, CString, c_char, c_int, c_void},
     marker::PhantomData,
     path::Path,
 };
 
 use obs::NativeWindow;
 use obs_sys::obs_source_t;
+use twinframe_core::{Layout, Point};
+
+use crate::app::Mouse;
 
 #[repr(C)]
 struct RawHandlers {
     user: *mut c_void,
-    select_scene: extern "C" fn(*mut c_void, c_int) -> *mut obs_source_t,
-    preview_resized: extern "C" fn(*mut c_void, u32, u32),
+    command: extern "C" fn(*mut c_void, *const c_char),
+    tick: extern "C" fn(*mut c_void),
+    preview_resized: extern "C" fn(*mut c_void, c_int, u32, u32),
+    preview_shown: extern "C" fn(*mut c_void, c_int, bool),
+    preview_mouse: extern "C" fn(*mut c_void, c_int, c_int, f32, f32, bool),
+}
+
+/// What plugins see through the OBS frontend API.
+#[repr(C)]
+struct RawFrontendState {
+    scenes: *const *mut obs_source_t,
+    scene_count: usize,
+    current_scene: usize,
+    streaming: bool,
+    recording: bool,
+    replay: bool,
 }
 
 // SAFETY: these match `bridge/bridge.h`.
@@ -27,19 +44,38 @@ unsafe extern "C" {
     fn tf_window_show(handlers: *const RawHandlers);
     fn tf_window_close();
     fn tf_window_destroy();
-    fn tf_preview_handle() -> *mut c_void;
+    fn tf_update(json: *const c_char);
+    fn tf_update_levels(json: *const c_char);
+    fn tf_update_frontend(state: *const RawFrontendState);
+    fn tf_preview_handle(layout: c_int) -> *mut c_void;
     fn tf_native_display() -> *mut c_void;
-    fn tf_preview_size(width: *mut u32, height: *mut u32);
+    fn tf_preview_size(layout: c_int, width: *mut u32, height: *mut u32);
     fn tf_dock_count() -> c_int;
     fn tf_app_run(quit_after_ms: c_int) -> c_int;
 }
 
-/// What the window asks the application to do.
+/// What the window asks the application to do. Any of these can be called again
+/// while the application updates the window.
 pub trait Handlers {
-    /// Shows a scene and returns it.
-    fn select_scene(&self, index: usize) -> *mut obs_source_t;
-    /// The preview has a new size, in physical pixels.
-    fn preview_resized(&self, width: u32, height: u32);
+    /// A command from the interface or a plugin, as JSON.
+    fn command(&self, json: &str);
+    /// Runs about 30 times a second.
+    fn tick(&self);
+    /// A preview has a new size, in physical pixels.
+    fn preview_resized(&self, layout: Layout, width: u32, height: u32);
+    fn preview_shown(&self, layout: Layout, shown: bool);
+    /// The mouse is at a position in a preview, in physical pixels.
+    fn preview_mouse(&self, layout: Layout, mouse: Mouse, position: Point, snap: bool);
+}
+
+/// What plugins see through the OBS frontend API.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Frontend {
+    pub scenes: Vec<*mut obs_source_t>,
+    pub current_scene: usize,
+    pub streaming: bool,
+    pub recording: bool,
+    pub replay: bool,
 }
 
 /// The Qt application.
@@ -88,23 +124,55 @@ pub struct Window<'app> {
 }
 
 impl Window<'_> {
-    /// The window that `libobs` draws the preview in. Valid while `self` lives.
-    pub fn preview(&self) -> NativeWindow {
+    /// The window that `libobs` draws a preview in. Valid while `self` lives.
+    pub fn preview(&self, layout: Layout) -> NativeWindow {
         // SAFETY: the window exists.
         unsafe {
             NativeWindow {
-                handle: tf_preview_handle(),
+                handle: tf_preview_handle(layout as c_int),
                 display: tf_native_display(),
             }
         }
     }
 
     /// The preview size in physical pixels.
-    pub fn preview_size(&self) -> (u32, u32) {
+    pub fn preview_size(&self, layout: Layout) -> (u32, u32) {
         let (mut width, mut height) = (0, 0);
         // SAFETY: the window exists and both pointers are valid for writing.
-        unsafe { tf_preview_size(&mut width, &mut height) }
+        unsafe { tf_preview_size(layout as c_int, &mut width, &mut height) }
         (width, height)
+    }
+
+    /// Gives the interface the changed parts of its state, as a JSON object.
+    pub fn update(&self, json: &str) {
+        let json = c_text(json);
+        // SAFETY: the window exists and copies the text.
+        unsafe { tf_update(json.as_ptr()) }
+    }
+
+    pub fn update_levels(&self, json: &str) {
+        let json = c_text(json);
+        // SAFETY: the window exists and copies the text.
+        unsafe { tf_update_levels(json.as_ptr()) }
+    }
+
+    /// Tells plugins what changed.
+    ///
+    /// # Safety
+    ///
+    /// The scenes must be alive.
+    pub unsafe fn update_frontend(&self, state: &Frontend) {
+        let raw = RawFrontendState {
+            scenes: state.scenes.as_ptr(),
+            scene_count: state.scenes.len(),
+            current_scene: state.current_scene,
+            streaming: state.streaming,
+            recording: state.recording,
+            replay: state.replay,
+        };
+        // SAFETY: the window exists. The caller guarantees the scenes, and the
+        // window takes its own references.
+        unsafe { tf_update_frontend(&raw) }
     }
 
     /// The number of docks that plugins added.
@@ -118,8 +186,11 @@ impl Window<'_> {
     pub fn run<H: Handlers>(&self, handlers: &H, quit_after_ms: Option<u16>) {
         let raw = RawHandlers {
             user: std::ptr::from_ref(handlers).cast_mut().cast(),
-            select_scene: select_scene::<H>,
+            command: command::<H>,
+            tick: tick::<H>,
             preview_resized: preview_resized::<H>,
+            preview_shown: preview_shown::<H>,
+            preview_mouse: preview_mouse::<H>,
         };
         // SAFETY: the window exists and copies `raw`. `handlers` outlives its
         // use, because `tf_window_close` forgets it.
@@ -141,14 +212,66 @@ impl Drop for Window<'_> {
 // A panic in these functions aborts instead of unwinding into C++, because they
 // are `extern "C"` (TEC-05).
 
-extern "C" fn select_scene<H: Handlers>(user: *mut c_void, index: c_int) -> *mut obs_source_t {
-    // SAFETY: `user` is the `&H` given to `run`, which has not returned.
-    let handlers = unsafe { &*user.cast::<H>() };
-    handlers.select_scene(usize::try_from(index).unwrap_or(0))
+/// # Safety
+///
+/// `user` must come from [`Window::run`], which must not have returned.
+unsafe fn handlers<'a, H: Handlers>(user: *mut c_void) -> &'a H {
+    // SAFETY: guaranteed by the caller.
+    unsafe { &*user.cast::<H>() }
 }
 
-extern "C" fn preview_resized<H: Handlers>(user: *mut c_void, width: u32, height: u32) {
-    // SAFETY: as in `select_scene`.
-    let handlers = unsafe { &*user.cast::<H>() };
-    handlers.preview_resized(width, height);
+fn layout(index: c_int) -> Layout {
+    if index == 0 {
+        Layout::Horizontal
+    } else {
+        Layout::Vertical
+    }
+}
+
+/// JSON never contains a null character.
+fn c_text(json: &str) -> CString {
+    CString::new(json).unwrap_or_default()
+}
+
+extern "C" fn command<H: Handlers>(user: *mut c_void, json: *const c_char) {
+    // SAFETY: the bridge passes the `user` of `run` and a valid string.
+    let (handlers, json) = unsafe { (handlers::<H>(user), CStr::from_ptr(json)) };
+    handlers.command(&json.to_string_lossy());
+}
+
+extern "C" fn tick<H: Handlers>(user: *mut c_void) {
+    // SAFETY: the bridge passes the `user` of `run`.
+    unsafe { handlers::<H>(user) }.tick();
+}
+
+extern "C" fn preview_resized<H: Handlers>(
+    user: *mut c_void,
+    index: c_int,
+    width: u32,
+    height: u32,
+) {
+    // SAFETY: the bridge passes the `user` of `run`.
+    unsafe { handlers::<H>(user) }.preview_resized(layout(index), width, height);
+}
+
+extern "C" fn preview_shown<H: Handlers>(user: *mut c_void, index: c_int, shown: bool) {
+    // SAFETY: the bridge passes the `user` of `run`.
+    unsafe { handlers::<H>(user) }.preview_shown(layout(index), shown);
+}
+
+extern "C" fn preview_mouse<H: Handlers>(
+    user: *mut c_void,
+    index: c_int,
+    action: c_int,
+    x: f32,
+    y: f32,
+    snap: bool,
+) {
+    let mouse = match action {
+        0 => Mouse::Press,
+        1 => Mouse::Move,
+        _ => Mouse::Release,
+    };
+    // SAFETY: the bridge passes the `user` of `run`.
+    unsafe { handlers::<H>(user) }.preview_mouse(layout(index), mouse, (x, y), snap);
 }

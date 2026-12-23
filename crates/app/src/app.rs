@@ -1,0 +1,940 @@
+//! The state behind the main window, and what each command does to it.
+
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use obs::{CpuMeter, Display, Obs, Outline, Properties, fit};
+use serde_json::{Map, Value, json};
+use twinframe_core::{
+    Collection, Grab, History, Item, ItemBox, ItemId, Layout, ModelError, Point, Preferences, Rect,
+    Settings, SourceId, StoreError, Stored, load, named_file, picture_rect,
+};
+use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
+
+use crate::{
+    command::Command,
+    keys,
+    saver::{File, Saver},
+    state::State,
+};
+
+/// Edits of the same thing within this time are undone together.
+const SAME_EDIT: Duration = Duration::from_secs(1);
+const SAVE_DELAY: Duration = Duration::from_secs(1);
+/// In window pixels.
+const HANDLE_REACH: f32 = 10.0;
+const SNAP_DISTANCE: f32 = 8.0;
+
+pub struct App {
+    // Fields drop in this order: forms and displays use the engine.
+    form: Option<Form>,
+    pub displays: Option<[Display; 2]>,
+    pub engine: Engine,
+
+    pub model: Collection,
+    pub history: History<Collection>,
+    last_edit: Option<(String, Instant)>,
+    unsaved_since: Option<Instant>,
+
+    pub settings: Settings,
+    pub preferences: Preferences,
+    folder: PathBuf,
+    saver: Saver,
+
+    pub editing: Layout,
+    pub selected: Option<ItemId>,
+    preview_sizes: [(u32, u32); 2],
+    drag: Option<Drag>,
+    pub choices: Vec<SourceChoice>,
+
+    pub message: Option<Message>,
+    message_count: u64,
+    pub state: State,
+    pub outputs_changed: bool,
+    pub cpu: Option<CpuMeter>,
+}
+
+pub struct Form {
+    pub source: SourceId,
+    pub properties: Properties,
+}
+
+struct Drag {
+    grab: Grab,
+    before: Collection,
+}
+
+/// Something to tell the user.
+#[derive(Debug, Clone)]
+pub struct Message {
+    /// Tells a repeated message apart from the first one.
+    pub id: u64,
+    pub text: String,
+    pub is_error: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mouse {
+    Press,
+    Move,
+    Release,
+}
+
+type Outcome = Result<(), String>;
+
+impl App {
+    /// Loads what was saved. Call it after the video and modules are ready.
+    pub fn new(engine: Engine, folder: PathBuf, saved: Saved) -> Self {
+        let mut app = Self {
+            form: None,
+            displays: None,
+            choices: source_choices(engine.core()),
+            engine,
+            model: saved.model,
+            history: History::default(),
+            last_edit: None,
+            unsaved_since: None,
+            settings: saved.settings,
+            preferences: saved.preferences,
+            folder,
+            saver: Saver::new(),
+            editing: Layout::Horizontal,
+            selected: None,
+            preview_sizes: [(1, 1); 2],
+            drag: None,
+            message: None,
+            message_count: 0,
+            state: State::default(),
+            outputs_changed: false,
+            cpu: CpuMeter::new(),
+        };
+        if app.settings.mode == twinframe_core::OutputMode::Vertical {
+            app.editing = Layout::Vertical;
+        }
+        if let Some(problem) = saved.problem {
+            app.tell(problem, true);
+        }
+        app.engine.apply(&app.model);
+        app
+    }
+
+    pub fn core(&self) -> &Obs {
+        self.engine.core()
+    }
+
+    pub fn form(&self) -> Option<&Form> {
+        self.form.as_ref()
+    }
+
+    pub fn tell(&mut self, text: impl Into<String>, is_error: bool) {
+        self.message_count += 1;
+        self.message = Some(Message {
+            id: self.message_count,
+            text: text.into(),
+            is_error,
+        });
+    }
+
+    pub fn handle(&mut self, command: Command) {
+        if let Err(problem) = self.run(command) {
+            self.tell(problem, true);
+        }
+    }
+
+    fn run(&mut self, command: Command) -> Outcome {
+        let scene = self.model.current().id;
+        match command {
+            Command::SelectScene { scene } => self.select_scene(scene),
+            Command::SelectSceneAt { index } => {
+                let scene = self.model.scenes().get(index).ok_or(ModelError::NoScene);
+                let scene = scene.map_err(text)?.id;
+                self.select_scene(scene)
+            }
+            Command::AddScene { name } => {
+                self.edit(None, |model| {
+                    let scene = model.add_scene(&name)?;
+                    model.select(scene)
+                })?;
+                self.deselect();
+                Ok(())
+            }
+            Command::RenameScene { scene, name } => {
+                self.edit(None, |model| model.rename_scene(scene, &name))
+            }
+            Command::RemoveScene { scene } => self.edit(None, |model| model.remove_scene(scene)),
+
+            Command::EditLayout { layout } => {
+                if self.editing != layout {
+                    self.editing = layout;
+                    self.deselect();
+                }
+                Ok(())
+            }
+            Command::SelectItem { item } => {
+                self.select(item);
+                Ok(())
+            }
+            Command::AddSource { kind, label, link } => self.add_source(&kind, &label, link),
+            Command::AddExisting { source } => {
+                let layout = self.editing;
+                let mut added = None;
+                self.edit(None, |model| {
+                    added = Some(model.add_item(scene, layout, source)?);
+                    Ok(())
+                })?;
+                self.select(added);
+                Ok(())
+            }
+            Command::RemoveItem { item } => self.edit(None, |model| model.remove_item(scene, item)),
+            Command::RemoveSelected => match self.selected {
+                Some(item) => self.edit(None, |model| model.remove_item(scene, item)),
+                None => Ok(()),
+            },
+            Command::Link { item } => self.edit(None, |model| model.link(scene, item).map(|_| ())),
+            Command::Unlink { item } => {
+                self.edit(None, |model| model.unlink(scene, item).map(|_| ()))?;
+                self.select(Some(item));
+                Ok(())
+            }
+            Command::SetVisible { item, on } => {
+                self.edit(None, |model| model.set_visible(scene, item, on))
+            }
+            Command::SetLocked { item, on } => {
+                self.edit(None, |model| model.set_locked(scene, item, on))
+            }
+            Command::Reorder { item, to } => {
+                self.edit(None, |model| model.reorder(scene, item, to))
+            }
+            Command::SetRect { item, rect } => {
+                let key = format!("rect {}", item.0);
+                self.edit(Some(key), |model| model.set_rect(scene, item, rect))
+            }
+            Command::SetCrop { item, crop } => {
+                let key = format!("crop {}", item.0);
+                self.edit(Some(key), |model| model.set_crop(scene, item, crop))
+            }
+            Command::SetRotation { item, degrees } => {
+                let key = format!("rotation {}", item.0);
+                self.edit(Some(key), |model| model.set_rotation(scene, item, degrees))
+            }
+            Command::Fill { item } => self.edit(None, |model| {
+                let (layout, _) = model.item(scene, item)?;
+                model.set_rect(scene, item, Rect::full(layout))
+            }),
+            Command::Nudge { dx, dy } => self.nudge(dx, dy),
+            Command::CreateVertical { replace } => self.create_vertical(replace),
+            Command::RenameSource { source, name } => {
+                self.edit(None, |model| model.rename_source(source, &name))
+            }
+
+            Command::OpenForm { source } => {
+                self.open_form(source);
+                Ok(())
+            }
+            Command::CloseForm => {
+                self.form = None;
+                Ok(())
+            }
+            Command::SetField { name, value } => self.set_field(&name, value),
+            Command::PressField { name } => self.press_field(&name),
+
+            Command::AddGlobalAudio { kind, label } => {
+                let kind = self.known_kind(&kind)?;
+                self.edit(None, |model| {
+                    model.add_global_audio(&label, &kind).map(|_| ())
+                })
+            }
+            Command::RemoveGlobalAudio { source } => {
+                self.edit(None, |model| model.remove_global_audio(source))
+            }
+            Command::SetVolume { source, volume } => {
+                let key = format!("volume {}", source.0);
+                self.edit(Some(key), |model| model.set_volume(source, volume))
+            }
+            Command::SetMuted { source, on } => {
+                self.edit(None, |model| model.set_muted(source, on))
+            }
+
+            Command::Undo => {
+                self.travel(History::undo);
+                Ok(())
+            }
+            Command::Redo => {
+                self.travel(History::redo);
+                Ok(())
+            }
+
+            Command::GoLive => self.go_live(),
+            Command::EndLive => {
+                self.stop_all(|id| matches!(id, OutputId::Stream(_)));
+                Ok(())
+            }
+            Command::StartStream { destination } => self.start_stream(destination),
+            Command::StopStream { destination } => {
+                self.engine.stop(OutputId::Stream(destination));
+                Ok(())
+            }
+            Command::StartRecording => self.start_recording(),
+            Command::StopRecording => {
+                self.stop_all(|id| matches!(id, OutputId::Recording(_)));
+                Ok(())
+            }
+            Command::StartReplay => self.start_replay(),
+            Command::StopReplay => {
+                self.stop_all(|id| matches!(id, OutputId::Replay(_)));
+                Ok(())
+            }
+            Command::SaveReplay => self.save_replay(),
+
+            Command::SaveSettings { settings, keys } => self.save_settings(settings, &keys),
+            Command::SetRecordingFolder { folder } => {
+                let settings = Settings {
+                    recording_folder: Some(folder),
+                    ..self.settings.clone()
+                };
+                self.save_settings(settings, &[])
+            }
+            Command::FinishSetup => {
+                self.preferences.setup_done = true;
+                self.save_preferences();
+                Ok(())
+            }
+            Command::OpenCollection { name } => self.open_collection(name),
+            Command::OpenProfile { name } => self.open_profile(name),
+            Command::DismissMessage => {
+                self.message = None;
+                Ok(())
+            }
+        }
+    }
+
+    /// Changes the model and `libobs`, and remembers the old model for undo.
+    /// Edits with the same key in a row, such as from a slider, count as one.
+    fn edit(
+        &mut self,
+        key: Option<String>,
+        change: impl FnOnce(&mut Collection) -> Result<(), ModelError>,
+    ) -> Outcome {
+        let before = self.model.clone();
+        if let Err(error) = change(&mut self.model) {
+            self.model = before;
+            return Err(text(error));
+        }
+        if self.model == before {
+            return Ok(());
+        }
+        let now = Instant::now();
+        let continues = matches!(
+            (&self.last_edit, &key),
+            (Some((last, time)), Some(key)) if last == key && now - *time < SAME_EDIT
+        );
+        if !continues {
+            self.history.record(before);
+        }
+        self.last_edit = key.map(|key| (key, now));
+        self.model_changed();
+        Ok(())
+    }
+
+    fn model_changed(&mut self) {
+        self.engine.apply(&self.model);
+        self.unsaved_since.get_or_insert_with(Instant::now);
+        let scene = self.model.current().id;
+        if let Some(item) = self.selected
+            && !matches!(self.model.item(scene, item), Ok((layout, _)) if layout == self.editing)
+        {
+            self.deselect();
+        }
+        if let Some(form) = &self.form
+            && !self.model.sources().contains_key(&form.source)
+        {
+            self.form = None;
+        }
+    }
+
+    /// Undo and redo never change the scene that viewers see.
+    fn travel(&mut self, step: fn(&mut History<Collection>, &mut Collection) -> bool) {
+        let shown = self.model.current().id;
+        if step(&mut self.history, &mut self.model) {
+            // Fails if the scene does not exist in that version.
+            let _ = self.model.select(shown);
+            self.last_edit = None;
+            self.model_changed();
+            if let Some(form) = &self.form {
+                self.open_form(form.source);
+            }
+        }
+    }
+
+    fn select_scene(&mut self, scene: twinframe_core::SceneId) -> Outcome {
+        self.model.select(scene).map_err(text)?;
+        self.model_changed();
+        Ok(())
+    }
+
+    fn deselect(&mut self) {
+        self.selected = None;
+        self.form = None;
+    }
+
+    fn select(&mut self, item: Option<ItemId>) {
+        let scene = self.model.current().id;
+        let found = item.and_then(|item| {
+            let (layout, found) = self.model.item(scene, item).ok()?;
+            Some((layout, found.id, found.source))
+        });
+        let Some((layout, item, source)) = found else {
+            return self.deselect();
+        };
+        self.editing = layout;
+        self.selected = Some(item);
+        if self.form.as_ref().is_none_or(|form| form.source != source) {
+            self.open_form(source);
+        }
+    }
+
+    /// Only kinds that are offered, or that the collection already uses.
+    fn known_kind(&self, kind: &str) -> Result<String, String> {
+        if self.core().has_source_kind(kind) {
+            Ok(kind.into())
+        } else {
+            Err("This kind of source is not available on this computer.".into())
+        }
+    }
+
+    fn add_source(&mut self, kind: &str, label: &str, link: bool) -> Outcome {
+        let kind = self.known_kind(kind)?;
+        let (scene, layout) = (self.model.current().id, self.editing);
+        let mut added = None;
+        self.edit(None, |model| {
+            let item = model.add_source(scene, layout, label, &kind, Map::new())?;
+            if link {
+                model.link(scene, item)?;
+            }
+            added = Some(item);
+            Ok(())
+        })?;
+        self.select(added);
+        Ok(())
+    }
+
+    fn create_vertical(&mut self, replace: bool) -> Outcome {
+        let scene = self.model.current().id;
+        let engine = &self.engine;
+        let full = Rect::full(Layout::Horizontal);
+        let is_background = |item: &Item, source: &twinframe_core::Source| {
+            let still = ["image_source", "slideshow", "color_source"]
+                .iter()
+                .any(|kind| source.kind.starts_with(kind));
+            let size = engine.source(item.source).map(obs::Source::size);
+            let picture = picture_rect(item.rect, size.unwrap_or_default(), item.crop);
+            still && picture.width >= full.width * 0.95 && picture.height >= full.height * 0.95
+        };
+        let is_camera = |source: &twinframe_core::Source| {
+            ["dshow", "v4l2", "avcapture"]
+                .iter()
+                .any(|kind| source.kind.contains(kind))
+        };
+        let mut changed = self.model.clone();
+        changed
+            .create_vertical(scene, replace, is_background, is_camera)
+            .map_err(text)?;
+        self.edit(None, |model| {
+            *model = changed;
+            Ok(())
+        })
+    }
+
+    fn open_form(&mut self, source: SourceId) {
+        self.form = self
+            .engine
+            .source(source)
+            .and_then(obs::Source::properties)
+            .map(|properties| Form { source, properties });
+    }
+
+    fn set_field(&mut self, name: &str, value: Value) -> Outcome {
+        let Some(source) = self.form.as_ref().map(|form| form.source) else {
+            return Ok(());
+        };
+        let key = format!("field {} {name}", source.0);
+        self.edit(Some(key), |model| {
+            let settings = model.sources().get(&source).map(|s| s.settings.clone());
+            let mut settings = settings.ok_or(ModelError::NoSource)?;
+            settings.insert(name.into(), value);
+            model.set_source_settings(source, settings)
+        })?;
+        self.form_reacts(|form, source| form.changed(name, &source.settings()));
+        Ok(())
+    }
+
+    fn press_field(&mut self, name: &str) -> Outcome {
+        self.form_reacts(|form, source| form.press(name, source));
+        Ok(())
+    }
+
+    /// Lets the plugin react to its form, and takes over what it changed.
+    fn form_reacts(&mut self, react: impl FnOnce(&Properties, &obs::Source) -> bool) {
+        let Some(form) = &self.form else { return };
+        let Some(source) = self.engine.source(form.source) else {
+            return;
+        };
+        react(&form.properties, source);
+        let settings = serde_json::from_str::<Map<String, Value>>(&source.settings().to_json());
+        let id = form.source;
+        if let Ok(settings) = settings
+            && self.model.sources().get(&id).map(|s| &s.settings) != Some(&settings)
+            && self.model.set_source_settings(id, settings).is_ok()
+        {
+            self.model_changed();
+        }
+    }
+
+    // Mouse editing (EDT-01).
+
+    pub fn preview_resized(&mut self, layout: Layout, width: u32, height: u32) {
+        self.preview_sizes[layout as usize] = (width.max(1), height.max(1));
+        if let Some(displays) = &self.displays {
+            displays[layout as usize].resize(width, height);
+        }
+    }
+
+    pub fn preview_shown(&self, layout: Layout, shown: bool) {
+        if let Some(displays) = &self.displays {
+            displays[layout as usize].set_enabled(shown);
+        }
+    }
+
+    /// The canvas position of a window position, and canvas pixels per window
+    /// pixel.
+    fn on_canvas(&self, layout: Layout, (x, y): Point) -> (Point, f32) {
+        let canvas = layout.canvas_size();
+        let view = fit(canvas, self.preview_sizes[layout as usize]);
+        let scale = canvas.0 as f32 / view.width.max(1) as f32;
+        let point = ((x - view.x as f32) * scale, (y - view.y as f32) * scale);
+        (point, scale)
+    }
+
+    /// The items of a layout as they are drawn, from back to front.
+    fn boxes(&self, layout: Layout, wanted: impl Fn(&Item) -> bool) -> Vec<ItemBox> {
+        let items = &self.model.current().group(layout).items;
+        let shown = items.iter().filter(|item| wanted(item));
+        shown.map(|item| self.item_box(item)).collect()
+    }
+
+    fn item_box(&self, item: &Item) -> ItemBox {
+        let size = self.engine.source(item.source).map(obs::Source::size);
+        ItemBox {
+            id: item.id,
+            rect: picture_rect(item.rect, size.unwrap_or_default(), item.crop),
+            rotation: item.rotation,
+        }
+    }
+
+    /// Handles the mouse at a window position, in physical pixels.
+    pub fn mouse(&mut self, layout: Layout, mouse: Mouse, position: Point, snap: bool) {
+        let (point, scale) = self.on_canvas(layout, position);
+        match mouse {
+            Mouse::Press => {
+                self.editing = layout;
+                let boxes = self.boxes(layout, |item| item.visible && !item.locked);
+                let grab = Grab::at(point, &boxes, self.selected, HANDLE_REACH * scale);
+                self.select(grab.map(|grab| grab.item));
+                self.drag = grab.map(|grab| Drag {
+                    grab,
+                    before: self.model.clone(),
+                });
+            }
+            Mouse::Move => {
+                let Some(drag) = &self.drag else { return };
+                let snap = if snap { SNAP_DISTANCE * scale } else { 0.0 };
+                let rect = drag.grab.drag(point, layout, snap);
+                let scene = self.model.current().id;
+                if self.model.set_rect(scene, drag.grab.item, rect).is_ok() {
+                    self.engine.apply(&self.model);
+                }
+            }
+            Mouse::Release => {
+                if let Some(drag) = self.drag.take()
+                    && drag.before != self.model
+                {
+                    self.history.record(drag.before);
+                    self.last_edit = None;
+                    self.model_changed();
+                }
+            }
+        }
+    }
+
+    fn nudge(&mut self, dx: f32, dy: f32) -> Outcome {
+        let scene = self.model.current().id;
+        let Some(item) = self.selected else {
+            return Ok(());
+        };
+        self.edit(Some(format!("nudge {}", item.0)), |model| {
+            let mut rect = model.item(scene, item)?.1.rect;
+            rect.x += dx;
+            rect.y += dy;
+            model.set_rect(scene, item, rect)
+        })
+    }
+
+    fn update_outlines(&self) {
+        let Some(displays) = &self.displays else {
+            return;
+        };
+        for layout in Layout::ALL {
+            let selected = self
+                .boxes(layout, |item| Some(item.id) == self.selected)
+                .pop();
+            let outline = selected.map(|item| Outline {
+                rect: [item.rect.x, item.rect.y, item.rect.width, item.rect.height],
+                rotation: item.rotation,
+                line: 2.0,
+            });
+            displays[layout as usize].set_outline(outline);
+        }
+    }
+
+    // Outputs.
+
+    pub fn is_running(&self, wanted: impl Fn(OutputId) -> bool) -> bool {
+        self.engine.output_status().any(|status| wanted(status.id))
+    }
+
+    fn stop_all(&mut self, wanted: impl Fn(OutputId) -> bool) {
+        let running: Vec<_> = self.engine.output_status().map(|s| s.id).collect();
+        for id in running.into_iter().filter(|&id| wanted(id)) {
+            self.engine.stop(id);
+        }
+    }
+
+    /// Starts every destination that is switched on (ORI-01, ORI-10). A problem
+    /// with one does not stop the others (ORI-11).
+    fn go_live(&mut self) -> Outcome {
+        let destinations: Vec<_> = self
+            .settings
+            .destinations
+            .iter()
+            .filter(|d| d.enabled && self.settings.mode.includes(d.layout))
+            .map(|d| (d.id, d.name.clone()))
+            .filter(|&(id, _)| !self.is_running(|other| other == OutputId::Stream(id)))
+            .collect();
+        if destinations.is_empty() {
+            return Err("Add a place to stream to in Settings first.".into());
+        }
+        let mut problems = Vec::new();
+        for (id, name) in destinations {
+            if let Err(problem) = self.start_stream(id) {
+                problems.push(format!("{name}: {problem}"));
+            }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(problems.join("\n"))
+        }
+    }
+
+    fn start_stream(&mut self, destination: u64) -> Outcome {
+        let key = keys::load(destination).unwrap_or_default();
+        self.engine
+            .start_stream(destination, &self.settings, &key)
+            .map_err(text)
+    }
+
+    fn start_recording(&mut self) -> Outcome {
+        let folder = self.recording_folder();
+        for layout in self.settings.layouts() {
+            self.engine
+                .start_recording(layout, &self.settings, &folder)
+                .map_err(text)?;
+        }
+        Ok(())
+    }
+
+    fn start_replay(&mut self) -> Outcome {
+        if self.settings.replay_seconds == 0 {
+            return Err("Choose a replay length in Settings first.".into());
+        }
+        let folder = self.recording_folder();
+        for layout in self.settings.layouts() {
+            self.engine
+                .start_replay(
+                    layout,
+                    &self.settings,
+                    &folder,
+                    self.settings.replay_seconds,
+                )
+                .map_err(text)?;
+        }
+        Ok(())
+    }
+
+    fn save_replay(&mut self) -> Outcome {
+        let mut saved = false;
+        for layout in Layout::ALL {
+            saved |= self.engine.save_replay(layout);
+        }
+        if !saved {
+            return Err("Start the replay first.".into());
+        }
+        self.tell("Replay saved.", false);
+        Ok(())
+    }
+
+    pub fn recording_folder(&self) -> PathBuf {
+        self.settings
+            .recording_folder
+            .clone()
+            .unwrap_or_else(default_video_folder)
+    }
+
+    // Settings and files.
+
+    fn save_settings(&mut self, mut settings: Settings, keys: &[(u64, String)]) -> Outcome {
+        for destination in &mut settings.destinations {
+            destination.name = destination.name.trim().into();
+            destination.custom_server = destination.custom_server.trim().into();
+        }
+        settings.validate().map_err(text)?;
+        let removed = self
+            .settings
+            .destinations
+            .iter()
+            .filter(|old| settings.destinations.iter().all(|new| new.id != old.id));
+        for destination in removed {
+            keys::save(destination.id, "")?;
+        }
+        for (id, key) in keys {
+            if settings.destinations.iter().any(|d| d.id == *id) {
+                keys::save(*id, key.trim())?;
+            }
+        }
+        self.settings = settings;
+        self.state.forget_keys();
+        let path = self.profile_file()?;
+        self.saver.save(path, File::Settings(self.settings.clone()));
+        self.engine.configure(&self.settings).map_err(text)
+    }
+
+    fn save_preferences(&self) {
+        let path = self.folder.join(PREFERENCES);
+        self.saver
+            .save(path, File::Preferences(self.preferences.clone()));
+    }
+
+    fn profile_file(&self) -> Result<PathBuf, String> {
+        file(&self.folder, PROFILES, &self.preferences.profile)
+    }
+
+    pub fn save_model(&mut self) {
+        if self.unsaved_since.take().is_some()
+            && let Ok(path) = file(&self.folder, COLLECTIONS, &self.preferences.collection)
+        {
+            self.saver.save(path, File::Collection(self.model.clone()));
+        }
+    }
+
+    /// Opens a scene collection, or creates it (SRC-01).
+    fn open_collection(&mut self, name: String) -> Outcome {
+        let path = file(&self.folder, COLLECTIONS, &name)?;
+        self.save_model();
+        self.saver.flush();
+        let model: Collection = load(&path).map_err(text)?;
+        self.preferences.collection = name;
+        self.save_preferences();
+        self.replace_model(model);
+        Ok(())
+    }
+
+    fn replace_model(&mut self, model: Collection) {
+        self.deselect();
+        self.drag = None;
+        self.history = History::default();
+        self.last_edit = None;
+        // IDs repeat between collections, so nothing may be taken over.
+        self.engine.clear();
+        self.model = model;
+        self.model_changed();
+    }
+
+    /// Opens a profile, or creates it with the current settings (UX-03).
+    fn open_profile(&mut self, name: String) -> Outcome {
+        if self.is_running(|_| true) {
+            return Err("Stop streaming and recording before you change the profile.".into());
+        }
+        let path = file(&self.folder, PROFILES, &name)?;
+        self.saver.flush();
+        if path.exists() {
+            self.settings = load(&path).map_err(text)?;
+        } else {
+            // Each destination needs its own stream key.
+            self.settings.destinations.clear();
+            self.saver.save(path, File::Settings(self.settings.clone()));
+        }
+        self.preferences.profile = name;
+        self.save_preferences();
+        self.state.forget_keys();
+        self.engine.configure(&self.settings).map_err(text)
+    }
+
+    pub fn names(&self, kind: &str) -> Vec<String> {
+        let mut names = twinframe_core::file_names(&self.folder.join(kind));
+        let current = if kind == PROFILES {
+            &self.preferences.profile
+        } else {
+            &self.preferences.collection
+        };
+        if !names.contains(current) {
+            names.push(current.clone());
+            names.sort();
+        }
+        names
+    }
+
+    // Time.
+
+    /// Runs about 30 times a second.
+    pub fn tick(&mut self) {
+        let changed = self.engine.poll();
+        self.outputs_changed |= !changed.is_empty();
+        let stopped = changed
+            .iter()
+            .any(|status| matches!(status.state, OutputState::Stopped(_)));
+        for status in changed {
+            let name = self.output_name(status.id);
+            match status.state {
+                OutputState::Stopped(Some(problem)) => {
+                    self.tell(format!("{name} stopped. {problem}"), true);
+                }
+                OutputState::Stopped(None) if matches!(status.id, OutputId::Recording(_)) => {
+                    let folder = self.recording_folder();
+                    self.tell(format!("Recording saved in {}.", folder.display()), false);
+                }
+                _ => {}
+            }
+        }
+        // Settings that were changed meanwhile apply now.
+        if stopped && let Err(error) = self.engine.configure(&self.settings) {
+            self.tell(error.to_string(), true);
+        }
+        if self
+            .unsaved_since
+            .is_some_and(|since| since.elapsed() > SAVE_DELAY)
+        {
+            self.save_model();
+        }
+        if let Some(error) = self.saver.error() {
+            self.tell(error.to_string(), true);
+        }
+        self.update_outlines();
+    }
+
+    pub fn output_name(&self, id: OutputId) -> String {
+        let layout_name = |layout| match layout {
+            Layout::Horizontal => "horizontal",
+            Layout::Vertical => "vertical",
+        };
+        match id {
+            OutputId::Recording(layout) => format!("Recording ({})", layout_name(layout)),
+            OutputId::Replay(layout) => format!("Replay ({})", layout_name(layout)),
+            OutputId::Stream(id) => {
+                let mut destinations = self.settings.destinations.iter();
+                destinations
+                    .find(|d| d.id == id)
+                    .map_or_else(|| "Stream".into(), |d| d.name.clone())
+            }
+        }
+    }
+
+    /// Ends every output and waits, so that recordings are complete.
+    pub fn finish(&mut self) {
+        self.save_model();
+        self.stop_all(|_| true);
+        let start = Instant::now();
+        while self.engine.any_running() && start.elapsed() < Duration::from_secs(10) {
+            self.engine.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+const PREFERENCES: &str = "preferences.json";
+pub const COLLECTIONS: &str = "collections";
+pub const PROFILES: &str = "profiles";
+
+/// What was on disk when the app started.
+#[derive(Default)]
+pub struct Saved {
+    pub model: Collection,
+    pub settings: Settings,
+    pub preferences: Preferences,
+    pub problem: Option<String>,
+}
+
+impl Saved {
+    /// Damaged files are kept under another name, so that nothing is lost.
+    pub fn load(folder: &Path) -> Self {
+        let mut problems = Vec::new();
+        let preferences: Preferences = load_or_keep(&folder.join(PREFERENCES), &mut problems);
+        let model = match file(folder, COLLECTIONS, &preferences.collection) {
+            Ok(path) => load_or_keep(&path, &mut problems),
+            Err(_) => Collection::default(),
+        };
+        let settings = match file(folder, PROFILES, &preferences.profile) {
+            Ok(path) => load_or_keep(&path, &mut problems),
+            Err(_) => Settings::default(),
+        };
+        Self {
+            model,
+            settings,
+            preferences,
+            problem: (!problems.is_empty()).then(|| problems.join("\n")),
+        }
+    }
+}
+
+fn load_or_keep<T: Stored>(path: &Path, problems: &mut Vec<String>) -> T {
+    load(path).unwrap_or_else(|error: StoreError| {
+        let time = SystemTime::now().duration_since(UNIX_EPOCH);
+        let kept = path.with_extension(format!("{}.old", time.unwrap_or_default().as_secs()));
+        let moved = fs::rename(path, &kept).is_ok();
+        problems.push(if moved {
+            format!(
+                "{error} It was kept as {}, and the app starts without it.",
+                kept.display()
+            )
+        } else {
+            error.to_string()
+        });
+        T::default()
+    })
+}
+
+fn file(folder: &Path, kind: &str, name: &str) -> Result<PathBuf, String> {
+    named_file(&folder.join(kind), name)
+        .ok_or_else(|| "Use a name without / \\ : * ? \" < > | characters.".into())
+}
+
+fn default_video_folder() -> PathBuf {
+    let home = env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    let videos = if cfg!(target_os = "macos") {
+        "Movies"
+    } else {
+        "Videos"
+    };
+    PathBuf::from(home.unwrap_or_default()).join(videos)
+}
+
+fn text(error: impl ToString) -> String {
+    error.to_string()
+}
+
+/// The current settings of a source for its form, with the plugin's defaults.
+pub fn form_values(source: &obs::Source) -> Value {
+    serde_json::from_str(&source.settings().to_json_with_defaults()).unwrap_or_else(|_| json!({}))
+}

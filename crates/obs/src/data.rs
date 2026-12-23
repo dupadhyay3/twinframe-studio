@@ -40,6 +40,12 @@ impl Data {
         unsafe { from_c(obs_sys::obs_data_get_json(self.raw.as_ptr())) }
     }
 
+    /// Every value, with defaults for those that were not set.
+    pub fn to_json_with_defaults(&self) -> String {
+        // SAFETY: the data is alive and the returned text is copied.
+        unsafe { from_c(obs_sys::obs_data_get_json_with_defaults(self.raw.as_ptr())) }
+    }
+
     pub fn text(self, name: &str, value: &str) -> Self {
         let (name, value) = (c_text(name), c_text(value));
         // SAFETY: the data is alive and `libobs` copies the strings.

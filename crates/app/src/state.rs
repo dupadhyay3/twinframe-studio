@@ -1,0 +1,367 @@
+//! What the interface shows, as JSON for `ui/Backend.qml`.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Instant,
+};
+
+use obs::{Field, FieldKind, ListValue, PathKind, TextKind};
+use serde_json::{Map, Value, json};
+use twinframe_core::{Collection, Layout, SourceId};
+use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
+
+use crate::{
+    app::{App, COLLECTIONS, PROFILES, form_values},
+    keys,
+};
+
+/// What the interface already knows, so that only changes are sent.
+#[derive(Default)]
+pub struct State {
+    sent: BTreeMap<&'static str, Value>,
+    /// The destinations with a saved stream key. Reading the credential store
+    /// each time would be slow.
+    keys: Option<BTreeSet<u64>>,
+    traffic: BTreeMap<OutputId, Traffic>,
+}
+
+struct Traffic {
+    started: Instant,
+    measured: Instant,
+    bytes: u64,
+    kbps: u64,
+}
+
+impl State {
+    pub fn forget_keys(&mut self) {
+        self.keys = None;
+    }
+
+    fn changes(&mut self, values: Vec<(&'static str, Value)>) -> Option<String> {
+        let mut changes = Map::new();
+        for (key, value) in values {
+            if self.sent.get(key) != Some(&value) {
+                changes.insert(key.into(), value.clone());
+                self.sent.insert(key, value);
+            }
+        }
+        (!changes.is_empty()).then(|| Value::Object(changes).to_string())
+    }
+}
+
+impl App {
+    /// What changed for the interface since the last call.
+    pub fn changes(&mut self) -> Option<String> {
+        let mut values = self.scene_values();
+        values.extend(self.form_state());
+        values.extend(self.settings_values());
+        values.push(("outputs", self.outputs()));
+        self.state.changes(values)
+    }
+
+    /// The numbers that change all the time. Call it once a second.
+    pub fn statistics(&mut self) -> Option<String> {
+        let (lagged, drawn) = self.core().lagged_frames();
+        let (skipped, encoded) = Layout::ALL
+            .iter()
+            .map(|&layout| self.engine.canvas(layout).skipped_frames())
+            .fold((0, 0), |sum, frames| (sum.0 + frames.0, sum.1 + frames.1));
+        let cpu = self.cpu.as_mut().map(obs::CpuMeter::percent);
+        let statistics = json!({
+            "cpu": cpu.map(|cpu| (cpu * 10.0).round() / 10.0),
+            "memoryMb": obs::memory_use() / 1_048_576,
+            "lagged": lagged,
+            "drawn": drawn,
+            "skipped": skipped,
+            "encoded": encoded,
+        });
+        let outputs = self.outputs();
+        self.state
+            .changes(vec![("statistics", statistics), ("outputs", outputs)])
+    }
+
+    /// The loudest peak of each source since the last call, in dB.
+    pub fn levels(&self) -> String {
+        let levels: Map<String, Value> = self
+            .engine
+            .take_levels()
+            .map(|(id, peak)| (id.0.to_string(), json!(peak.clamp(-60.0, 0.0))))
+            .collect();
+        Value::Object(levels).to_string()
+    }
+
+    fn scene_values(&self) -> Vec<(&'static str, Value)> {
+        let model = &self.model;
+        let current = model.current();
+        let scenes: Vec<_> = model
+            .scenes()
+            .iter()
+            .map(|scene| json!({"id": scene.id, "name": scene.name}))
+            .collect();
+        // The front is at the top of the list, as in other editors.
+        let items: Vec<_> = current
+            .group(self.editing)
+            .items
+            .iter()
+            .rev()
+            .map(|item| {
+                let source = &model.sources()[&item.source];
+                json!({
+                    "id": item.id,
+                    "source": item.source,
+                    "name": source.name,
+                    "visible": item.visible,
+                    "locked": item.locked,
+                    "linked": current.is_linked(item.source),
+                    "available": self.engine.source(item.source).is_some(),
+                })
+            })
+            .collect();
+        let selected = self.selected.and_then(|id| {
+            let (_, item) = model.item(current.id, id).ok()?;
+            Some(json!({
+                "id": item.id,
+                "source": item.source,
+                "name": model.sources()[&item.source].name,
+                "rect": item.rect,
+                "crop": item.crop,
+                "rotation": item.rotation,
+                "locked": item.locked,
+                "linked": current.is_linked(item.source),
+            }))
+        });
+        let here = &current.group(self.editing).items;
+        let existing: Vec<_> = model
+            .sources()
+            .iter()
+            .filter(|(id, _)| {
+                here.iter().all(|item| item.source != **id) && !model.global_audio().contains(id)
+            })
+            .map(|(id, source)| json!({"source": id, "name": source.name}))
+            .collect();
+        vec![
+            ("scenes", json!(scenes)),
+            ("scene", json!(current.id)),
+            ("layout", json!(self.editing)),
+            ("items", json!(items)),
+            ("selected", json!(selected)),
+            ("existing", json!(existing)),
+            ("mixer", json!(self.mixer())),
+            ("verticalEmpty", json!(current.vertical.items.is_empty())),
+            (
+                "horizontalEmpty",
+                json!(current.horizontal.items.is_empty()),
+            ),
+            ("canUndo", json!(self.history.can_undo())),
+            ("canRedo", json!(self.history.can_redo())),
+            (
+                "message",
+                json!(self.message.as_ref().map(|message| json!({
+                    "id": message.id,
+                    "text": message.text,
+                    "isError": message.is_error,
+                }))),
+            ),
+        ]
+    }
+
+    /// Sounds of every scene first, then those of the current scene.
+    fn mixer(&self) -> Vec<Value> {
+        let model = &self.model;
+        let current = model.current();
+        let mut ids: Vec<SourceId> = model.global_audio().to_vec();
+        for layout in Layout::ALL {
+            for item in &current.group(layout).items {
+                if !ids.contains(&item.source) {
+                    ids.push(item.source);
+                }
+            }
+        }
+        ids.into_iter()
+            .filter(|&id| self.engine.source(id).is_some_and(obs::Source::has_audio))
+            .map(|id| {
+                let source = &model.sources()[&id];
+                json!({
+                    "source": id,
+                    "name": source.name,
+                    "volume": source.volume,
+                    "muted": source.muted,
+                    "everywhere": model.global_audio().contains(&id),
+                })
+            })
+            .collect()
+    }
+
+    fn form_state(&self) -> Vec<(&'static str, Value)> {
+        let form = self.form().and_then(|form| {
+            let source = self.engine.source(form.source)?;
+            let fields: Vec<_> = form.properties.fields().iter().map(field).collect();
+            let form = json!({"source": form.source, "fields": fields});
+            Some((form, form_values(source)))
+        });
+        let (form, values) = form.unwrap_or((Value::Null, json!({})));
+        vec![("form", form), ("formValues", values)]
+    }
+
+    fn settings_values(&mut self) -> Vec<(&'static str, Value)> {
+        let destinations = &self.settings.destinations;
+        let keys = self.state.keys.get_or_insert_with(|| {
+            let ids = destinations.iter().map(|destination| destination.id);
+            ids.filter(|&id| keys::load(id).is_some()).collect()
+        });
+        let choices: Vec<_> = self
+            .choices
+            .iter()
+            .map(|choice| {
+                json!({
+                    "kind": choice.kind,
+                    "label": choice.label,
+                    "category": match choice.category {
+                        Category::Capture => "capture",
+                        Category::Media => "media",
+                        Category::Audio => "audio",
+                    },
+                })
+            })
+            .collect();
+        vec![
+            ("savedKeys", json!(keys)),
+            ("settings", json!(self.settings)),
+            ("choices", json!(choices)),
+            (
+                "globalAudioFull",
+                json!(self.model.global_audio().len() == Collection::MAX_GLOBAL_AUDIO),
+            ),
+            ("recordingFolder", json!(self.recording_folder())),
+            ("collections", json!(self.names(COLLECTIONS))),
+            ("collection", json!(self.preferences.collection)),
+            ("profiles", json!(self.names(PROFILES))),
+            ("profile", json!(self.preferences.profile)),
+            ("setupDone", json!(self.preferences.setup_done)),
+        ]
+    }
+
+    fn outputs(&mut self) -> Value {
+        let running: Vec<_> = self.engine.output_status().collect();
+        let traffic = &mut self.state.traffic;
+        traffic.retain(|id, _| running.iter().any(|status| status.id == *id));
+        for status in &running {
+            let now = Instant::now();
+            let entry = traffic.entry(status.id).or_insert(Traffic {
+                started: now,
+                measured: now,
+                bytes: 0,
+                kbps: 0,
+            });
+            if status.state == OutputState::Starting {
+                entry.started = now;
+            }
+            let time = now - entry.measured;
+            if time.as_secs_f32() > 0.9 {
+                // Restarts from zero after a reconnection.
+                let bytes = status.total_bytes.saturating_sub(entry.bytes);
+                entry.kbps = u128_to_u64(u128::from(bytes) * 8 / time.as_millis());
+                entry.measured = now;
+                entry.bytes = status.total_bytes;
+            }
+        }
+        json!(
+            running
+                .iter()
+                .map(|status| self.output(status))
+                .collect::<Vec<_>>()
+        )
+    }
+
+    fn output(&self, status: &OutputStatus) -> Value {
+        let (kind, destination) = match status.id {
+            OutputId::Recording(_) => ("recording", None),
+            OutputId::Replay(_) => ("replay", None),
+            OutputId::Stream(id) => ("stream", Some(id)),
+        };
+        let traffic = &self.state.traffic[&status.id];
+        json!({
+            "kind": kind,
+            "destination": destination,
+            "name": self.output_name(status.id),
+            "state": match status.state {
+                OutputState::Starting => "starting",
+                OutputState::Running => "running",
+                OutputState::Reconnecting => "reconnecting",
+                OutputState::Stopping => "stopping",
+                OutputState::Stopped(_) => "stopped",
+            },
+            "seconds": traffic.started.elapsed().as_secs(),
+            "kbps": traffic.kbps,
+            "dropped": status.dropped_frames,
+            "frames": status.total_frames,
+        })
+    }
+}
+
+fn u128_to_u64(value: u128) -> u64 {
+    u64::try_from(value).unwrap_or(u64::MAX)
+}
+
+fn field(field: &Field) -> Value {
+    let mut value = match &field.kind {
+        FieldKind::Bool => json!({"kind": "bool"}),
+        FieldKind::Int {
+            min,
+            max,
+            step,
+            suffix,
+        } => json!({"kind": "int", "min": min, "max": max, "step": step, "suffix": suffix}),
+        FieldKind::Float {
+            min,
+            max,
+            step,
+            suffix,
+        } => json!({"kind": "float", "min": min, "max": max, "step": step, "suffix": suffix}),
+        FieldKind::Text(kind) => json!({"kind": match kind {
+            TextKind::Line => "text",
+            TextKind::Password => "password",
+            TextKind::Multiline => "multiline",
+            TextKind::Info => "info",
+        }}),
+        FieldKind::Path { kind, filter } => json!({
+            "kind": "path",
+            "mode": match kind {
+                PathKind::Open => "open",
+                PathKind::Save => "save",
+                PathKind::Folder => "folder",
+            },
+            "filter": filter,
+        }),
+        FieldKind::List { editable, options } => {
+            let options: Vec<_> = options
+                .iter()
+                .map(|(label, value)| {
+                    json!({"label": label, "value": match value {
+                        ListValue::Int(value) => json!(value),
+                        ListValue::Float(value) => json!(value),
+                        ListValue::Text(value) => json!(value),
+                        ListValue::Bool(value) => json!(value),
+                    }})
+                })
+                .collect();
+            json!({"kind": "list", "editable": editable, "options": options})
+        }
+        FieldKind::Colour { alpha } => json!({"kind": "colour", "alpha": alpha}),
+        FieldKind::Font => json!({"kind": "font"}),
+        FieldKind::EditableList { files } => json!({"kind": "strings", "files": files}),
+        FieldKind::Button => json!({"kind": "button"}),
+        FieldKind::Group { checkable, fields } => json!({
+            "kind": "group",
+            "checkable": checkable,
+            "fields": fields.iter().map(self::field).collect::<Vec<_>>(),
+        }),
+    };
+    if let Value::Object(value) = &mut value {
+        value.insert("name".into(), json!(field.name));
+        value.insert("label".into(), json!(field.label));
+        value.insert("help".into(), json!(field.help));
+        value.insert("enabled".into(), json!(field.enabled));
+    }
+    value
+}

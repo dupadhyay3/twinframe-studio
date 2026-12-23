@@ -31,7 +31,11 @@ template<typename List> void runSaveCallbacks(List list, obs_data_t *settings, b
 
 } // namespace
 
-FrontendApi::FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools) : window(window), docks(docks), tools(tools)
+FrontendApi::FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, Command command)
+	: window(window),
+	  docks(docks),
+	  tools(tools),
+	  command(std::move(command))
 {
 	config_open_string(&profileConfig, "");
 	config_open_string(&appConfig, "");
@@ -45,17 +49,38 @@ FrontendApi::~FrontendApi()
 	config_close(userConfig);
 }
 
-void FrontendApi::setScene(obs_source_t *source)
+void FrontendApi::update(const tf_frontend_state &state)
 {
-	scene = source;
-	on_event(OBS_FRONTEND_EVENT_SCENE_CHANGED);
+	const std::vector<OBSSource> newScenes(state.scenes, state.scenes + state.scene_count);
+	const OBSSource before = scenes.empty() ? OBSSource() : scenes[currentScene];
+	const bool listChanged = newScenes != scenes;
+	scenes = newScenes;
+	currentScene = state.current_scene;
+	if (listChanged) {
+		on_event(OBS_FRONTEND_EVENT_SCENE_LIST_CHANGED);
+	}
+	if (currentScene < scenes.size() && scenes[currentScene] != before) {
+		on_event(OBS_FRONTEND_EVENT_SCENE_CHANGED);
+	}
+
+	const auto change = [this](bool &current, bool next, obs_frontend_event on, obs_frontend_event off) {
+		if (current != next) {
+			current = next;
+			on_event(next ? on : off);
+		}
+	};
+	change(streaming, state.streaming, OBS_FRONTEND_EVENT_STREAMING_STARTED, OBS_FRONTEND_EVENT_STREAMING_STOPPED);
+	change(recording, state.recording, OBS_FRONTEND_EVENT_RECORDING_STARTED, OBS_FRONTEND_EVENT_RECORDING_STOPPED);
+	change(replay, state.replay, OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED,
+	       OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED);
 }
 
 void FrontendApi::close()
 {
 	on_event(OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN);
 	on_event(OBS_FRONTEND_EVENT_EXIT);
-	scene = nullptr;
+	scenes.clear();
+	currentScene = 0;
 
 	// Plugin widgets must be gone before libobs unloads the plugin code.
 	const QSet<QString> ids = dockIds;
@@ -71,14 +96,25 @@ void *FrontendApi::obs_frontend_get_main_window_handle()
 
 void FrontendApi::obs_frontend_get_scenes(obs_frontend_source_list *sources)
 {
-	if (obs_source_t *source = obs_source_get_ref(scene)) {
-		da_push_back(sources->sources, &source);
+	for (const OBSSource &scene : scenes) {
+		if (obs_source_t *source = obs_source_get_ref(scene)) {
+			da_push_back(sources->sources, &source);
+		}
 	}
 }
 
 obs_source_t *FrontendApi::obs_frontend_get_current_scene()
 {
-	return obs_source_get_ref(scene);
+	return currentScene < scenes.size() ? obs_source_get_ref(scenes[currentScene]) : nullptr;
+}
+
+void FrontendApi::obs_frontend_set_current_scene(obs_source_t *source)
+{
+	const auto scene = std::find(scenes.begin(), scenes.end(), source);
+	if (scene != scenes.end()) {
+		const auto index = std::distance(scenes.begin(), scene);
+		command("{\"do\":\"selectSceneAt\",\"index\":" + QByteArray::number(qlonglong(index)) + "}");
+	}
 }
 
 void *FrontendApi::obs_frontend_add_tools_menu_qaction(const char *name)

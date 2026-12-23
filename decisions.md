@@ -19,3 +19,8 @@ Technical choices made during development, newest last. `requirements.md` still 
 | 13 | The bitrate only adapts to the network when a layout has one destination and nothing else running | It would also lower the quality of everything that shares the encoder |
 | 14 | Both layouts share one frame rate for now | ORI-09 asks for one per output; `libobs` can divide the rate per encoder later |
 | 15 | Unlinking a camera makes a second source for the same device | Some cameras cannot be opened twice, so ORI-13 is only met while sources are linked. Open point |
+| 16 | One full-window QML scene in a `QQuickWidget`, with the two previews as native windows above it, placed by QML | QML keeps full control of the layout, and `libobs` draws without copying frames. QML cannot draw over a preview, so dialogs cover the main screen and hide the previews |
+| 17 | Rust sends changed state as JSON, and QML sends commands as JSON | One small, testable interface instead of many C functions. Levels go apart, 30 times a second |
+| 18 | The `keyring` crate keeps stream keys: Windows Credential Manager, macOS Keychain, and the kernel key store on Linux | Keys never reach a file or log. A failed command is not logged, because its text can hold a key |
+| 19 | Undo keeps copies of the whole collection and never changes the scene on air | Simple and safe; collections are small |
+| 20 | Files are written on their own thread, one second after a change | A slow disk must not freeze the window (UI-14). Damaged files are renamed, not overwritten |

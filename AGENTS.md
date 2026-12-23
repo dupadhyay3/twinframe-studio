@@ -19,7 +19,7 @@ If they disagree, `requirements.md` wins. Report the conflict.
 
 ## Current state
 
-**M0** in `plan.md` is in progress. The app does not exist yet. Update this section when a milestone is completed.
+The app runs on Linux: main window, both layouts, recording and streaming. It has never been built or run on Windows or macOS, so no milestone in `plan.md` is complete. The phase table in `plan.md` shows the order of work. Update this section when a phase or milestone is completed.
 
 ## Code layout (planned)
 
@@ -54,7 +54,7 @@ Working steps, from the repository root (Git Bash on Windows):
 
 1. `scripts/fetch-obs.sh`: fetches OBS Studio 33.0.3 into `vendor/obs-studio` and checks the commit. It is not a submodule because this repository uses SHA-256 objects and OBS uses SHA-1.
 2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window or `obs-browser`.
-3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. On Linux without a display, use `xvfb-run -a cargo test`.
+3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. The engine test needs the FFmpeg command line tools and runs on Linux only. On Linux without a display, use `xvfb-run -a cargo test`.
 4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`). Checked on Linux only; the Windows and macOS parts are not tested yet.
 5. `clang-format -i` for `bridge/`, `qmlformat -i` and `qmllint` for `ui/`.
 
@@ -62,7 +62,8 @@ The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xc
 
 ## Run instructions
 
-- M0 prototype: `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to switch scene, close by itself and fail if the plugin added no dock. `bridge/tests/test-dock` is a plugin for this.
+- `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
+- `ui/Backend.qml`, `crates/app/src/command.rs` and `crates/app/src/state.rs` describe the same messages between QML and Rust. Change them together.
 - Do not let Qt and `libobs` both use OpenGL on the main thread: each changes the other's context and Qt crashes.
 - Run the app after every change that affects behaviour, and check the log for errors.
 - Make sure the app can find the `libobs` libraries, modules and data files.

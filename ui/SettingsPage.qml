@@ -1,0 +1,479 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+// Works on a copy of the settings, which Save sends.
+Sheet {
+    id: root
+
+    property var draft: JSON.parse(JSON.stringify(Backend.settings))
+    property var keys: ({})
+    property bool showAdvanced: false
+    readonly property var services: [
+        {
+            label: "YouTube",
+            value: "youtube"
+        },
+        {
+            label: "Twitch",
+            value: "twitch"
+        },
+        {
+            label: "Facebook",
+            value: "facebook"
+        },
+        {
+            label: "Other server",
+            value: "custom"
+        }
+    ]
+    readonly property var layouts: [
+        {
+            label: "Horizontal",
+            value: "horizontal"
+        },
+        {
+            label: "Vertical",
+            value: "vertical"
+        }
+    ]
+    readonly property var qualities: [1080, 720, 480].map(quality => ({
+                label: quality + "p",
+                value: quality
+            }))
+
+    signal setupRequested
+
+    function change(values: var): void {
+        draft = Object.assign({}, draft, values);
+    }
+
+    function changeOutput(layout: string, values: var): void {
+        change({
+            [layout]: Object.assign({}, draft[layout], values)
+        });
+    }
+
+    function changeDestination(index: int, values: var): void {
+        change({
+            destinations: draft.destinations.map((entry, i) => i === index ? Object.assign({}, entry, values) : entry)
+        });
+    }
+
+    function addDestination(): void {
+        change({
+            destinations: draft.destinations.concat([
+                {
+                    id: Date.now(),
+                    name: "YouTube",
+                    layout: draft.mode === "vertical" ? "vertical" : "horizontal",
+                    service: "youtube",
+                    custom_server: "",
+                    enabled: true
+                }
+            ])
+        });
+    }
+
+    function save(): void {
+        const before = Backend.message?.id;
+        Backend.run("saveSettings", {
+            settings: draft,
+            keys: Object.keys(keys).map(id => [Number(id), keys[id]])
+        });
+        // Stays open when something is wrong, with the message above it.
+        if (Backend.message?.id === before) {
+            closed();
+        }
+    }
+
+    title: "Settings"
+    bodyWidth: 780
+
+    component Row2: RowLayout {
+        id: row
+
+        required property string label
+        default property alias content: slot.data
+
+        Layout.fillWidth: true
+        spacing: 12
+
+        Caption {
+            Layout.preferredWidth: 180
+            text: row.label
+        }
+
+        RowLayout {
+            id: slot
+
+            Layout.fillWidth: true
+            spacing: 8
+        }
+    }
+
+    component Heading: Caption {
+        Layout.topMargin: 8
+        font.pixelSize: Theme.large
+        font.weight: Font.DemiBold
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 12
+
+        ScrollView {
+            id: scroll
+
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                width: scroll.availableWidth - 14
+                spacing: 10
+
+                Heading {
+                    text: "What to stream and record"
+                }
+
+                Segments {
+                    Layout.preferredWidth: 360
+                    options: root.layouts.concat([
+                        {
+                            label: "Both",
+                            value: "both"
+                        }
+                    ])
+                    value: root.draft.mode
+                    onChosen: value => root.change({
+                            mode: value
+                        })
+                }
+
+                Heading {
+                    text: "Where to stream"
+                }
+
+                Caption {
+                    visible: root.draft.destinations.length === 0
+                    text: "Add a channel. You find its stream key in the live settings of the service."
+                    quiet: true
+                }
+
+                Repeater {
+                    model: root.draft.destinations.length
+
+                    Rectangle {
+                        id: card
+
+                        required property int index
+                        readonly property var entry: root.draft.destinations[index] ?? {
+                            id: 0,
+                            name: "",
+                            layout: "horizontal",
+                            service: "youtube",
+                            custom_server: "",
+                            enabled: false
+                        }
+
+                        Layout.fillWidth: true
+                        implicitHeight: form.implicitHeight + 20
+                        radius: Theme.radius
+                        color: Theme.panel
+
+                        ColumnLayout {
+                            id: form
+
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 8
+
+                            RowLayout {
+                                spacing: 8
+
+                                Check {
+                                    checked: card.entry.enabled
+                                    Accessible.name: "Use " + card.entry.name
+                                    onToggled: root.changeDestination(card.index, {
+                                        enabled: checked
+                                    })
+                                }
+
+                                Field {
+                                    Layout.fillWidth: true
+                                    text: card.entry.name
+                                    Accessible.name: "Name"
+                                    onEditingFinished: root.changeDestination(card.index, {
+                                        name: text
+                                    })
+                                }
+
+                                Choice {
+                                    options: root.services
+                                    value: card.entry.service
+                                    Accessible.name: "Service"
+                                    onChosen: value => {
+                                        const known = root.services.some(service => service.label === card.entry.name);
+                                        const label = root.services.find(service => service.value === value).label;
+                                        root.changeDestination(card.index, known ? {
+                                            service: value,
+                                            name: label
+                                        } : {
+                                            service: value
+                                        });
+                                    }
+                                }
+
+                                Choice {
+                                    options: root.layouts
+                                    value: card.entry.layout
+                                    Accessible.name: "Layout"
+                                    onChosen: value => root.changeDestination(card.index, {
+                                            layout: value
+                                        })
+                                }
+
+                                IconButton {
+                                    iconName: "remove"
+                                    help: "Remove " + card.entry.name + " and its stream key"
+                                    onClicked: root.change({
+                                        destinations: root.draft.destinations.filter((_, i) => i !== card.index)
+                                    })
+                                }
+                            }
+
+                            Field {
+                                Layout.fillWidth: true
+                                visible: card.entry.service === "custom"
+                                text: card.entry.custom_server
+                                placeholderText: "Server, such as rtmp://example.com/live"
+                                onEditingFinished: root.changeDestination(card.index, {
+                                    custom_server: text
+                                })
+                            }
+
+                            Field {
+                                Layout.fillWidth: true
+                                echoMode: TextInput.Password
+                                placeholderText: Backend.savedKeys.includes(card.entry.id) ? "Stream key saved. Type here to replace it." : "Stream key"
+                                Accessible.name: "Stream key"
+                                onTextEdited: root.keys[card.entry.id] = text
+                            }
+                        }
+                    }
+                }
+
+                TextButton {
+                    text: "Add a channel"
+                    iconName: "add"
+                    onClicked: root.addDestination()
+                }
+
+                Heading {
+                    text: "Quality"
+                }
+
+                Repeater {
+                    model: root.layouts.filter(layout => root.draft.mode === "both" || root.draft.mode === layout.value)
+
+                    Row2 {
+                        id: quality
+
+                        required property var modelData
+
+                        label: modelData.label
+
+                        Choice {
+                            options: root.qualities
+                            value: root.draft[quality.modelData.value].quality
+                            Accessible.name: quality.label + " resolution"
+                            onChosen: value => root.changeOutput(quality.modelData.value, {
+                                    quality: value
+                                })
+                        }
+
+                        NumberField {
+                            Layout.preferredWidth: 90
+                            number: root.draft[quality.modelData.value].bitrate_kbps
+                            minimum: 500
+                            maximum: 51000
+                            Accessible.name: quality.label + " bitrate"
+                            onEntered: number => root.changeOutput(quality.modelData.value, {
+                                    bitrate_kbps: Math.round(number)
+                                })
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "kbps"
+                            quiet: true
+                        }
+                    }
+                }
+
+                Row2 {
+                    label: "Frames per second"
+
+                    Choice {
+                        options: [60, 30].map(fps => ({
+                                    label: String(fps),
+                                    value: fps
+                                }))
+                        value: root.draft.fps
+                        Accessible.name: "Frames per second"
+                        onChosen: value => root.change({
+                                fps: value
+                            })
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Heading {
+                    text: "Recording"
+                }
+
+                Row2 {
+                    label: "Folder"
+
+                    Caption {
+                        Layout.fillWidth: true
+                        text: root.draft.recording_folder ?? Backend.recordingFolder
+                        elide: Text.ElideMiddle
+                    }
+
+                    TextButton {
+                        text: "Choose"
+                        onClicked: Backend.pick("folder", "", Backend.recordingFolder, value => root.change({
+                                recording_folder: value
+                            }))
+                    }
+                }
+
+                Check {
+                    text: "Advanced settings"
+                    checked: root.showAdvanced
+                    onToggled: root.showAdvanced = checked
+                }
+
+                ColumnLayout {
+                    visible: root.showAdvanced
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Row2 {
+                        label: "Video encoder"
+
+                        Choice {
+                            Layout.preferredWidth: 220
+                            options: [["Best available", "auto"], ["NVIDIA", "nvenc"], ["AMD", "amf"], ["Intel Quick Sync", "qsv"], ["Apple", "videotoolbox"], ["Processor (x264)", "x264"]].map(([label, value]) => ({
+                                        label: label,
+                                        value: value
+                                    }))
+                            value: root.draft.encoder
+                            Accessible.name: "Video encoder"
+                            onChosen: value => root.change({
+                                    encoder: value
+                                })
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    Row2 {
+                        label: "Audio bitrate"
+
+                        NumberField {
+                            Layout.preferredWidth: 90
+                            number: root.draft.audio_bitrate_kbps
+                            minimum: 64
+                            maximum: 320
+                            Accessible.name: "Audio bitrate"
+                            onEntered: number => root.change({
+                                    audio_bitrate_kbps: Math.round(number)
+                                })
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "kbps"
+                            quiet: true
+                        }
+                    }
+
+                    Row2 {
+                        label: "Replay length"
+
+                        NumberField {
+                            Layout.preferredWidth: 90
+                            number: root.draft.replay_seconds
+                            minimum: 0
+                            maximum: 600
+                            Accessible.name: "Replay length in seconds"
+                            onEntered: number => root.change({
+                                    replay_seconds: Math.round(number)
+                                })
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: "seconds, 0 for off"
+                            quiet: true
+                        }
+                    }
+
+                    NamedFiles {
+                        label: "Scene collection"
+                        names: Backend.collections
+                        current: Backend.collection
+                        command: "openCollection"
+                    }
+
+                    NamedFiles {
+                        label: "Profile"
+                        names: Backend.profiles
+                        current: Backend.profile
+                        command: "openProfile"
+                        // The draft belongs to the profile that was open.
+                        onOpened: root.draft = JSON.parse(JSON.stringify(Backend.settings))
+                    }
+                }
+
+                TextButton {
+                    text: "Run the first setup again"
+                    onClicked: root.setupRequested()
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.alignment: Qt.AlignRight
+            spacing: 8
+
+            TextButton {
+                text: "Cancel"
+                onClicked: root.closed()
+            }
+
+            TextButton {
+                text: "Save"
+                colour: Theme.accent
+                onClicked: {
+                    // Finishes a field that is still being edited.
+                    forceActiveFocus();
+                    root.save();
+                }
+            }
+        }
+    }
+}

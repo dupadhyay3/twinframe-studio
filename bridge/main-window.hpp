@@ -11,20 +11,31 @@ class Preview : public QWidget {
 	Q_OBJECT
 
 public:
+	enum Action { Press, Move, Release };
+
 	explicit Preview(QWidget *parent);
 
 	QSize pixelSize() const { return size() * devicePixelRatioF(); }
 
 signals:
 	void resized(QSize pixels);
+	void mouse(int action, QPointF pixels, bool snap);
+	void command(const QString &json);
 
 protected:
 	QPaintEngine *paintEngine() const override { return nullptr; }
 	void resizeEvent(QResizeEvent *event) override;
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
+	void keyPressEvent(QKeyEvent *event) override;
+
+private:
+	void sendMouse(Action action, const QMouseEvent *event);
 };
 
-// A Qt Widgets main window, so that plugin docks attach as in OBS (PLG-10),
-// around a Qt Quick panel.
+// A Qt Widgets main window, so that plugin docks attach as in OBS (PLG-10). The
+// QML fills its centre and tells where the previews go.
 class MainWindow : public QMainWindow {
 	Q_OBJECT
 
@@ -32,21 +43,30 @@ public:
 	explicit MainWindow(const QString &qmlPath);
 	~MainWindow() override;
 
-	bool qmlLoaded() const { return panel->status() == QQuickWidget::Ready; }
+	bool qmlLoaded() const { return backend != nullptr; }
 	void start(const tf_handlers &handlers);
 	void closePlugins();
+	void update(const QString &json);
+	void updateLevels(const QString &json);
 
-	Preview *preview;
+	Preview *previews[2];
 	FrontendApi *api;
 
 public slots:
-	// Called from QML.
-	void selectScene(int index);
+	void command(const QString &json);
 
 protected:
+	bool eventFilter(QObject *object, QEvent *event) override;
 	void closeEvent(QCloseEvent *event) override;
+
+private slots:
+	// Called from QML, in QML coordinates.
+	void placePreview(int layout, double x, double y, double width, double height, bool shown);
+	void pick(const QString &mode, const QString &filter, const QString &current);
 
 private:
 	QQuickWidget *panel;
+	QObject *backend = nullptr;
 	tf_handlers handlers = {};
+	bool closing = false;
 };

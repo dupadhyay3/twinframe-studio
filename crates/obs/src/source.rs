@@ -6,7 +6,7 @@ use crate::{Data, Obs, c_text, from_c};
 #[derive(Debug)]
 pub struct Source {
     raw: NonNull<obs_sys::obs_source_t>,
-    _core: Obs,
+    core: Obs,
 }
 
 impl Source {
@@ -28,7 +28,7 @@ impl Source {
         };
         Some(Self {
             raw: NonNull::new(raw)?,
-            _core: core.clone(),
+            core: core.clone(),
         })
     }
 
@@ -81,6 +81,10 @@ impl Source {
                 obs_sys::obs_source_get_height(self.as_ptr()),
             )
         }
+    }
+
+    pub(crate) fn core(&self) -> &Obs {
+        &self.core
     }
 
     pub fn as_ptr(&self) -> *mut obs_sys::obs_source_t {

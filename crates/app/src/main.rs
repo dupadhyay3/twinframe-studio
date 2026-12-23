@@ -1,20 +1,26 @@
-//! M0 prototype: a Qt Widgets window with a Qt Quick panel, a `libobs` preview
-//! and OBS plugin docks, driven from Rust (PLG-00, PLG-02, PLG-10).
+//! The app: a Qt Widgets window that shows the QML of `ui/`, two `libobs`
+//! previews and OBS plugin docks, driven from Rust (PLG-00, PLG-02, PLG-10).
 
+mod app;
 mod args;
 mod bridge;
+mod command;
+mod keys;
+mod saver;
+mod session;
+mod state;
 
-use std::{cell::RefCell, env, error::Error, path::PathBuf, process::ExitCode, ptr};
+use std::{env, error::Error, path::PathBuf, process::ExitCode};
 
 use obs::{Display, Obs};
-use obs_sys::obs_source_t;
-use serde_json::json;
-use twinframe_core::{Collection, Layout, SceneId, Settings};
+use twinframe_core::Layout;
 use twinframe_engine::Engine;
 
 use crate::{
+    app::{App, Saved},
     args::{Args, USAGE},
-    bridge::{Handlers, QtApp},
+    bridge::QtApp,
+    session::Session,
 };
 
 fn main() -> ExitCode {
@@ -44,10 +50,16 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
         env::set_current_dir(&folder)?;
     }
 
+    let user_folder = match &args.settings_folder {
+        Some(folder) => folder.clone(),
+        None => settings_folder()?,
+    };
+
     let qt = QtApp::new();
-    let core = Obs::startup("en-US", &settings_folder()?.join("plugin_config"))?;
+    let core = Obs::startup("en-US", &user_folder.join("plugin_config"))?;
     println!("libobs {}", core.version());
-    let mut engine = Engine::new(&core, &Settings::default())?;
+    let saved = Saved::load(&user_folder);
+    let engine = Engine::new(&core, &saved.settings)?;
 
     let window = qt
         .create_window(&folder.join("ui/Main.qml"))
@@ -62,28 +74,20 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
     let docks = window.dock_count();
     println!("plugin docks: {docks}");
 
-    let mut model = Collection::default();
-    let scenes = [
-        model.current().id,
-        model.add_scene("Scene 2").expect("a valid name"),
-    ];
-    for (scene, colour) in scenes.into_iter().zip([0xFFDF_6C2D_u32, 0xFF5C_A53C]) {
-        add_colour(&mut model, scene, colour);
-    }
-    engine.apply(&model);
-
-    let (width, height) = window.preview_size();
-    let canvas = engine.canvas(Layout::Horizontal);
-    // SAFETY: the preview belongs to `window`, which is dropped after `display`.
-    let display = unsafe { Display::new(canvas, window.preview(), width, height) }
-        .ok_or("the preview could not start")?;
-
-    let session = Session {
-        display,
-        scenes,
-        state: RefCell::new((model, engine)),
+    let mut app = App::new(engine, user_folder, saved);
+    let display = |layout| {
+        let (width, height) = window.preview_size(layout);
+        let canvas = app.engine.canvas(layout);
+        // SAFETY: the preview belongs to `window`, which outlives the app.
+        unsafe { Display::new(canvas, window.preview(layout), width, height) }
+            .ok_or("a preview could not start")
     };
+    app.displays = Some([display(Layout::Horizontal)?, display(Layout::Vertical)?]);
+
+    let session = Session::new(app, &window);
+    session.publish();
     window.run(&session, args.smoke_test_ms);
+    session.finish();
     drop(session);
     // Plugins may still use the window while they unload.
     drop(core);
@@ -113,41 +117,4 @@ fn settings_folder() -> Result<PathBuf, String> {
     parent
         .map(|parent| parent.join("twinframe-studio"))
         .ok_or_else(|| "the user settings folder was not found".into())
-}
-
-fn add_colour(model: &mut Collection, scene: SceneId, colour: u32) {
-    let settings = json!({"color": colour, "width": 1920, "height": 1080});
-    let settings = settings.as_object().cloned().unwrap_or_default();
-    model
-        .add_source(
-            scene,
-            Layout::Horizontal,
-            "Colour",
-            "color_source_v3",
-            settings,
-        )
-        .expect("the scene exists");
-}
-
-struct Session {
-    display: Display,
-    scenes: [SceneId; 2],
-    state: RefCell<(Collection, Engine)>,
-}
-
-impl Handlers for Session {
-    fn select_scene(&self, index: usize) -> *mut obs_source_t {
-        let id = self.scenes[index.min(1)];
-        let (model, engine) = &mut *self.state.borrow_mut();
-        if model.select(id).is_ok() {
-            engine.apply(model);
-        }
-        engine
-            .scene(id, Layout::Horizontal)
-            .map_or(ptr::null_mut(), |scene| scene.source())
-    }
-
-    fn preview_resized(&self, width: u32, height: u32) {
-        self.display.resize(width, height);
-    }
 }

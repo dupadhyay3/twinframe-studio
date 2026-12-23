@@ -2,6 +2,8 @@
 #include "main-window.hpp"
 
 #include <QApplication>
+#include <QPalette>
+#include <QStyleFactory>
 #include <QTimer>
 
 #if defined(__linux__)
@@ -14,6 +16,30 @@ namespace {
 
 QApplication *app = nullptr;
 MainWindow *window = nullptr;
+
+// Dark, to match Theme.qml. Plugin docks use this too.
+void setColours()
+{
+	QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+	QPalette palette;
+	palette.setColor(QPalette::Window, QColor(0x17171c));
+	palette.setColor(QPalette::WindowText, QColor(0xf2f2f5));
+	palette.setColor(QPalette::Base, QColor(0x101014));
+	palette.setColor(QPalette::AlternateBase, QColor(0x1f1f26));
+	palette.setColor(QPalette::Text, QColor(0xf2f2f5));
+	palette.setColor(QPalette::PlaceholderText, QColor(0x9a9aa8));
+	palette.setColor(QPalette::Button, QColor(0x2a2a33));
+	palette.setColor(QPalette::ButtonText, QColor(0xf2f2f5));
+	palette.setColor(QPalette::ToolTipBase, QColor(0x2a2a33));
+	palette.setColor(QPalette::ToolTipText, QColor(0xf2f2f5));
+	palette.setColor(QPalette::Highlight, QColor(0x6c63ff));
+	palette.setColor(QPalette::HighlightedText, Qt::white);
+	palette.setColor(QPalette::Link, QColor(0x9d97ff));
+	for (const QPalette::ColorRole role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
+		palette.setColor(QPalette::Disabled, role, QColor(0x6b6b78));
+	}
+	QApplication::setPalette(palette);
+}
 
 } // namespace
 
@@ -30,6 +56,7 @@ void tf_app_create(void)
 	QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
 #endif
 	app = new QApplication(argc, argv);
+	setColours();
 #if defined(__linux__)
 	obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
 	obs_set_nix_platform_display(tf_native_display());
@@ -65,9 +92,24 @@ void tf_window_destroy(void)
 	window = nullptr;
 }
 
-void *tf_preview_handle(void)
+void tf_update(const char *json)
 {
-	return reinterpret_cast<void *>(window->preview->winId());
+	window->update(QString::fromUtf8(json));
+}
+
+void tf_update_levels(const char *json)
+{
+	window->updateLevels(QString::fromUtf8(json));
+}
+
+void tf_update_frontend(const tf_frontend_state *state)
+{
+	window->api->update(*state);
+}
+
+void *tf_preview_handle(int layout)
+{
+	return reinterpret_cast<void *>(window->previews[layout]->winId());
 }
 
 void *tf_native_display(void)
@@ -80,9 +122,9 @@ void *tf_native_display(void)
 	return nullptr;
 }
 
-void tf_preview_size(uint32_t *width, uint32_t *height)
+void tf_preview_size(int layout, uint32_t *width, uint32_t *height)
 {
-	const QSize size = window->preview->pixelSize();
+	const QSize size = window->previews[layout]->pixelSize();
 	*width = size.width();
 	*height = size.height();
 }
@@ -95,8 +137,9 @@ int tf_dock_count(void)
 int tf_app_run(int quit_after_ms)
 {
 	if (quit_after_ms > 0) {
-		QTimer::singleShot(quit_after_ms / 2, window, [] { window->selectScene(1); });
-		QTimer::singleShot(quit_after_ms, window, [] { window->close(); });
+		QTimer::singleShot(quit_after_ms / 2, window,
+				   [] { window->command(QStringLiteral(R"({"do":"addScene","name":"Test"})")); });
+		QTimer::singleShot(quit_after_ms, window, [] { QCoreApplication::quit(); });
 	}
 	return app->exec();
 }

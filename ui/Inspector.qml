@@ -1,0 +1,166 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+// The place and settings of the selected source.
+Section {
+    id: root
+
+    readonly property var item: Backend.selected
+    readonly property var formSource: Backend.form?.source ?? 0
+    readonly property string formName: item?.name ?? Backend.mixer.find(sound => sound.source === formSource)?.name ?? ""
+
+    title: formName
+    actions: IconButton {
+        iconName: "close"
+        help: "Close"
+        onClicked: {
+            Backend.run("selectItem", {
+                item: null
+            });
+        }
+    }
+
+    function setRect(side: string, value: real): void {
+        const rect = Object.assign({}, item.rect);
+        rect[side] = value;
+        Backend.run("setRect", {
+            item: item.id,
+            rect: rect
+        });
+    }
+
+    function setCrop(side: string, value: real): void {
+        const crop = Object.assign({}, item.crop);
+        crop[side] = Math.round(value);
+        Backend.run("setCrop", {
+            item: item.id,
+            crop: crop
+        });
+    }
+
+    ScrollView {
+        id: scroll
+
+        anchors.fill: parent
+        contentWidth: availableWidth
+        clip: true
+
+        ColumnLayout {
+            width: scroll.availableWidth - 10
+            spacing: 10
+
+            GridLayout {
+                visible: root.item !== null
+                enabled: !(root.item?.locked ?? true)
+                opacity: enabled ? 1 : 0.5
+                Layout.fillWidth: true
+                columns: 4
+                columnSpacing: 6
+                rowSpacing: 6
+
+                Repeater {
+                    model: [["Left", "x"], ["Top", "y"], ["Width", "width"], ["Height", "height"]]
+
+                    RowLayout {
+                        id: place
+
+                        required property var modelData
+
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+
+                        Caption {
+                            Layout.preferredWidth: 44
+                            text: place.modelData[0]
+                            quiet: true
+                        }
+
+                        NumberField {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 60
+                            number: root.item?.rect[place.modelData[1]] ?? 0
+                            minimum: place.modelData[1].length > 1 ? 16 : -100000
+                            Accessible.name: place.modelData[0]
+                            onEntered: number => root.setRect(place.modelData[1], number)
+                        }
+                    }
+                }
+
+                Caption {
+                    Layout.columnSpan: 4
+                    text: "Cut off (left, top, right, bottom)"
+                    quiet: true
+                }
+
+                Repeater {
+                    model: ["left", "top", "right", "bottom"]
+
+                    NumberField {
+                        required property string modelData
+
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 50
+                        number: root.item?.crop[modelData] ?? 0
+                        minimum: 0
+                        Accessible.name: "Cut off " + modelData
+                        onEntered: number => root.setCrop(modelData, number)
+                    }
+                }
+
+                RowLayout {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+
+                    Caption {
+                        Layout.preferredWidth: 44
+                        text: "Turn"
+                        quiet: true
+                    }
+
+                    NumberField {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 60
+                        number: root.item?.rotation ?? 0
+                        Accessible.name: "Turn in degrees"
+                        onEntered: number => Backend.run("setRotation", {
+                                item: root.item.id,
+                                degrees: number
+                            })
+                    }
+                }
+
+                TextButton {
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    text: "Fill"
+                    iconName: "fill"
+                    help: "Use the whole picture area"
+                    onClicked: Backend.run("fill", {
+                        item: root.item.id
+                    })
+                }
+            }
+
+            Rectangle {
+                visible: root.item !== null && Backend.form !== null
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Theme.line
+            }
+
+            Repeater {
+                model: Backend.form?.fields.length ?? 0
+
+                PropertyRow {
+                    required property int index
+
+                    Layout.fillWidth: true
+                    field: Backend.form?.fields[index] ?? Backend.noField
+                }
+            }
+        }
+    }
+}

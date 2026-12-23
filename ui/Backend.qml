@@ -1,0 +1,105 @@
+pragma Singleton
+
+import QtQuick
+
+// The link with Rust. `state` has the values of crates/app/src/state.rs, and
+// `run` sends the commands of crates/app/src/command.rs.
+QtObject {
+    id: root
+
+    property var scenes: []
+    property int scene: 0
+    property string layout: "horizontal"
+    property var items: []
+    property var selected: null
+    property var existing: []
+    property var mixer: []
+    property bool verticalEmpty: true
+    property bool horizontalEmpty: true
+    property bool canUndo: false
+    property bool canRedo: false
+    property var message: null
+    property var form: null
+    property var formValues: ({})
+    property var savedKeys: []
+    property var settings: ({
+            mode: "horizontal",
+            destinations: []
+        })
+    property var choices: []
+    property bool globalAudioFull: false
+    property string recordingFolder: ""
+    property var collections: []
+    property string collection: ""
+    property var profiles: []
+    property string profile: ""
+    property bool setupDone: true
+    property var outputs: []
+    property var statistics: ({})
+
+    property var levels: ({})
+    property bool started: false
+
+    readonly property var streams: outputs.filter(output => output.kind === "stream")
+    readonly property var recordings: outputs.filter(output => output.kind === "recording")
+    readonly property var replays: outputs.filter(output => output.kind === "replay")
+
+    // Stands in for a form row while the form changes.
+    readonly property var noField: ({
+            kind: "",
+            name: "",
+            label: "",
+            help: "",
+            enabled: false,
+            min: 0,
+            max: 0,
+            step: 1,
+            suffix: "",
+            options: [],
+            fields: []
+        })
+
+    property var whenPicked: null
+
+    signal command(string json)
+    signal previewPlaced(int layout, real x, real y, real width, real height, bool shown)
+    signal pickRequested(string mode, string filter, string current)
+
+    function run(name: string, values: var): void {
+        command(JSON.stringify(Object.assign({
+            do: name
+        }, values ?? {})));
+    }
+
+    // Opens a system dialog and calls `then` with the choice, unless the user
+    // cancels. `mode` is open, save, folder, colour or font.
+    function pick(mode: string, filter: string, current: string, then: var): void {
+        whenPicked = then;
+        pickRequested(mode, filter, current);
+    }
+
+    // The functions below are called by the bridge.
+
+    function start(): void {
+        started = true;
+    }
+
+    function receive(json: string): void {
+        const changes = JSON.parse(json);
+        for (const key in changes) {
+            root[key] = changes[key];
+        }
+    }
+
+    function receiveLevels(json: string): void {
+        levels = JSON.parse(json);
+    }
+
+    function picked(value: var): void {
+        const then = whenPicked;
+        whenPicked = null;
+        if (value && then) {
+            then(value);
+        }
+    }
+}

@@ -6,7 +6,7 @@ use std::{
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{Collection, Settings};
+use crate::{Collection, Preferences, Settings};
 
 const FORMAT: u32 = 1;
 
@@ -25,6 +25,12 @@ impl Stored for Collection {
 impl Stored for Settings {
     fn check(&mut self) -> bool {
         self.validate().is_ok()
+    }
+}
+
+impl Stored for Preferences {
+    fn check(&mut self) -> bool {
+        true
     }
 }
 
@@ -78,6 +84,34 @@ pub fn save<T: Stored>(path: &Path, value: &T) -> Result<(), StoreError> {
     write().map_err(|error| StoreError::Io(path.into(), error))
 }
 
+/// The file for a name that the user chose, or `None` if some system does not
+/// allow it as a file name.
+pub fn named_file(folder: &Path, name: &str) -> Option<PathBuf> {
+    let forbidden = |c: char| c.is_control() || r#"/\:*?"<>|"#.contains(c);
+    let usable = !name.is_empty()
+        && name.len() <= 100
+        && name.trim() == name
+        && !name.starts_with('.')
+        && !name.ends_with('.')
+        && !name.contains(forbidden);
+    usable.then(|| folder.join(format!("{name}.json")))
+}
+
+/// The names of the files in a folder, sorted.
+pub fn file_names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            let name = path.file_stem()?.to_str()?;
+            (path.extension()? == "json").then(|| name.to_owned())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
 #[derive(Debug)]
 pub enum StoreError {
     Io(PathBuf, io::Error),
@@ -110,6 +144,18 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("twinframe-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         folder
+    }
+
+    #[test]
+    fn names_are_safe_for_files() {
+        let folder = Path::new("f");
+        let file = named_file(folder, "Friday show").unwrap();
+        assert_eq!(file, folder.join("Friday show.json"));
+        for name in [
+            "", "../up", "a/b", "a\\b", "C:", ".hidden", "end.", " space",
+        ] {
+            assert_eq!(named_file(folder, name), None, "{name}");
+        }
     }
 
     #[test]

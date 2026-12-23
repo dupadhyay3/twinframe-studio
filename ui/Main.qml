@@ -1,59 +1,206 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
 
-// M0 prototype panel: proves that Qt Quick runs beside the libobs preview and
-// plugin docks, and that its buttons reach Rust.
 Rectangle {
     id: root
 
-    property int currentScene: 0
+    // The bridge connects to this.
+    readonly property QtObject backend: Backend
+    // The page over the main screen, or null.
+    property Component page: null
+    property var question: ({})
+    readonly property bool showInspector: Backend.selected !== null || Backend.form !== null
+    readonly property bool isNarrow: width < 1100
 
-    signal sceneChosen(int index)
+    function ask(title: string, text: string, action: string, then: var): void {
+        question = {
+            title: title,
+            text: text,
+            action: action,
+            then: then
+        };
+        page = confirmPage;
+    }
 
-    color: "#202024"
+    color: Theme.window
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 12
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
 
-        Repeater {
-            model: ["Scene 1", "Scene 2"]
+        TopBar {
+            Layout.fillWidth: true
+            onSettingsRequested: root.page = settingsPage
+            onConfirmEndRequested: root.ask("End the stream?", "Your viewers will see that the stream has ended.", "End stream", () => Backend.run("endLive"))
+        }
 
-            Rectangle {
-                id: button
+        Rectangle {
+            Layout.fillWidth: true
+            visible: Backend.message !== null
+            implicitHeight: message.implicitHeight + 16
+            color: Backend.message?.isError ? Qt.darker(Theme.live, 2) : Theme.control
 
-                required property int index
-                required property string modelData
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 8
 
-                function choose() {
-                    root.sceneChosen(index);
+                Caption {
+                    id: message
+
+                    Layout.fillWidth: true
+                    text: Backend.message?.text ?? ""
+                    wrapMode: Text.Wrap
+                    Accessible.role: Accessible.AlertMessage
+                    Accessible.name: text
                 }
 
-                width: 160
-                height: 48
-                radius: 8
-                color: root.currentScene === index ? "#5b5bd6" : "#34343a"
-                border.width: activeFocus ? 2 : 0
-                border.color: "white"
-                activeFocusOnTab: true
-                Accessible.role: Accessible.Button
-                Accessible.name: modelData
-                Accessible.onPressAction: choose()
-                Keys.onSpacePressed: choose()
-                Keys.onReturnPressed: choose()
-
-                Text {
-                    anchors.centerIn: parent
-                    text: button.modelData
-                    color: "white"
-                    font.pixelSize: 16
-                }
-
-                TapHandler {
-                    onTapped: button.choose()
+                IconButton {
+                    iconName: "close"
+                    help: "Hide this message"
+                    onClicked: Backend.run("dismissMessage")
                 }
             }
+
+            Timer {
+                running: Backend.message !== null && !Backend.message.isError
+                interval: 6000
+                onTriggered: Backend.run("dismissMessage")
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: Theme.gap
+                spacing: Theme.gap
+                enabled: root.page === null
+
+                ColumnLayout {
+                    Layout.preferredWidth: root.isNarrow ? 200 : 240
+                    Layout.maximumWidth: Layout.preferredWidth
+                    Layout.fillHeight: true
+                    spacing: Theme.gap
+
+                    ScenesPanel {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: 2
+                        onRemoveRequested: scene => root.ask("Delete the scene?", "This deletes \"" + scene.name + "\" with both layouts. You can undo it.", "Delete", () => Backend.run("removeScene", {
+                                    scene: scene.id
+                                }))
+                    }
+
+                    SourcesPanel {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: 3
+                        onAddRequested: root.page = addSourcePage
+                        onCreateVerticalRequested: root.ask("Replace the vertical layout?", "The vertical layout is made again from the horizontal one. You can undo it.", "Replace", () => Backend.run("createVertical", {
+                                replace: true
+                            }))
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: Theme.gap
+
+                    PreviewArea {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        covered: root.page !== null
+                    }
+
+                    Mixer {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(220, 48 + 40 * Math.max(2, Backend.mixer.length))
+                        onAddRequested: root.page = addSoundPage
+                    }
+                }
+
+                Inspector {
+                    visible: root.showInspector
+                    Layout.preferredWidth: root.isNarrow ? 260 : 300
+                    Layout.maximumWidth: Layout.preferredWidth
+                    Layout.fillHeight: true
+                }
+            }
+
+            Loader {
+                anchors.fill: parent
+                focus: active
+                active: root.page !== null
+                sourceComponent: root.page
+                onLoaded: (item as FocusScope).forceActiveFocus()
+            }
+        }
+
+        StatusBar {
+            Layout.fillWidth: true
+        }
+    }
+
+    Connections {
+        target: Backend
+
+        function onStartedChanged(): void {
+            if (!Backend.setupDone) {
+                root.page = setupPage;
+            }
+        }
+    }
+
+    Component {
+        id: addSourcePage
+
+        AddSourcePage {
+            onClosed: root.page = null
+        }
+    }
+
+    Component {
+        id: addSoundPage
+
+        AddSourcePage {
+            forEveryScene: true
+            onClosed: root.page = null
+        }
+    }
+
+    Component {
+        id: settingsPage
+
+        SettingsPage {
+            onClosed: root.page = null
+            onSetupRequested: root.page = setupPage
+        }
+    }
+
+    Component {
+        id: setupPage
+
+        SetupPage {
+            onClosed: root.page = null
+            onSettingsRequested: root.page = settingsPage
+        }
+    }
+
+    Component {
+        id: confirmPage
+
+        ConfirmPage {
+            title: root.question.title
+            question: root.question.text
+            action: root.question.action
+            onClosed: root.page = null
+            onConfirmed: root.question.then()
         }
     }
 }

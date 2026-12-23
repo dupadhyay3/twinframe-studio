@@ -378,6 +378,52 @@ impl Collection {
         self.add_item(scene, layout.other(), source)
     }
 
+    /// Fills the vertical layout with the sources of the horizontal one, linked
+    /// and stacked from top to bottom (ORI-06). `is_background` tells which
+    /// sources fill the canvas, and `goes_first` which ones go to the top.
+    ///
+    /// Unless `replace` is set, a vertical layout with items stays (EDT-08).
+    pub fn create_vertical(
+        &mut self,
+        scene: SceneId,
+        replace: bool,
+        is_background: impl Fn(&Item, &Source) -> bool,
+        goes_first: impl Fn(&Source) -> bool,
+    ) -> Result<(), ModelError> {
+        let current = self.scene(scene)?;
+        if !replace && !current.vertical.items.is_empty() {
+            return Err(ModelError::NotEmpty);
+        }
+        let mut items: Vec<Item> = current.horizontal.items.clone();
+        let stacks =
+            |item: &Item| item.visible && !is_background(item, &self.sources[&item.source]);
+        let mut stacked: Vec<ItemId> = items.iter().filter(|i| stacks(i)).map(|i| i.id).collect();
+        let source_of = |id: ItemId| {
+            let item = items.iter().find(|item| item.id == id);
+            &self.sources[&item.expect("taken from this list").source]
+        };
+        stacked.sort_by_key(|&id| !goes_first(source_of(id)));
+
+        let full = Rect::full(Layout::Vertical);
+        let height = full.height / stacked.len().max(1) as f32;
+        for item in &mut items {
+            let slot = stacked.iter().position(|&id| id == item.id);
+            item.rect = slot.map_or(full, |slot| Rect {
+                y: slot as f32 * height,
+                height,
+                ..full
+            });
+            item.rotation = 0.0;
+            item.locked = false;
+        }
+        for item in &mut items {
+            item.id = ItemId(self.new_id());
+        }
+        self.scene_mut(scene)?.vertical.items = items;
+        self.drop_unused_sources();
+        Ok(())
+    }
+
     /// Gives an item its own copy of the source, so that its settings no
     /// longer follow the other layout (EDT-10).
     pub fn unlink(&mut self, scene: SceneId, item: ItemId) -> Result<SourceId, ModelError> {
@@ -631,6 +677,7 @@ pub enum ModelError {
     NoSource,
     NoItem,
     LastScene,
+    NotEmpty,
     TooManyGlobalAudio,
     Locked,
     AlreadyLinked,
@@ -645,6 +692,7 @@ impl fmt::Display for ModelError {
             Self::NoScene => "That scene no longer exists.",
             Self::NoSource | Self::NoItem => "That source no longer exists.",
             Self::TooManyGlobalAudio => "Up to 6 sounds can play in every scene.",
+            Self::NotEmpty => "The vertical layout already has sources.",
             Self::LastScene => "You need at least one scene.",
             Self::Locked => "This source is locked. Unlock it to change it.",
             Self::AlreadyLinked => "This source is already in both layouts.",
@@ -803,6 +851,33 @@ mod tests {
         assert!(collection.set_rotation(scene, item, f32::INFINITY).is_err());
         assert!(collection.add_item(scene, Vertical, SourceId(99)).is_err());
         assert_eq!(collection, before);
+    }
+
+    #[test]
+    fn vertical_is_made_from_horizontal() {
+        let (mut collection, scene, _) = with_camera();
+        for name in ["Game", "Background"] {
+            collection
+                .add_source(scene, Horizontal, name, "image_source", Map::new())
+                .unwrap();
+        }
+        let make = |collection: &mut Collection, replace| {
+            collection.create_vertical(
+                scene,
+                replace,
+                |_, source| source.name == "Background",
+                |source| source.name == "Game",
+            )
+        };
+        make(&mut collection, false).unwrap();
+        let vertical = &collection.current().vertical.items;
+        let rects: Vec<_> = vertical.iter().map(|i| (i.rect.y, i.rect.height)).collect();
+        assert_eq!(rects, [(960.0, 960.0), (0.0, 960.0), (0.0, 1920.0)]);
+        assert!(collection.current().is_linked(vertical[0].source));
+
+        assert_eq!(make(&mut collection, false), Err(ModelError::NotEmpty));
+        make(&mut collection, true).unwrap();
+        assert_eq!(collection.current().vertical.items.len(), 3);
     }
 
     #[test]

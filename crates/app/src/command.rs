@@ -1,0 +1,188 @@
+use std::path::PathBuf;
+
+use serde::Deserialize;
+use serde_json::Value;
+use twinframe_core::{Crop, ItemId, Layout, Move, Rect, SceneId, Settings, SourceId};
+
+/// What the interface can ask for. `ui/Backend.qml` sends these as JSON.
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "do",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Command {
+    SelectScene {
+        scene: SceneId,
+    },
+    /// Shows the scene at a position in the list, for tests.
+    SelectSceneAt {
+        index: usize,
+    },
+    AddScene {
+        name: String,
+    },
+    RenameScene {
+        scene: SceneId,
+        name: String,
+    },
+    RemoveScene {
+        scene: SceneId,
+    },
+
+    EditLayout {
+        layout: Layout,
+    },
+    SelectItem {
+        item: Option<ItemId>,
+    },
+    AddSource {
+        kind: String,
+        label: String,
+        /// Whether it also goes into the other layout.
+        link: bool,
+    },
+    AddExisting {
+        source: SourceId,
+    },
+    RemoveItem {
+        item: ItemId,
+    },
+    RemoveSelected,
+    Link {
+        item: ItemId,
+    },
+    Unlink {
+        item: ItemId,
+    },
+    SetVisible {
+        item: ItemId,
+        on: bool,
+    },
+    SetLocked {
+        item: ItemId,
+        on: bool,
+    },
+    Reorder {
+        item: ItemId,
+        to: Move,
+    },
+    SetRect {
+        item: ItemId,
+        rect: Rect,
+    },
+    SetCrop {
+        item: ItemId,
+        crop: Crop,
+    },
+    SetRotation {
+        item: ItemId,
+        degrees: f32,
+    },
+    Fill {
+        item: ItemId,
+    },
+    Nudge {
+        dx: f32,
+        dy: f32,
+    },
+    CreateVertical {
+        replace: bool,
+    },
+    RenameSource {
+        source: SourceId,
+        name: String,
+    },
+
+    OpenForm {
+        source: SourceId,
+    },
+    CloseForm,
+    SetField {
+        name: String,
+        value: Value,
+    },
+    PressField {
+        name: String,
+    },
+
+    AddGlobalAudio {
+        kind: String,
+        label: String,
+    },
+    RemoveGlobalAudio {
+        source: SourceId,
+    },
+    SetVolume {
+        source: SourceId,
+        volume: f32,
+    },
+    SetMuted {
+        source: SourceId,
+        on: bool,
+    },
+
+    Undo,
+    Redo,
+
+    GoLive,
+    EndLive,
+    StartStream {
+        destination: u64,
+    },
+    StopStream {
+        destination: u64,
+    },
+    StartRecording,
+    StopRecording,
+    StartReplay,
+    StopReplay,
+    SaveReplay,
+
+    SaveSettings {
+        settings: Settings,
+        /// New stream keys, each with its destination.
+        keys: Vec<(u64, String)>,
+    },
+    SetRecordingFolder {
+        folder: PathBuf,
+    },
+    FinishSetup,
+
+    OpenCollection {
+        name: String,
+    },
+    OpenProfile {
+        name: String,
+    },
+
+    DismissMessage,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_the_interface_sends() {
+        let command = |text| serde_json::from_str::<Command>(text);
+        assert!(matches!(
+            command(r#"{"do":"editLayout","layout":"vertical"}"#),
+            Ok(Command::EditLayout {
+                layout: Layout::Vertical
+            })
+        ));
+        assert!(matches!(
+            command(r#"{"do":"startStream","destination":7}"#),
+            Ok(Command::StartStream { destination: 7 })
+        ));
+        let save = r#"{"do":"saveSettings","settings":{"fps":30},"keys":[[7,"k"]]}"#;
+        assert!(matches!(
+            command(save),
+            Ok(Command::SaveSettings { settings, keys })
+                if settings.fps == 30 && keys == [(7, "k".into())]
+        ));
+        assert!(command(r#"{"do":"other"}"#).is_err());
+    }
+}

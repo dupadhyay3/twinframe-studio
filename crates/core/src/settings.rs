@@ -128,6 +128,8 @@ pub struct Settings {
     pub destinations: Vec<Destination>,
     /// `None` means the user's video folder.
     pub recording_folder: Option<PathBuf>,
+    /// The length of the replay in seconds. Zero turns it off (OUT-05).
+    pub replay_seconds: u32,
 }
 
 impl Default for Settings {
@@ -141,6 +143,7 @@ impl Default for Settings {
             vertical: OutputSettings::default(),
             destinations: Vec::new(),
             recording_folder: None,
+            replay_seconds: 0,
         }
     }
 }
@@ -170,6 +173,9 @@ impl Settings {
         if !(64..=320).contains(&self.audio_bitrate_kbps) {
             return Err(SettingsError::AudioBitrate);
         }
+        if self.replay_seconds > 600 {
+            return Err(SettingsError::Replay);
+        }
         for destination in &self.destinations {
             let server = destination.server();
             if !(server.starts_with("rtmp://") || server.starts_with("rtmps://")) {
@@ -189,6 +195,26 @@ impl Settings {
     }
 }
 
+/// What the app remembers that belongs to no profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub collection: String,
+    pub profile: String,
+    /// Whether the first-run setup was finished or skipped (UX-01).
+    pub setup_done: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            collection: "Default".into(),
+            profile: "Default".into(),
+            setup_done: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsError {
     FrameRate,
@@ -196,6 +222,7 @@ pub enum SettingsError {
     Quality,
     VideoBitrate,
     Server,
+    Replay,
 }
 
 impl fmt::Display for SettingsError {
@@ -205,6 +232,7 @@ impl fmt::Display for SettingsError {
             Self::AudioBitrate => "Choose an audio bitrate from 64 to 320 kbps.",
             Self::Quality => "Choose 1080p, 720p or 480p.",
             Self::VideoBitrate => "Choose a video bitrate from 500 to 51000 kbps.",
+            Self::Replay => "Choose a replay of up to 10 minutes.",
             Self::Server => "Enter a server address that starts with rtmp:// or rtmps://.",
         })
     }

@@ -1,0 +1,49 @@
+pragma Singleton
+
+import QtQuick
+
+// Shared colours, sizes and icons (UI-09). bridge.cpp has the same colours for
+// Qt Widgets.
+QtObject {
+    readonly property color window: "#17171c"
+    readonly property color panel: "#1f1f26"
+    readonly property color control: "#2a2a33"
+    readonly property color controlHover: "#363641"
+    readonly property color line: "#33333d"
+    readonly property color text: "#f2f2f5"
+    readonly property color quiet: "#a3a3b2"
+    readonly property color accent: "#6c63ff"
+    readonly property color live: "#e5334b"
+    readonly property color good: "#35c47c"
+    readonly property color warning: "#f0b13c"
+
+    readonly property int gap: 8
+    readonly property int radius: 6
+    readonly property int controlHeight: 32
+    readonly property int small: 12
+    readonly property int normal: 13
+    readonly property int large: 16
+    readonly property int title: 22
+
+    // Drawn in a 24x24 box with a 2 pixel line.
+    readonly property var icons: ({
+            add: "M12 5V19M5 12H19",
+            remove: "M5 7H19M10 7V4H14V7M7 7L8 20H16L17 7",
+            up: "M6 15L12 9L18 15",
+            down: "M6 9L12 15L18 9",
+            visible: "M2 12C6 5 18 5 22 12C18 19 6 19 2 12ZM9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12",
+            hidden: "M2 12C6 5 18 5 22 12C18 19 6 19 2 12ZM4 20L20 4",
+            locked: "M6 11H18V20H6ZM8 11V8A4 4 0 0 1 16 8V11",
+            unlocked: "M6 11H18V20H6ZM8 11V8A4 4 0 0 1 15.5 6",
+            linked: "M9 15L15 9M11 7L13 5A4 4 0 0 1 19 11L17 13M13 17L11 19A4 4 0 0 1 5 13L7 11",
+            unlinked: "M11 7L13 5A4 4 0 0 1 19 11L17 13M13 17L11 19A4 4 0 0 1 5 13L7 11M4 4L20 20",
+            sound: "M4 9H8L13 5V19L8 15H4ZM16 9A4 4 0 0 1 16 15",
+            muted: "M4 9H8L13 5V19L8 15H4ZM16 9L21 15M21 9L16 15",
+            settings: "M4 7H13M17 7H20M4 17H7M11 17H20M13 7A2 2 0 1 0 17 7A2 2 0 1 0 13 7M7 17A2 2 0 1 0 11 17A2 2 0 1 0 7 17",
+            check: "M5 13L10 18L19 7",
+            close: "M6 6L18 18M18 6L6 18",
+            fill: "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15",
+            replay: "M5 12A7 7 0 1 0 8 6.3M8 2V7H13",
+            edit: "M5 19L6 15L16 5L19 8L9 18Z"
+        })
+}

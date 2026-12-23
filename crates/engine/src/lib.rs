@@ -61,6 +61,11 @@ impl Engine {
         self.scenes.apply(&self.core, &self.canvases, model);
     }
 
+    /// Removes every scene and source, before another collection is applied.
+    pub fn clear(&mut self) {
+        self.scenes.clear(&self.core, &self.canvases);
+    }
+
     /// Uses the frame rate and quality of the settings. While something is live
     /// or recording, changes wait until everything has stopped.
     ///
@@ -165,6 +170,10 @@ impl Engine {
         self.outputs.poll()
     }
 
+    pub fn any_running(&self) -> bool {
+        self.outputs.any_running()
+    }
+
     pub fn output_status(&self) -> impl Iterator<Item = OutputStatus> + '_ {
         self.outputs.status()
     }
@@ -172,11 +181,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        self.core
-            .show_together(&[(&self.canvases[0], None), (&self.canvases[1], None)]);
-        for channel in 1..=Collection::MAX_GLOBAL_AUDIO as u32 {
-            self.core.set_global_audio(channel, None);
-        }
+        self.clear();
     }
 }
 
