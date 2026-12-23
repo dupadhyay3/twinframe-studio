@@ -1,5 +1,6 @@
 #include "bridge.h"
 #include "main-window.hpp"
+#include "plugin-style.hpp"
 
 #include <obs.h>
 
@@ -7,7 +8,6 @@
 #include <QMessageBox>
 #include <QPalette>
 #include <QQuickWindow>
-#include <QStyleFactory>
 #include <QStyleHints>
 #include <QThread>
 #include <QTimer>
@@ -92,7 +92,7 @@ void tf_app_create(void)
 	// A web page needs a window of the system. The interface beside it does not.
 	QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 	app = new QApplication(argc, argv);
-	QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+	QApplication::setStyle(new PluginStyle);
 	QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, app, setColours);
 	setColours();
 #if defined(__linux__)
@@ -112,10 +112,10 @@ void tf_app_destroy(void)
 	app = nullptr;
 }
 
-bool tf_window_create(const char *qml_path, bool safe_mode)
+bool tf_window_create(const char *qml_path, bool safe_mode, const char *plugin_folder, const char *profile)
 {
 	obs_set_ui_task_handler(runTask);
-	window = new MainWindow(QString::fromUtf8(qml_path), safe_mode);
+	window = new MainWindow(QString::fromUtf8(qml_path), safe_mode, plugin_folder, profile);
 	return window->qmlLoaded();
 }
 
@@ -136,6 +136,7 @@ void tf_set_look(int newTheme, int textPercent)
 	QFont font = QApplication::font();
 	font.setPointSizeF(normalSize * textPercent / 100);
 	QApplication::setFont(font);
+	window->api->on_event(OBS_FRONTEND_EVENT_THEME_CHANGED);
 }
 
 void tf_window_restore(const char *state)
@@ -177,6 +178,18 @@ void tf_update(const char *json)
 void tf_update_levels(const char *json)
 {
 	window->updateLevels(QString::fromUtf8(json));
+}
+
+void tf_load_plugin_data(const char *json)
+{
+	window->api->loadPluginData(json);
+}
+
+const char *tf_save_plugin_data(const char *json)
+{
+	static QByteArray data;
+	data = window->api->savePluginData(json);
+	return data.constData();
 }
 
 void tf_update_frontend(const tf_frontend_state *state)

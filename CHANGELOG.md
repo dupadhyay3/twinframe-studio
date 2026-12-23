@@ -58,6 +58,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A virtual camera on Windows that shows either layout in calls and other programs, under Streams and recordings, by shortcut or by remote control (VID-06). The installer sets it up; other programs list it as "OBS Virtual Camera".
 - The app looks for a new version on GitHub at each start and shows a link in the bar at the bottom. Settings can turn this off or look at once (UX-12).
 - Chats and other web pages in docks beside the scenes, on Windows and macOS: Twitch, Kick or any address, in the Docks menu (UX-05).
+- Lua and Python scripts of OBS Studio, in Tools, Scripts. Windows and macOS need an installed Python for the Python ones (UX-09, PLG-12).
+- Plugins and scripts keep their settings: with each scene collection, with each profile and for the app. An imported OBS scene collection brings its scripts and plugin settings (PLG-02, UX-04).
+- Plugins can read and change the transition, and find the last recording and replay (PLG-02).
 
 ### Changed
 
@@ -93,3 +96,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Tooltips have the colours of the window (UI-09).
 - The Windows installer and uninstaller remove all files of the earlier version (PLT-05).
 - A compressor that makes one sound quieter while another plays keeps working when you rename the other source (AUD-09).
+- Windows of plugins, such as WebSocket Server Settings, show their texts and the icons of their buttons (PLG-10).

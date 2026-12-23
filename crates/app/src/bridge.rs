@@ -11,6 +11,7 @@ use std::{
 
 use obs::NativeWindow;
 use obs_sys::{obs_output_t, obs_source_t};
+use serde_json::{Map, Value};
 use twinframe_core::{Layout, Look, Point, Theme, WebPage};
 
 use crate::app::Mouse;
@@ -39,6 +40,8 @@ struct RawFrontendState {
     replay: *mut obs_output_t,
     camera: *mut obs_output_t,
     recording_folder: *const c_char,
+    transition: *const c_char,
+    transition_ms: c_int,
     collections: *const *const c_char,
     collection: *const c_char,
     profiles: *const *const c_char,
@@ -59,7 +62,14 @@ unsafe extern "C" {
     fn tf_app_create();
     fn tf_show_error(text: *const c_char);
     fn tf_app_destroy();
-    fn tf_window_create(qml_path: *const c_char, safe_mode: bool) -> bool;
+    fn tf_window_create(
+        qml_path: *const c_char,
+        safe_mode: bool,
+        plugin_folder: *const c_char,
+        profile: *const c_char,
+    ) -> bool;
+    fn tf_load_plugin_data(json: *const c_char);
+    fn tf_save_plugin_data(json: *const c_char) -> *const c_char;
     fn tf_window_show(handlers: *const RawHandlers);
     fn tf_set_look(theme: c_int, text_percent: c_int);
     fn tf_window_restore(state: *const c_char);
@@ -100,6 +110,8 @@ pub fn log(is_error: bool, text: &str) {
 pub trait Handlers {
     /// A command from the interface or a plugin, as JSON.
     fn command(&self, json: &str);
+    /// The window has closed. Plugins still run.
+    fn closing(&self);
     /// Runs about 30 times a second.
     fn tick(&self);
     /// A preview has a new size, in physical pixels.
@@ -123,6 +135,8 @@ pub struct Frontend {
     pub replay: *mut obs_output_t,
     pub camera: *mut obs_output_t,
     pub recording_folder: String,
+    pub transition: String,
+    pub transition_ms: u32,
     pub collections: Vec<String>,
     pub collection: String,
     pub profiles: Vec<String>,
@@ -157,12 +171,22 @@ impl QtApp {
         unsafe { tf_show_error(text.as_ptr()) }
     }
 
-    /// Creates the main window and the OBS frontend API for plugins. Returns
-    /// `None` if the QML file does not load.
-    pub fn create_window(&self, qml: &Path, safe_mode: bool) -> Option<Window<'_>> {
+    /// Creates the main window and the OBS frontend API for plugins, which keep
+    /// their settings in `plugin_folder`. Returns `None` if the QML file does not
+    /// load.
+    pub fn create_window(
+        &self,
+        qml: &Path,
+        safe_mode: bool,
+        plugin_folder: &Path,
+        profile: &str,
+    ) -> Option<Window<'_>> {
         let qml = CString::new(qml.to_str()?).ok()?;
-        // SAFETY: Qt is running and the path outlives the call.
-        let loaded = unsafe { tf_window_create(qml.as_ptr(), safe_mode) };
+        let folder = CString::new(plugin_folder.to_str()?).ok()?;
+        let profile = c_text(profile);
+        // SAFETY: Qt is running and the texts outlive the call.
+        let loaded =
+            unsafe { tf_window_create(qml.as_ptr(), safe_mode, folder.as_ptr(), profile.as_ptr()) };
         // Also destroys the window when the QML failed.
         let window = Window { _app: PhantomData };
         loaded.then_some(window)
@@ -267,6 +291,26 @@ impl Window<'_> {
         unsafe { tf_update_levels(json.as_ptr()) }
     }
 
+    /// Gives plugins what they kept with a scene collection. Call this before
+    /// creating its sources.
+    pub fn load_plugin_data(&self, data: &Map<String, Value>) {
+        let json = c_text(&Value::Object(data.clone()).to_string());
+        // SAFETY: the window exists and copies the text.
+        unsafe { tf_load_plugin_data(json.as_ptr()) }
+    }
+
+    /// This data with what plugins want to keep now. `None` if a plugin gave
+    /// something that is no JSON.
+    pub fn save_plugin_data(&self, data: &Map<String, Value>) -> Option<Map<String, Value>> {
+        let json = c_text(&Value::Object(data.clone()).to_string());
+        // SAFETY: the window exists, and the result is valid until the next call.
+        let json = unsafe {
+            let json = tf_save_plugin_data(json.as_ptr());
+            CStr::from_ptr(json).to_string_lossy()
+        };
+        serde_json::from_str(&json).ok()
+    }
+
     /// Tells plugins what changed.
     ///
     /// # Safety
@@ -285,6 +329,7 @@ impl Window<'_> {
         );
         let folder = c_text(&state.recording_folder);
         let (collection, profile) = (c_text(&state.collection), c_text(&state.profile));
+        let transition = c_text(&state.transition);
         let raw = RawFrontendState {
             scenes: state.scenes.as_ptr(),
             scene_count: state.scenes.len(),
@@ -297,6 +342,8 @@ impl Window<'_> {
             replay: state.replay,
             camera: state.camera,
             recording_folder: folder.as_ptr(),
+            transition: transition.as_ptr(),
+            transition_ms: state.transition_ms.cast_signed(),
             collections: collections.0.as_ptr(),
             collection: collection.as_ptr(),
             profiles: profiles.0.as_ptr(),
@@ -329,6 +376,7 @@ impl Window<'_> {
         unsafe {
             tf_window_show(&raw);
             tf_app_run(quit_after_ms.map_or(0, c_int::from));
+            handlers.closing();
             tf_window_close();
         }
     }

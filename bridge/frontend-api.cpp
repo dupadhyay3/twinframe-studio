@@ -1,9 +1,14 @@
 #include "frontend-api.hpp"
 
+#include <util/platform.h>
+
 #include <QAction>
+#include <QCoreApplication>
 #include <QDockWidget>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPalette>
+#include <QWidget>
 
 #include <algorithm>
 
@@ -31,25 +36,201 @@ template<typename List> void runSaveCallbacks(List list, obs_data_t *settings, b
 	}
 }
 
+config_t *openConfig(const std::string &folder, const char *name)
+{
+	config_t *config = nullptr;
+	os_mkdirs(folder.c_str());
+	if (config_open(&config, (folder + "/" + name).c_str(), CONFIG_OPEN_ALWAYS) != CONFIG_SUCCESS) {
+		blog(LOG_ERROR, "the settings of plugins could not be opened");
+		config_open_string(&config, "");
+	}
+	return config;
+}
+
+void closeConfig(config_t *config)
+{
+	if (config_num_sections(config) > 0) {
+		config_save_safe(config, "tmp", nullptr);
+	}
+	config_close(config);
+}
+
 } // namespace
 
-FrontendApi::FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, Command command)
+QString PluginTranslator::translate(const char *, const char *text, const char *, int) const
+{
+	// As in OBS, a key has no spaces.
+	const QByteArray key = QByteArray(text).replace(' ', "");
+	for (const obs_frontend_translate_ui_cb plugin : plugins) {
+		const char *found = nullptr;
+		if (plugin(key.constData(), &found)) {
+			return QString::fromUtf8(found);
+		}
+	}
+	return QString::fromUtf8(common(key.constData()));
+}
+
+const char *PluginTranslator::common(const char *key) const
+{
+	const char *found = nullptr;
+	return text_lookup_getstr(texts, key, &found) ? found : nullptr;
+}
+
+FrontendApi::FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, const char *folder,
+			 const char *profile, const char *texts, Command command)
 	: window(window),
 	  docks(docks),
 	  tools(tools),
 	  command(std::move(command)),
-	  safeMode(safeMode)
+	  safeMode(safeMode),
+	  folder(folder)
 {
-	config_open_string(&profileConfig, "");
-	config_open_string(&appConfig, "");
-	config_open_string(&userConfig, "");
+	profileConfig = profileConfigOf(profile);
+	appConfig = openConfig(folder, "global.ini");
+	userConfig = openConfig(folder, "user.ini");
+	translator.texts = text_lookup_create(texts);
+	QCoreApplication::installTranslator(&translator);
 }
 
 FrontendApi::~FrontendApi()
 {
-	config_close(profileConfig);
-	config_close(appConfig);
-	config_close(userConfig);
+	for (const auto &[name, config] : profileConfigs) {
+		closeConfig(config);
+	}
+	closeConfig(appConfig);
+	closeConfig(userConfig);
+}
+
+config_t *FrontendApi::profileConfigOf(const std::string &name)
+{
+	config_t *&config = profileConfigs[name];
+	if (!config) {
+		config = openConfig(profileFolder(name), "basic.ini");
+	}
+	return config;
+}
+
+char *FrontendApi::obs_frontend_get_current_profile_path()
+{
+	const std::lock_guard lock(mutex);
+	return bstrdup(profileFolder(profile).c_str());
+}
+
+void FrontendApi::loadPluginData(const char *json)
+{
+	if (!collection.empty()) {
+		on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING);
+		on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
+	}
+	pluginData = obs_data_create_from_json(json);
+	on_preload(pluginData);
+}
+
+QByteArray FrontendApi::savePluginData(const char *json)
+{
+	const OBSDataAutoRelease data = obs_data_create_from_json(json);
+	on_save(data);
+	return obs_data_get_json(data);
+}
+
+void FrontendApi::findTransitions()
+{
+	constexpr uint32_t hidden = OBS_SOURCE_CAP_DISABLED | OBS_SOURCE_CAP_OBSOLETE | OBS_SOURCE_DEPRECATED;
+	const char *kind = nullptr;
+	for (size_t i = 0; obs_enum_transition_types(i, &kind); i++) {
+		if (!(obs_get_source_output_flags(kind) & hidden)) {
+			const OBSSourceAutoRelease source =
+				obs_source_create_private(kind, obs_source_get_display_name(kind), nullptr);
+			transitions.emplace_back(source.Get());
+		}
+	}
+}
+
+size_t FrontendApi::transition() const
+{
+	const auto found = std::find_if(transitions.begin(), transitions.end(), [this](const OBSSource &source) {
+		return obs_source_get_id(source) == transitionKind;
+	});
+	return std::distance(transitions.begin(), found);
+}
+
+void FrontendApi::obs_frontend_get_transitions(obs_frontend_source_list *sources)
+{
+	const std::lock_guard lock(mutex);
+	for (const OBSSource &transition : transitions) {
+		if (obs_source_t *source = obs_source_get_ref(transition)) {
+			da_push_back(sources->sources, &source);
+		}
+	}
+}
+
+obs_source_t *FrontendApi::obs_frontend_get_current_transition()
+{
+	const std::lock_guard lock(mutex);
+	const size_t index = transition();
+	return index < transitions.size() ? obs_source_get_ref(transitions[index]) : nullptr;
+}
+
+void FrontendApi::obs_frontend_set_current_transition(obs_source_t *transition)
+{
+	if (transition) {
+		sendTransition(obs_source_get_id(transition), transitionDuration);
+	}
+}
+
+void FrontendApi::obs_frontend_set_transition_duration(int duration)
+{
+	std::string kind;
+	{
+		const std::lock_guard lock(mutex);
+		kind = transitionKind;
+	}
+	sendTransition(kind, duration);
+}
+
+void FrontendApi::sendTransition(const std::string &kind, int duration)
+{
+	const QJsonObject message{{QStringLiteral("do"), QStringLiteral("setTransition")},
+				  {QStringLiteral("kind"), QString::fromStdString(kind)},
+				  {QStringLiteral("durationMs"), duration}};
+	command(QJsonDocument(message).toJson(QJsonDocument::Compact));
+}
+
+void FrontendApi::replaySaved(void *data, calldata_t *)
+{
+	auto *api = static_cast<FrontendApi *>(data);
+	const OBSOutputAutoRelease output = api->get(api->replay);
+	if (!output) {
+		return;
+	}
+	calldata_t result = {};
+	proc_handler_call(obs_output_get_proc_handler(output), "get_last_replay", &result);
+	const char *path = calldata_string(&result, "path");
+	{
+		const std::lock_guard lock(api->mutex);
+		api->lastReplay = path ? path : "";
+	}
+	calldata_free(&result);
+	QMetaObject::invokeMethod(
+		api->window, [api] { api->on_event(OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED); }, Qt::QueuedConnection);
+}
+
+const char *FrontendApi::obs_frontend_get_locale_string(const char *key)
+{
+	const char *text = translator.common(key);
+	return text ? text : key;
+}
+
+void FrontendApi::obs_frontend_push_ui_translation(obs_frontend_translate_ui_cb translate)
+{
+	translator.plugins.push_front(translate);
+}
+
+void FrontendApi::obs_frontend_pop_ui_translation()
+{
+	if (!translator.plugins.empty()) {
+		translator.plugins.pop_front();
+	}
 }
 
 bool FrontendApi::change(Running &running, obs_output_t *output)
@@ -80,6 +261,7 @@ void FrontendApi::update(const tf_frontend_state &state)
 		const std::lock_guard lock(mutex);
 		if (!service) {
 			service = obs_service_create_private("rtmp_custom", "Stream", nullptr);
+			findTransitions();
 		}
 		const OBSSource before = scenes.empty() ? OBSSource() : scenes[currentScene];
 		const OBSSource previewBefore = studio && previewScene < scenes.size() ? scenes[previewScene]
@@ -94,6 +276,16 @@ void FrontendApi::update(const tf_frontend_state &state)
 		note(state.studio && previewScene < scenes.size() && scenes[previewScene] != previewBefore,
 		     OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED);
 
+		const bool isKnown = !transitionKind.empty();
+		note(isKnown && transitionKind != state.transition, OBS_FRONTEND_EVENT_TRANSITION_CHANGED);
+		transitionKind = state.transition;
+		note(transitionDuration.exchange(state.transition_ms) != state.transition_ms && isKnown,
+		     OBS_FRONTEND_EVENT_TRANSITION_DURATION_CHANGED);
+
+		if (state.recording) {
+			const OBSDataAutoRelease settings = obs_output_get_settings(state.recording);
+			lastRecording = obs_data_get_string(settings, "path");
+		}
 		note(change(streaming, state.streaming),
 		     state.streaming ? OBS_FRONTEND_EVENT_STREAMING_STARTED : OBS_FRONTEND_EVENT_STREAMING_STOPPED);
 		note(change(recording, state.recording),
@@ -102,8 +294,12 @@ void FrontendApi::update(const tf_frontend_state &state)
 		     state.recording_paused ? OBS_FRONTEND_EVENT_RECORDING_PAUSED
 					    : OBS_FRONTEND_EVENT_RECORDING_UNPAUSED);
 		recordingPaused = state.recording_paused;
-		note(change(replay, state.replay), state.replay ? OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED
-								: OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED);
+		const bool isNewReplay = change(replay, state.replay);
+		note(isNewReplay, state.replay ? OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED
+					       : OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED);
+		if (isNewReplay && state.replay) {
+			signal_handler_connect(obs_output_get_signal_handler(state.replay), "saved", replaySaved, this);
+		}
 		note(change(camera, state.camera),
 		     state.camera ? OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED : OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED);
 
@@ -119,7 +315,14 @@ void FrontendApi::update(const tf_frontend_state &state)
 		note(known && newProfiles != profiles, OBS_FRONTEND_EVENT_PROFILE_LIST_CHANGED);
 		note(known && profile != state.profile, OBS_FRONTEND_EVENT_PROFILE_CHANGED);
 		profiles = std::move(newProfiles);
-		profile = state.profile;
+		if (profile != state.profile) {
+			profile = state.profile;
+			profileConfig = profileConfigOf(profile);
+		}
+	}
+	dark = window->palette().color(QPalette::Window).lightness() < 128;
+	if (const OBSDataAutoRelease data = std::move(pluginData)) {
+		on_load(data);
 	}
 	for (const obs_frontend_event event : events) {
 		on_event(event);
@@ -129,11 +332,14 @@ void FrontendApi::update(const tf_frontend_state &state)
 void FrontendApi::close()
 {
 	on_event(OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN);
+	on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
 	on_event(OBS_FRONTEND_EVENT_EXIT);
 	std::vector<OBSSource> oldScenes;
+	std::vector<OBSSource> oldTransitions;
 	{
 		const std::lock_guard lock(mutex);
 		scenes.swap(oldScenes);
+		transitions.swap(oldTransitions);
 		currentScene = 0;
 		studio = false;
 		change(streaming, nullptr);
@@ -167,7 +373,11 @@ void FrontendApi::open(const char *name, const char *file)
 {
 	const QJsonObject message{{QStringLiteral("do"), QString::fromUtf8(name)},
 				  {QStringLiteral("name"), QString::fromUtf8(file)}};
-	command(QJsonDocument(message).toJson(QJsonDocument::Compact));
+	// Later, because another scene collection has other scripts, and the one that
+	// asks for it must return before it ends.
+	QMetaObject::invokeMethod(
+		window, [this, json = QJsonDocument(message).toJson(QJsonDocument::Compact)] { command(json); },
+		Qt::QueuedConnection);
 }
 
 void FrontendApi::obs_frontend_recording_pause(bool pause)

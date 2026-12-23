@@ -49,6 +49,9 @@ struct tf_frontend_state {
 	obs_output_t *replay;
 	obs_output_t *camera;
 	const char *recording_folder;
+	// The kind of transition that the edited scene has.
+	const char *transition;
+	int transition_ms;
 	// Lists of names that end with null.
 	const char *const *collections;
 	const char *collection;
@@ -71,7 +74,8 @@ TF_EXPORT void tf_app_destroy(void);
 
 // Creates the main window and registers the OBS frontend API. Call this after
 // starting libobs and before loading modules. Returns false if the QML failed.
-TF_EXPORT bool tf_window_create(const char *qml_path, bool safe_mode);
+// Plugins keep settings in files in `plugin_folder`, some for each profile.
+TF_EXPORT bool tf_window_create(const char *qml_path, bool safe_mode, const char *plugin_folder, const char *profile);
 TF_EXPORT void tf_window_show(const struct tf_handlers *handlers);
 // Colours and text size of Qt Widgets. `theme` is 0 for the colours of the
 // system, 1 for dark and 2 for light.
@@ -100,6 +104,12 @@ TF_EXPORT void tf_window_destroy(void);
 TF_EXPORT void tf_update(const char *json);
 // The sound level of each source, as a JSON object.
 TF_EXPORT void tf_update_levels(const char *json);
+// Gives plugins what they kept with a scene collection, as JSON. Call this before
+// creating its sources. They get it again with the next tf_update_frontend.
+TF_EXPORT void tf_load_plugin_data(const char *json);
+// Adds what plugins want to keep to this JSON. The result is valid until the
+// next call.
+TF_EXPORT const char *tf_save_plugin_data(const char *json);
 // Tells plugins what changed.
 TF_EXPORT void tf_update_frontend(const struct tf_frontend_state *state);
 

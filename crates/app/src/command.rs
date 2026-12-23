@@ -349,6 +349,8 @@ pub enum Command {
         on: bool,
     },
 
+    /// A plugin wants its data saved.
+    SavePlugins,
     OpenCollection {
         name: String,
     },

@@ -69,6 +69,17 @@ PLIST
       -exec cp -R {} "$contents/Frameworks/" \;
     test -d "$contents/Frameworks/Syphon.framework"
     find build/obs/plugins -path "*/$config/*.plugin" -prune -exec cp -R {} "$contents/PlugIns/" \;
+    # Lua and Python scripts look for these here.
+    find build/obs/shared/obs-scripting -path "*/$config/*" \
+      \( -name '*obslua.so' -o -name '*obspython.so' \) -exec cp {} "$contents/PlugIns/" \;
+    find build/obs/shared/obs-scripting -path "*/$config/*" \
+      -name 'obs-scripting.dylib' -exec cp {} "$contents/Frameworks/" \;
+    mkdir -p "$contents/Resources"
+    find build/obs/shared/obs-scripting -path "*/$config/*" -name obspython.py \
+      -exec cp {} "$contents/Resources/" \;
+    test -f "$contents/PlugIns/obslua.so"
+    test -f "$contents/PlugIns/_obspython.so"
+    test -f "$contents/Resources/obspython.py"
     "$QT_DIR/bin/macdeployqt" "build/TwinFrame Studio.app" -qmldir=ui
     # After macdeployqt, which does not know Chromium.
     cp -R vendor/obs-studio/.deps/cef_binary_*/Release/"Chromium Embedded Framework.framework" \
@@ -95,6 +106,8 @@ PLIST
 esac
 mkdir -p "$ui"
 cp ui/qmldir ui/*.qml "$ui/"
+# Plugins use texts of OBS itself, such as "Browse".
+cp vendor/obs-studio/frontend/data/locale/en-US.ini "$ui/obs-texts.ini"
 
 echo
 echo "Built. To run it with the test plugin:"

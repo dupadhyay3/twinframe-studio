@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDockWidget>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFontDialog>
 #include <QLayout>
 #include <QMenuBar>
@@ -13,6 +14,8 @@
 #include <QQuickItem>
 #include <QTimer>
 #include <QWindow>
+
+#include <utility>
 
 namespace {
 
@@ -97,7 +100,8 @@ void Preview::keyPressEvent(QKeyEvent *event)
 	emit command(QStringLiteral(R"({"do":"nudge","dx":%1,"dy":%2})").arg(dx).arg(dy));
 }
 
-MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuickWidget)
+MainWindow::MainWindow(const QString &qmlPath, bool safeMode, const char *pluginFolder, const char *profile)
+	: panel(new QQuickWidget)
 {
 	setWindowTitle(QStringLiteral("TwinFrame Studio"));
 	resize(usualSize);
@@ -152,11 +156,14 @@ MainWindow::MainWindow(const QString &qmlPath, bool safeMode) : panel(new QQuick
 	docks->addSeparator();
 	pages = std::make_unique<WebDocks>(this, docks);
 	QMenu *tools = menuBar()->addMenu(tr("Tools"));
+	const QByteArray texts = QFileInfo(qmlPath).dir().filePath(QStringLiteral("obs-texts.ini")).toUtf8();
 	// Plugins call from their own threads too. Then the command waits for this
 	// one. The plugin does not, or both could wait for each other.
-	api = new FrontendApi(this, docks, tools, safeMode, [this](const QByteArray &json) {
-		QMetaObject::invokeMethod(this, "command", Qt::AutoConnection, Q_ARG(QString, QString::fromUtf8(json)));
-	});
+	api = new FrontendApi(this, docks, tools, safeMode, pluginFolder, profile, texts.constData(),
+			      [this](const QByteArray &json) {
+				      QMetaObject::invokeMethod(this, "command", Qt::AutoConnection,
+								Q_ARG(QString, QString::fromUtf8(json)));
+			      });
 	// The API library takes ownership of the callbacks.
 	obs_frontend_set_callbacks_internal(api);
 
@@ -215,6 +222,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
 void MainWindow::start(const tf_handlers &newHandlers)
 {
 	handlers = newHandlers;
+	isStarted = true;
+	for (const QString &json : std::exchange(early, {})) {
+		command(json);
+	}
 	QMetaObject::invokeMethod(backend, "start");
 	api->on_event(OBS_FRONTEND_EVENT_FINISHED_LOADING);
 
@@ -291,6 +302,8 @@ void MainWindow::command(const QString &json)
 {
 	if (handlers.command) {
 		handlers.command(handlers.user, json.toUtf8().constData());
+	} else if (!isStarted) {
+		early.append(json);
 	}
 }
 

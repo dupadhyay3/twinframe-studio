@@ -403,6 +403,9 @@ pub struct Collection {
     global_audio: Vec<SourceId>,
     #[serde(default)]
     transition: Transition,
+    /// What plugins and scripts keep with these scenes (PLG-02).
+    #[serde(default)]
+    pub plugin_data: Map<String, Value>,
     current: SceneId,
     next_id: u64,
 }
@@ -422,6 +425,7 @@ impl Default for Collection {
             sources: BTreeMap::new(),
             global_audio: Vec::new(),
             transition: Transition::default(),
+            plugin_data: Map::new(),
             current: id,
             next_id: 2,
         }

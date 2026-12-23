@@ -294,6 +294,9 @@ pub fn import_obs(json: &str) -> Result<Import, ImportError> {
         // The scene was just added.
         let _ = collection.select(scene);
     }
+    if let Some(Value::Object(modules)) = file.other.get("modules") {
+        collection.plugin_data.clone_from(modules);
+    }
     Ok(Import {
         collection,
         unplaced: importer.unplaced,
@@ -611,6 +614,7 @@ mod tests {
             "groups": [{"name": "Group", "uuid": "g", "id": "group", "settings": {"items": [
                 {"name": "Camera", "source_uuid": "c"},
             ]}}],
+            "modules": {"scripts-tool": [{"path": "clock.lua"}]},
             "sources": [
                 {"name": "Game", "uuid": "s2", "id": "scene", "settings": {"items": [
                     item("Camera", json!({"source_uuid": "c", "rot": 90.0, "pos": {"x": 640.0, "y": 0.0},
@@ -685,6 +689,12 @@ mod tests {
         let vanish = item.vanish.as_ref().unwrap();
         assert_eq!((&vanish.kind[..], vanish.duration_ms), ("slide", 700));
         assert_eq!(vanish.settings["direction"], "up");
+    }
+
+    #[test]
+    fn keeps_the_data_of_plugins() {
+        let data = sample().collection.plugin_data;
+        assert_eq!(data["scripts-tool"][0]["path"], "clock.lua");
     }
 
     #[test]

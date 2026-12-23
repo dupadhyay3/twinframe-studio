@@ -5,20 +5,39 @@
 #include <obs.hpp>
 #include <obs-frontend-internal.hpp>
 #include <util/config-file.h>
+#include <util/util.hpp>
 
 #include <QMainWindow>
 #include <QMenu>
 #include <QSet>
+#include <QTranslator>
 
 #include <atomic>
+#include <deque>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
+// Finds the texts of plugin windows, which name them by a key.
+class PluginTranslator : public QTranslator {
+public:
+	QString translate(const char *context, const char *text, const char *, int) const override;
+	bool isEmpty() const override { return false; }
+
+	// The text of OBS itself for a key, or null.
+	const char *common(const char *key) const;
+
+	// The newest plugin that builds a window comes first.
+	std::deque<obs_frontend_translate_ui_cb> plugins;
+	// Texts that plugins expect in every OBS.
+	TextLookup texts;
+};
+
 // The OBS frontend API for plugins (PLG-02): docks, menus, events, settings,
-// scenes, and starting and stopping outputs. Scenes are those of the horizontal
+// scenes, transitions, and starting and stopping outputs. Scenes are those of the horizontal
 // layout. Every other call is answered as an idle app would, and does nothing.
 //
 // Plugins such as obs-websocket call this from their own threads, so `mutex`
@@ -27,13 +46,21 @@ class FrontendApi : public obs_frontend_callbacks {
 public:
 	using Command = std::function<void(const QByteArray &json)>;
 
-	FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, Command command);
+	// Plugins keep their settings in files in `folder`. `texts` is the text file
+	// of OBS.
+	FrontendApi(QMainWindow *window, QMenu *docks, QMenu *tools, bool safeMode, const char *folder,
+		    const char *profile, const char *texts, Command command);
 	~FrontendApi() override;
 
 	int dockCount() const { return dockIds.size(); }
 	void update(const tf_frontend_state &state);
 	bool isBusy() const { return streaming.active || recording.active; }
 	void close();
+	// What plugins keep with a scene collection, as JSON. They get it before its
+	// sources exist, and again with the next `update`.
+	void loadPluginData(const char *json);
+	// Adds what they want to keep to this JSON.
+	QByteArray savePluginData(const char *json);
 
 	void *obs_frontend_get_main_window() override { return window; }
 	void *obs_frontend_get_main_window_handle() override;
@@ -43,11 +70,11 @@ public:
 	obs_source_t *obs_frontend_get_current_scene() override;
 	void obs_frontend_set_current_scene(obs_source_t *source) override;
 
-	void obs_frontend_get_transitions(obs_frontend_source_list *) override {}
-	obs_source_t *obs_frontend_get_current_transition() override { return nullptr; }
-	void obs_frontend_set_current_transition(obs_source_t *) override {}
-	int obs_frontend_get_transition_duration() override { return 0; }
-	void obs_frontend_set_transition_duration(int) override {}
+	void obs_frontend_get_transitions(obs_frontend_source_list *) override;
+	obs_source_t *obs_frontend_get_current_transition() override;
+	void obs_frontend_set_current_transition(obs_source_t *transition) override;
+	int obs_frontend_get_transition_duration() override { return transitionDuration; }
+	void obs_frontend_set_transition_duration(int duration) override;
 	void obs_frontend_release_tbar() override {}
 	int obs_frontend_get_tbar_position() override { return 0; }
 	void obs_frontend_set_tbar_position(int) override {}
@@ -59,7 +86,7 @@ public:
 
 	void obs_frontend_get_profiles(std::vector<std::string> &names) override;
 	char *obs_frontend_get_current_profile() override { return copy(profile); }
-	char *obs_frontend_get_current_profile_path() override { return bstrdup(""); }
+	char *obs_frontend_get_current_profile_path() override;
 	void obs_frontend_set_current_profile(const char *name) override { open("openProfile", name); }
 	void obs_frontend_create_profile(const char *) override {}
 	void obs_frontend_duplicate_profile(const char *) override {}
@@ -101,7 +128,7 @@ public:
 	config_t *obs_frontend_get_user_config() override { return userConfig; }
 
 	void obs_frontend_open_projector(const char *, int, const char *, const char *) override {}
-	void obs_frontend_save() override {}
+	void obs_frontend_save() override { send("savePlugins"); }
 	void obs_frontend_defer_save_begin() override {}
 	void obs_frontend_defer_save_end() override {}
 	void obs_frontend_add_save_callback(obs_frontend_save_cb callback, void *data) override;
@@ -109,8 +136,8 @@ public:
 	void obs_frontend_add_preload_callback(obs_frontend_save_cb callback, void *data) override;
 	void obs_frontend_remove_preload_callback(obs_frontend_save_cb callback, void *data) override;
 
-	void obs_frontend_push_ui_translation(obs_frontend_translate_ui_cb) override {}
-	void obs_frontend_pop_ui_translation() override {}
+	void obs_frontend_push_ui_translation(obs_frontend_translate_ui_cb translate) override;
+	void obs_frontend_pop_ui_translation() override;
 
 	// An empty one: stream keys are not for plugins (OUT-04).
 	obs_service_t *obs_frontend_get_streaming_service() override { return service; }
@@ -148,13 +175,13 @@ public:
 	void obs_frontend_open_sceneitem_edit_transform(obs_sceneitem_t *) override {}
 
 	char *obs_frontend_get_current_record_output_path() override { return copy(recordingFolder); }
-	const char *obs_frontend_get_locale_string(const char *string) override { return string; }
+	const char *obs_frontend_get_locale_string(const char *key) override;
 
-	bool obs_frontend_is_theme_dark() override { return true; }
+	bool obs_frontend_is_theme_dark() override { return dark; }
 
-	char *obs_frontend_get_last_recording() override { return bstrdup(""); }
+	char *obs_frontend_get_last_recording() override { return copy(lastRecording); }
 	char *obs_frontend_get_last_screenshot() override { return bstrdup(""); }
-	char *obs_frontend_get_last_replay() override { return bstrdup(""); }
+	char *obs_frontend_get_last_replay() override { return copy(lastReplay); }
 
 	void obs_frontend_add_undo_redo_action(const char *, const undo_redo_cb, const undo_redo_cb, const char *,
 					       const char *, bool) override
@@ -178,6 +205,15 @@ private:
 		OBSWeakOutputAutoRelease output;
 	};
 
+	// Creates a source of each kind of transition that modules offer. Plugins
+	// only use them as names: the engine has its own.
+	void findTransitions();
+	size_t transition() const;
+	void sendTransition(const std::string &kind, int duration);
+	config_t *profileConfigOf(const std::string &name);
+	// On the thread that wrote the replay.
+	static void replaySaved(void *data, calldata_t *);
+
 	bool reserveDockId(const QString &id);
 	// Returns whether the output started or stopped.
 	static bool change(Running &running, obs_output_t *output);
@@ -194,6 +230,14 @@ private:
 	QSet<QString> dockIds;
 	Command command;
 	std::vector<OBSSource> scenes;
+	std::vector<OBSSource> transitions;
+	std::string transitionKind;
+	std::atomic_int transitionDuration = 0;
+	std::atomic_bool dark = true;
+	std::string lastRecording;
+	std::string lastReplay;
+	OBSDataAutoRelease pluginData;
+	PluginTranslator translator;
 	size_t currentScene = 0;
 	size_t previewScene = 0;
 	std::atomic_bool studio = false;
@@ -211,6 +255,10 @@ private:
 	std::mutex mutex;
 	OBSServiceAutoRelease service;
 
+	const std::string folder;
+	std::string profileFolder(const std::string &name) const { return folder + "/profiles/" + name; }
+	// Stay open, because plugins may still use an earlier one.
+	std::map<std::string, config_t *> profileConfigs;
 	config_t *profileConfig = nullptr;
 	config_t *appConfig = nullptr;
 	config_t *userConfig = nullptr;

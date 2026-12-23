@@ -43,7 +43,7 @@ class MainWindow : public QMainWindow {
 	Q_OBJECT
 
 public:
-	explicit MainWindow(const QString &qmlPath, bool safeMode);
+	explicit MainWindow(const QString &qmlPath, bool safeMode, const char *pluginFolder, const char *profile);
 	~MainWindow() override;
 
 	bool qmlLoaded() const { return backend != nullptr; }
@@ -84,4 +84,7 @@ private:
 	QObject *backend = nullptr;
 	tf_handlers handlers = {};
 	bool closing = false;
+	bool isStarted = false;
+	// What plugins asked while they loaded.
+	QStringList early;
 };

@@ -26,7 +26,8 @@ args=(
   --preset "$preset"
   -B "$PWD/build/obs"
   -DENABLE_FRONTEND=OFF
-  -DENABLE_SCRIPTING=OFF
+  -DENABLE_SCRIPTING=ON
+  -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/scripts/obs-scripting.cmake"
 )
 if [[ $preset == macos ]]; then
   args+=(-DCMAKE_OSX_ARCHITECTURES="$(uname -m)")

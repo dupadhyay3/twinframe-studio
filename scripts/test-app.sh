@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the built app with a red source, records both layouts, and checks the
 # window and the files. On Windows and macOS a blue web page covers the right
-# half, and a green one is in a dock. Nothing may cover the window.
+# half, and a green one is in a dock. Nothing may cover the window. A Lua script
+# has to see each scene.
 #
 # Usage: scripts/test-app.sh APP [PLUGIN]
 # FFMPEG is the FFmpeg program to use. The app's files stay in build/test-app.
@@ -22,8 +23,25 @@ if [[ $(uname -s) == Linux ]]; then
 else
   right="0 0 255"
 fi
+# Each scene collection has its own scripts.
+cat > "$folder/test.lua" << 'LUA'
+obs = obslua
+function script_load(settings)
+  obs.obs_frontend_add_event_callback(function(event)
+    if event == obs.OBS_FRONTEND_EVENT_SCENE_CHANGED then
+      local scene = obs.obs_frontend_get_current_scene()
+      print("scene: " .. obs.obs_source_get_name(scene))
+      obs.obs_source_release(scene)
+    end
+  end)
+end
+LUA
+script=$folder/test.lua
+if [[ $(uname -s) == MINGW* ]]; then
+  script=$(cygpath -m "$script")
+fi
 # The red box is larger than the canvas, because the picture keeps its shape.
-cat > "$folder/collections/Default.json" << 'JSON'
+cat > "$folder/collections/Default.json" << JSON
 {"format": 1, "data": {
   "scenes": [{"id": 5, "name": "Scene 1",
     "horizontal": {"items": [
@@ -40,6 +58,7 @@ cat > "$folder/collections/Default.json" << 'JSON'
     "2": {"name": "Page", "kind": "browser_source", "settings": {
       "url": "data:text/html,<body style='background:rgb(0,0,255)'>",
       "width": 960, "height": 1080}}},
+  "plugin_data": {"scripts-tool": [{"path": "$script", "settings": {}}]},
   "current": 5, "next_id": 20}}
 JSON
 
@@ -73,6 +92,14 @@ camera=$!
   fi
   exit 1
 }
+
+for scene in "Scene 1" Test; do
+  grep -q "test.lua\] scene: $scene" "$folder"/logs/* || {
+    echo "error: the script did not see the scene $scene" >&2
+    exit 1
+  }
+done
+echo "The script runs."
 
 # The plugin starts the virtual camera. There is none on macOS.
 if [[ $# -gt 1 && $(uname -s) != Darwin ]]; then

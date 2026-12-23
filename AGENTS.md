@@ -53,7 +53,7 @@ The app runs on Linux: main window, both layouts, recording and streaming. GitHu
 Working steps, from the repository root (Git Bash on Windows):
 
 1. `scripts/fetch-obs.sh`: fetches OBS Studio 33.0.3 into `vendor/obs-studio` and checks the commit. It is not a submodule because this repository uses SHA-256 objects and OBS uses SHA-1.
-2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window. `obs-browser` downloads Chromium on Windows and macOS and is left out on Linux.
+2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window. `obs-browser` downloads Chromium on Windows and macOS and is left out on Linux. Scripts need Python 3.8 to 3.10 on Windows (to 3.11 on macOS) with its headers; if CMake does not find it, set `Python_ROOT_DIR`.
 3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. The engine test needs the FFmpeg command line tools and runs on Linux only. On Linux without a display, use `xvfb-run -a cargo test`.
 4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`).
 5. `scripts/package.sh`: makes the installer and ZIP on Windows (needs NSIS and 7-Zip) and the disk image on macOS, in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. To release, set the version in `Cargo.toml`, date the changelog and push a tag such as `v0.2.0`: this makes a draft release on GitHub, which the owner checks and publishes.
@@ -64,7 +64,7 @@ The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xc
 ## Run instructions
 
 - `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, `--safe-mode` to load no installed plugins, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
-- `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, and the picture and the scene switch in the files. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows and macOS.
+- `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, that a Lua script runs, and the picture and the scene switch in the files. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows and macOS.
 - `ui/Backend.qml`, `crates/app/src/command.rs` and `crates/app/src/state.rs` describe the same messages between QML and Rust. Change them together.
 - Qt draws the interface in software (decision 35). With Direct3D the window stayed blank, and with OpenGL Qt crashes, because `libobs` changes its context.
 - Run the app after every change that affects behaviour, and check the log for errors.

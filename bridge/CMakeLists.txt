@@ -57,6 +57,8 @@ add_library(twinframe-bridge SHARED
   log.cpp
   main-window.cpp
   main-window.hpp
+  plugin-style.cpp
+  plugin-style.hpp
   web-docks.cpp
   web-docks.hpp
 )

@@ -783,6 +783,8 @@ impl App {
                 self.save_preferences();
                 Ok(())
             }
+            // The session has asked the plugins already.
+            Command::SavePlugins => Ok(()),
             Command::OpenCollection { name } => self.open_collection(name),
             Command::ImportCollection { file } => self.import_collection(&file),
             Command::ImportProfile { file } => self.import_profile(&file),
@@ -844,7 +846,7 @@ impl App {
         Ok(())
     }
 
-    fn apply(&mut self) {
+    pub fn apply(&mut self) {
         self.hotkeys
             .apply(self.engine.core(), &self.preferences, &self.model);
         // First, so that a push-to-talk microphone is never heard too early.
@@ -1581,6 +1583,19 @@ impl App {
         file(&self.folder, PROFILES, &self.preferences.profile)
     }
 
+    pub fn is_save_due(&self) -> bool {
+        self.unsaved_since
+            .is_some_and(|since| since.elapsed() > SAVE_DELAY)
+    }
+
+    /// Keeps what plugins want to save with the scenes.
+    pub fn set_plugin_data(&mut self, data: Map<String, Value>) {
+        if self.model.plugin_data != data {
+            self.model.plugin_data = data;
+            self.unsaved_since.get_or_insert_with(Instant::now);
+        }
+    }
+
     pub fn save_model(&mut self) {
         if self.unsaved_since.take().is_some()
             && let Ok(path) = file(&self.folder, COLLECTIONS, &self.preferences.collection)
@@ -1810,10 +1825,7 @@ impl App {
         {
             self.tell(error.to_string(), true);
         }
-        if self
-            .unsaved_since
-            .is_some_and(|since| since.elapsed() > SAVE_DELAY)
-        {
+        if self.is_save_due() {
             self.save_model();
         }
         if let Some(error) = self.saver.error() {

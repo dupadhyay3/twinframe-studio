@@ -26,6 +26,8 @@ pub struct Session<'w> {
     look: Cell<Option<Look>>,
     compact: Cell<bool>,
     pages: RefCell<Vec<WebPage>>,
+    /// The scene collection whose data the plugins have.
+    collection: RefCell<String>,
     statistics_due: Cell<Instant>,
     window: &'w Window<'w>,
 }
@@ -35,6 +37,7 @@ impl<'w> Session<'w> {
         Self {
             // The window has these already.
             pages: RefCell::new(app.preferences.pages.clone()),
+            collection: RefCell::new(app.preferences.collection.clone()),
             app: RefCell::new(app),
             queue: RefCell::default(),
             frontend: RefCell::default(),
@@ -52,10 +55,38 @@ impl<'w> Session<'w> {
         };
         let next = || self.queue.borrow_mut().pop_front();
         while let Some(command) = next() {
+            if matches!(
+                command,
+                Command::SavePlugins
+                    | Command::OpenCollection { .. }
+                    | Command::ImportCollection { .. }
+            ) {
+                self.ask_plugins(&mut app);
+            }
             app.handle(command);
+            if *self.collection.borrow() != app.preferences.collection {
+                self.collection
+                    .borrow_mut()
+                    .clone_from(&app.preferences.collection);
+                self.window.load_plugin_data(&app.model.plugin_data);
+                // For sources of a kind that a script has just added.
+                app.apply();
+                // The plugins need the new scenes before the next command.
+                break;
+            }
         }
         drop(app);
         self.publish();
+        if !self.queue.borrow().is_empty() {
+            self.run_queue();
+        }
+    }
+
+    /// Plugins do not say when their data changes, so this asks them.
+    fn ask_plugins(&self, app: &mut App) {
+        if let Some(data) = self.window.save_plugin_data(&app.model.plugin_data) {
+            app.set_plugin_data(data);
+        }
     }
 
     /// Shows the current state in the window and tells plugins.
@@ -105,7 +136,10 @@ fn frontend(app: &App) -> Frontend {
         .collect();
     let index = |id| scenes.iter().position(|(scene, _)| *scene == id);
     let edited = app.model.current().id;
+    let transition = app.model.transition_to(app.model.current());
     Frontend {
+        transition: transition.kind.clone(),
+        transition_ms: transition.duration_ms,
         current_scene: index(app.on_air()).unwrap_or(0),
         preview_scene: app.studio.as_ref().map(|_| index(edited).unwrap_or(0)),
         scenes: scenes.iter().map(|(_, scene)| scene.source()).collect(),
@@ -123,6 +157,12 @@ fn frontend(app: &App) -> Frontend {
 }
 
 impl Handlers for Session<'_> {
+    fn closing(&self) {
+        if let Ok(mut app) = self.app.try_borrow_mut() {
+            self.ask_plugins(&mut app);
+        }
+    }
+
     fn command(&self, json: &str) {
         match serde_json::from_str(json) {
             Ok(command) => self.queue.borrow_mut().push_back(command),
@@ -140,6 +180,9 @@ impl Handlers for Session<'_> {
             return;
         };
         let message = app.message.as_ref().map(|message| message.id);
+        if app.is_save_due() {
+            self.ask_plugins(&mut app);
+        }
         app.tick();
         let now = Instant::now();
         let is_due = now >= self.statistics_due.get();

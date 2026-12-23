@@ -66,6 +66,13 @@ jobs:
       - name: Fetch OBS Studio
         run: scripts/fetch-obs.sh
 
+      # OBS needs a version from 3.8 to 3.10 on Windows, and to 3.11 on macOS, to
+      # build its support for scripts. The user's version can be newer.
+      - name: Install Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
       # OBS only changes with these scripts, and takes most of the time.
       - name: Look for an earlier build of OBS
         id: obs
@@ -76,7 +83,7 @@ jobs:
             vendor/obs-studio/.deps
             !build/obs/**/*.obj
             !build/obs/**/*.o
-          key: obs-${{ runner.os }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh') }}
+          key: obs-${{ runner.os }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh', 'scripts/obs-scripting.cmake') }}
 
       - name: Build libobs and modules
         if: steps.obs.outputs.cache-hit != 'true'

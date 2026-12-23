@@ -125,12 +125,13 @@ Work order towards the first version that can be installed and tried. Each phase
 | J | Virtual camera (VID-06), update checker (UX-12) | Phase 2 | Done; on Windows the camera is installed and removed by GitHub Actions, but no app has shown its picture yet |
 | K | Chat and other web pages in docks (custom browser docks) | Phase 2 | Written; Linux builds have no browser, so it needs a run on GitHub Actions |
 | L | Slideshow, the other filters and transitions, ducking (SRC-08, VID-08, VID-09, AUD-07, AUD-09) | Phase 2 | Done on Linux |
+| M | Lua and Python scripts (UX-09, PLG-12); settings, texts and icons of plugins (PLG-02, PLG-10) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
 
 ## 3. Phase 2
 
 1. Test popular plugins on both platforms; publish pass or fail (PLG-06).
 2. Fix failures and follow new OBS releases (PLG-14).
-3. Add Lua and Python scripting for plugins (PLG-12, UX-09).
+3. Try Lua and Python scripts that people use (PLG-12, UX-09).
 4. Add the remaining P1 features.
 
 ## 4. Phase 3

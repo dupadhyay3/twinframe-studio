@@ -119,7 +119,12 @@ fn start(
 
     let safe_mode = args.safe_mode || saved.preferences.safe_mode;
     let window = qt
-        .create_window(&folder.join("ui/Main.qml"), safe_mode)
+        .create_window(
+            &folder.join("ui/Main.qml"),
+            safe_mode,
+            &user_folder.join("plugin-settings"),
+            &saved.preferences.profile,
+        )
         .ok_or("the interface did not load")?;
     if !core.load_core_modules() {
         return Err("a core module did not load".into());
@@ -136,6 +141,8 @@ fn start(
     window.set_pages(&saved.preferences.pages);
     window.restore(&saved.preferences.window);
 
+    // Scripts can add kinds of sources that the scenes use.
+    window.load_plugin_data(&saved.model.plugin_data);
     let mut app = App::new(engine, user_folder, log_file, saved, plugins);
     app.has_browser = window.has_browser();
     let display = |layout| {
