@@ -1,0 +1,4 @@
+/target/
+/build/
+# Fetched and pinned by scripts/fetch-obs.sh
+/vendor/obs-studio/

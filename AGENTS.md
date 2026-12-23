@@ -18,7 +18,7 @@ If they disagree, `requirements.md` wins. Report the conflict.
 
 ## Current state
 
-Planning stage: no application code yet. The next milestone is **M0** in `plan.md`. Update this section when a milestone is completed.
+**M0** in `plan.md` is in progress. The app does not exist yet. Update this section when a milestone is completed.
 
 ## Code layout (planned)
 
@@ -31,7 +31,7 @@ Planning stage: no application code yet. The next milestone is **M0** in `plan.m
 | `crates/app` | Application and UI logic |
 | `ui/` | QML screens and components |
 | `bridge/` | Minimal C++ for Qt |
-| `vendor/obs-studio` | OBS source, pinned to a release tag; do not edit without approval |
+| `vendor/obs-studio` | OBS source, pinned to a release tag; do not edit without approval. Not in Git: run `scripts/fetch-obs.sh` |
 
 ## Development instructions
 
@@ -47,6 +47,13 @@ Planning stage: no application code yet. The next milestone is **M0** in `plan.m
 - Follow the build setup of the pinned OBS release. Do not invent build options.
 - Fix errors and new warnings before moving on. Do not hide them.
 - When a build step works, record it in this file so the next agent can repeat it.
+
+Working steps, from the repository root (Git Bash on Windows):
+
+1. `scripts/fetch-obs.sh`: fetches OBS Studio 33.0.3 into `vendor/obs-studio` and checks the commit. It is not a submodule because this repository uses SHA-256 objects and OBS uses SHA-1.
+2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window or `obs-browser`.
+
+The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Linux is only for quick development checks. It needs the Ubuntu 26.04 packages listed in `vendor/obs-studio/.github/scripts/utils.zsh/setup_ubuntu`.
 
 ## Run instructions
 

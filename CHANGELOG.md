@@ -17,3 +17,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 
 - Planned priorities now agree across the documents: scripting is P1 (UX-09, PLG-12), and WebSocket control (UX-08, PLG-11), multiple canvases (SRC-13) and streaming to several services (OUT-08) are P0.
+- Development: scripts fetch the pinned OBS Studio 33.0.3 source and build `libobs` and its modules (TEC-02, PLG-08).
