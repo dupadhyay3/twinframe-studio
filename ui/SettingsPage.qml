@@ -439,6 +439,16 @@ Sheet {
                         command: "openCollection"
                     }
 
+                    Row2 {
+                        label: "Move from OBS Studio"
+
+                        TextButton {
+                            text: "Import scenes"
+                            help: "Puts the scenes of an OBS collection into the horizontal layout"
+                            onClicked: Backend.importFromObs(() => root.closed())
+                        }
+                    }
+
                     NamedFiles {
                         label: "Profile"
                         names: Backend.profiles

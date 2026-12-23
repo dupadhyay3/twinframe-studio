@@ -25,3 +25,4 @@ Technical choices made during development, newest last. `requirements.md` still 
 | 19 | Undo keeps copies of the whole collection and never changes the scene on air | Simple and safe; collections are small |
 | 20 | Files are written on their own thread, one second after a change | A slow disk must not freeze the window (UI-14). Damaged files are renamed, not overwritten |
 | 21 | Each canvas has its own transition, both started in the same frame | Both layouts change together (ORI-07), and `libobs` cannot draw one transition in two sizes at once |
+| 22 | OBS scenes are read by our own importer in `crates/core` | OBS keeps this code in its window, which this app does not use. Items without a box are placed once their source has a size, because OBS does not save it |

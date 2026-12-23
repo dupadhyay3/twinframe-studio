@@ -173,7 +173,7 @@ fn subtract(a: Point, b: Point) -> Point {
 }
 
 /// Turns a vector clockwise, as the y axis points down.
-fn rotate((x, y): Point, degrees: f32) -> Point {
+pub(crate) fn rotate((x, y): Point, degrees: f32) -> Point {
     let (sin, cos) = degrees.to_radians().sin_cos();
     (x * cos - y * sin, x * sin + y * cos)
 }

@@ -346,6 +346,48 @@ impl Collection {
         self.add_item(scene, layout, source)
     }
 
+    // For importing, which adds everything at once.
+
+    /// Has no current scene until one is added and selected.
+    pub(crate) fn without_scenes() -> Self {
+        Self {
+            scenes: Vec::new(),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn push_scene(&mut self, name: &str) -> SceneId {
+        let id = SceneId(self.new_id());
+        let name = clean_name(name).unwrap_or_else(|_| "Scene".into());
+        let name = free_name(name, |name| self.scenes.iter().any(|s| s.name == name));
+        self.scenes.push(Scene {
+            id,
+            name,
+            horizontal: Group::default(),
+            vertical: Group::default(),
+        });
+        id
+    }
+
+    pub(crate) fn push_source(&mut self, mut source: Source) -> SourceId {
+        let name = clean_name(&source.name).unwrap_or_else(|_| "Source".into());
+        source.name = self.free_source_name(name, None);
+        let id = SourceId(self.new_id());
+        self.sources.insert(id, source);
+        id
+    }
+
+    /// Ignores more than [`Self::MAX_GLOBAL_AUDIO`].
+    pub(crate) fn push_global_audio(&mut self, source: SourceId) {
+        if self.global_audio.len() < Self::MAX_GLOBAL_AUDIO {
+            self.global_audio.push(source);
+        }
+    }
+
+    pub(crate) fn new_filter_id(&mut self) -> FilterId {
+        FilterId(self.new_id())
+    }
+
     /// Adds sound that is heard in every scene, such as a microphone.
     pub fn add_global_audio(&mut self, name: &str, kind: &str) -> Result<SourceId, ModelError> {
         if self.global_audio.len() == Self::MAX_GLOBAL_AUDIO {
@@ -511,6 +553,20 @@ impl Collection {
             return Err(ModelError::InvalidValue);
         }
         self.unlocked_item(scene, item)?.rect = rect;
+        Ok(())
+    }
+
+    /// Like [`Self::set_rect`], also for locked items. For the app, not the user.
+    pub fn place_locked(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        rect: Rect,
+    ) -> Result<(), ModelError> {
+        if !rect.is_valid() {
+            return Err(ModelError::InvalidValue);
+        }
+        self.item_mut(scene, item)?.rect = rect;
         Ok(())
     }
 

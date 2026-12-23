@@ -190,6 +190,10 @@ pub enum Command {
     OpenCollection {
         name: String,
     },
+    /// Reads a scene collection of OBS Studio (ORI-14, UX-04).
+    ImportCollection {
+        file: PathBuf,
+    },
     OpenProfile {
         name: String,
     },

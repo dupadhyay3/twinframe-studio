@@ -10,8 +10,8 @@ use obs::{CpuMeter, Display, Kind, Obs, Outline, Properties, fit};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     Collection, FilterId, Grab, History, Item, ItemBox, ItemId, Layout, ModelError, Point,
-    Preferences, Rect, Settings, SourceId, StoreError, Stored, Transition, load, named_file,
-    picture_rect,
+    Preferences, Rect, Settings, SourceId, StoreError, Stored, Transition, Unplaced, import_obs,
+    load, named_file, picture_rect,
 };
 use twinframe_engine::{Engine, OutputId, OutputState, SourceChoice, source_choices};
 
@@ -49,6 +49,8 @@ pub struct App {
     pub selected: Option<ItemId>,
     preview_sizes: [(u32, u32); 2],
     drag: Option<Drag>,
+    /// Imported items that wait until their source has a picture.
+    unplaced: Vec<Unplaced>,
     pub choices: Vec<SourceChoice>,
     pub filter_kinds: Vec<Kind>,
     pub transition_kinds: Vec<Kind>,
@@ -162,6 +164,7 @@ impl App {
             selected: None,
             preview_sizes: [(1, 1); 2],
             drag: None,
+            unplaced: Vec::new(),
             message: None,
             message_count: 0,
             state: State::default(),
@@ -418,6 +421,7 @@ impl App {
                 Ok(())
             }
             Command::OpenCollection { name } => self.open_collection(name),
+            Command::ImportCollection { file } => self.import_collection(&file),
             Command::OpenProfile { name } => self.open_profile(name),
             Command::DismissMessage => {
                 self.message = None;
@@ -865,9 +869,72 @@ impl App {
         Ok(())
     }
 
+    /// Adds a scene collection of OBS Studio under a free name.
+    fn import_collection(&mut self, path: &Path) -> Outcome {
+        let json = fs::read_to_string(path).map_err(|_| "The file could not be read.")?;
+        let import = import_obs(&json).map_err(text)?;
+        let known = self.names(COLLECTIONS);
+        let wanted = path.file_stem().unwrap_or_default().to_string_lossy();
+        let name = (1..)
+            .map(|number| match number {
+                1 => format!("{wanted} (from OBS)"),
+                _ => format!("{wanted} (from OBS {number})"),
+            })
+            .find(|name| !known.contains(name))
+            .expect("there are more numbers than names");
+        // Checks the name before anything changes.
+        file(&self.folder, COLLECTIONS, &name)?;
+        self.save_model();
+        self.preferences.collection.clone_from(&name);
+        self.save_preferences();
+        self.replace_model(import.collection);
+        self.unplaced = import.unplaced;
+        self.place_imported();
+
+        let missing = self
+            .model
+            .sources()
+            .iter()
+            .filter(|(id, _)| self.engine.source(**id).is_none())
+            .map(|(_, source)| source.name.clone());
+        let left_out: Vec<_> = import.left_out.into_iter().chain(missing).collect();
+        let mut message = format!("Imported \"{name}\" into the horizontal layout.");
+        if !left_out.is_empty() {
+            message += "\nNot shown, because the plugin or feature is missing: ";
+            message += &left_out.join(", ");
+        }
+        self.tell(message, !left_out.is_empty());
+        Ok(())
+    }
+
+    /// Places imported items as soon as the size of their source is known. Items
+    /// that the user has moved meanwhile stay where they are.
+    fn place_imported(&mut self) {
+        let mut placed = false;
+        let (engine, model) = (&self.engine, &mut self.model);
+        self.unplaced.retain(|item| {
+            let still_waits = model
+                .item(item.scene, item.item)
+                .is_ok_and(|(layout, found)| found.rect == Rect::full(layout));
+            if !still_waits {
+                return false;
+            }
+            let size = engine.source(item.source).map(obs::Source::size);
+            let Some(rect) = size.and_then(|size| item.rect(size)) else {
+                return true;
+            };
+            placed |= model.place_locked(item.scene, item.item, rect).is_ok();
+            false
+        });
+        if placed {
+            self.model_changed();
+        }
+    }
+
     fn replace_model(&mut self, model: Collection) {
         self.deselect();
         self.drag = None;
+        self.unplaced.clear();
         self.history = History::default();
         self.last_edit = None;
         // IDs repeat between collections, so nothing may be taken over.
@@ -944,6 +1011,9 @@ impl App {
         }
         if let Some(error) = self.saver.error() {
             self.tell(error.to_string(), true);
+        }
+        if !self.unplaced.is_empty() {
+            self.place_imported();
         }
         self.update_outlines();
     }
@@ -1032,6 +1102,25 @@ fn load_or_keep<T: Stored>(path: &Path, problems: &mut Vec<String>) -> T {
 fn file(folder: &Path, kind: &str, name: &str) -> Result<PathBuf, String> {
     named_file(&folder.join(kind), name)
         .ok_or_else(|| "Use a name without / \\ : * ? \" < > | characters.".into())
+}
+
+/// Where OBS Studio keeps its scene collections, if it was used here.
+pub fn obs_collections_folder() -> Option<PathBuf> {
+    let folder = config_folder()?.join("obs-studio/basic/scenes");
+    folder.is_dir().then_some(folder)
+}
+
+/// Where apps keep the settings of this user.
+pub fn config_folder() -> Option<PathBuf> {
+    let variable = |name| env::var_os(name).filter(|value| !value.is_empty());
+    let variable = |name| variable(name).map(PathBuf::from);
+    if cfg!(windows) {
+        variable("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        Some(variable("HOME")?.join("Library/Application Support"))
+    } else {
+        variable("XDG_CONFIG_HOME").or_else(|| Some(variable("HOME")?.join(".config")))
+    }
 }
 
 fn default_video_folder() -> PathBuf {

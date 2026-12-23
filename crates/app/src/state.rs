@@ -11,7 +11,7 @@ use twinframe_core::{Collection, Layout, SourceId};
 use twinframe_engine::{Category, OutputId, OutputState, OutputStatus};
 
 use crate::{
-    app::{App, COLLECTIONS, PROFILES, Target, form_values},
+    app::{App, COLLECTIONS, PROFILES, Target, form_values, obs_collections_folder},
     keys,
 };
 
@@ -290,6 +290,7 @@ impl App {
             ("recordingFolder", json!(self.recording_folder())),
             ("collections", json!(self.names(COLLECTIONS))),
             ("collection", json!(self.preferences.collection)),
+            ("obsFolder", json!(obs_collections_folder())),
             ("profiles", json!(self.names(PROFILES))),
             ("profile", json!(self.preferences.profile)),
             ("setupDone", json!(self.preferences.setup_done)),

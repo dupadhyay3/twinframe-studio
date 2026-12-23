@@ -10,14 +10,14 @@ mod saver;
 mod session;
 mod state;
 
-use std::{env, error::Error, path::PathBuf, process::ExitCode};
+use std::{env, error::Error, process::ExitCode};
 
 use obs::{Display, Obs};
 use twinframe_core::Layout;
 use twinframe_engine::Engine;
 
 use crate::{
-    app::{App, Saved},
+    app::{App, Saved, config_folder},
     args::{Args, USAGE},
     bridge::QtApp,
     session::Session,
@@ -52,7 +52,9 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
 
     let user_folder = match &args.settings_folder {
         Some(folder) => folder.clone(),
-        None => settings_folder()?,
+        None => config_folder()
+            .ok_or("the user settings folder was not found")?
+            .join("twinframe-studio"),
     };
 
     let qt = QtApp::new();
@@ -97,24 +99,4 @@ fn run(args: &Args) -> Result<(), Box<dyn Error>> {
         return Err("the plugin added no dock".into());
     }
     Ok(())
-}
-
-/// The folder for this user's settings on each platform.
-fn settings_folder() -> Result<PathBuf, String> {
-    let variable = |name| env::var_os(name).filter(|value| !value.is_empty());
-    let parent = if cfg!(windows) {
-        variable("APPDATA").map(PathBuf::from)
-    } else {
-        let home = variable("HOME").map(PathBuf::from);
-        if cfg!(target_os = "macos") {
-            home.map(|home| home.join("Library/Application Support"))
-        } else {
-            variable("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .or_else(|| home.map(|home| home.join(".config")))
-        }
-    };
-    parent
-        .map(|parent| parent.join("twinframe-studio"))
-        .ok_or_else(|| "the user settings folder was not found".into())
 }

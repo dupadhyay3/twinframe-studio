@@ -38,6 +38,8 @@ QtObject {
     property string recordingFolder: ""
     property var collections: []
     property string collection: ""
+    // Where OBS Studio keeps its scene collections, or null.
+    property var obsFolder: null
     property var profiles: []
     property string profile: ""
     property bool setupDone: true
@@ -83,6 +85,15 @@ QtObject {
     function pick(mode: string, filter: string, current: string, then: var): void {
         whenPicked = then;
         pickRequested(mode, filter, current);
+    }
+
+    function importFromObs(then: var): void {
+        pick("open", "OBS Studio scene collection (*.json)", obsFolder ?? "", file => {
+            run("importCollection", {
+                file: file
+            });
+            then();
+        });
     }
 
     // The functions below are called by the bridge.

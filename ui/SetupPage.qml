@@ -70,6 +70,12 @@ Sheet {
             wrapMode: Text.WordWrap
         }
 
+        TextButton {
+            visible: root.step === 1
+            text: "Bring my scenes from OBS Studio"
+            onClicked: Backend.importFromObs(() => root.step = 2)
+        }
+
         Caption {
             visible: root.step === 2
             Layout.fillWidth: true
