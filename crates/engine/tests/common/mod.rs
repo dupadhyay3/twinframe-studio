@@ -156,6 +156,24 @@ pub fn video_size(file: &Path) -> String {
     String::from_utf8(text).unwrap().trim().into()
 }
 
+/// The colour of each frame that was recorded during `act`.
+pub fn record(
+    engine: &mut Engine,
+    settings: &Settings,
+    folder: &Path,
+    act: impl FnOnce(&mut Engine),
+) -> Vec<[u8; 3]> {
+    let file = engine
+        .start_recording(Layout::Horizontal, settings, folder)
+        .unwrap();
+    wait_until_recorded(engine, Duration::from_secs(1));
+    act(engine);
+    let ids: Vec<_> = engine.output_status().map(|status| status.id).collect();
+    ids.into_iter().for_each(|id| engine.stop(id));
+    wait_until_gone(engine, |_| true);
+    frame_colours(&file).split_off(5)
+}
+
 /// The average colour of each frame, at 30 frames per second.
 pub fn frame_colours(file: &Path) -> Vec<[u8; 3]> {
     let (pixels, _) = run(

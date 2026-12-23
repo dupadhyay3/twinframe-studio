@@ -122,8 +122,9 @@ Work order towards the first version that can be installed and tried. Each phase
 | G | Studio Mode (VID-04, EDT-09), a transition per scene (VID-10), show and hide transitions (SRC-12), undo per layout (EDT-06) | Phase 2 | Done on Linux |
 | H | Window: light theme and text size (UI-07), compact view (UI-15), panel sizes and layout reset (UI-08), command palette (UX-06) | Phase 2 | Done on Linux; the panels do not float (decision 36) |
 | I | Performance: cost per source and plugin (UX-07), long test (LOW-06) | Phase 2 | Done on Linux |
-| J | Virtual camera (VID-06), update checker (UX-12) | Phase 2 | Done on Linux; the camera has not run on Windows |
+| J | Virtual camera (VID-06), update checker (UX-12) | Phase 2 | Done; on Windows the camera is installed and removed by GitHub Actions, but no app has shown its picture yet |
 | K | Chat and other web pages in docks (custom browser docks) | Phase 2 | Written; Linux builds have no browser, so it needs a run on GitHub Actions |
+| L | Slideshow, the other filters and transitions, ducking (SRC-08, VID-08, VID-09, AUD-07, AUD-09) | Phase 2 | Done on Linux |
 
 ## 3. Phase 2
 

@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 use common::*;
 use twinframe_core::{Collection, Layout::Horizontal, SceneId, Settings, Transition};
@@ -112,22 +112,4 @@ fn the_transition_changes_without_a_gap(engine: &mut Engine, model: &mut Collect
         engine.apply(model);
         wait(engine, Duration::from_millis(500));
     }
-}
-
-/// The colour of each frame that was recorded during `act`.
-fn record(
-    engine: &mut Engine,
-    settings: &Settings,
-    folder: &Path,
-    act: impl FnOnce(&mut Engine),
-) -> Vec<[u8; 3]> {
-    let file = engine
-        .start_recording(Horizontal, settings, folder)
-        .unwrap();
-    wait_until_recorded(engine, Duration::from_secs(1));
-    act(engine);
-    let ids: Vec<_> = engine.output_status().map(|status| status.id).collect();
-    ids.into_iter().for_each(|id| engine.stop(id));
-    wait_until_gone(engine, |_| true);
-    frame_colours(&file).split_off(5)
 }

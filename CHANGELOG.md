@@ -83,6 +83,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the packages include the licence of Chromium (SRC-05).
 - The plan shows which parts of phase E are done, and why pausing a recording comes later.
 - The README describes the current state.
+- Development: a test uses every filter and transition of OBS and the slideshow, and checks the picture or the sound (SRC-08, VID-08, VID-09, AUD-07).
 
 ### Fixed
 
