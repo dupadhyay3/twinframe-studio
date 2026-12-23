@@ -73,6 +73,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Rename and delete scene collections and profiles in Settings (SRC-01, UX-03).
 - Studio Mode stays on after a restart (VID-04).
 - Plugins and remote controls can create and delete profiles, create scene collections and open the settings of a source, and hear when a stream or recording starts and ends and when a scene has fully appeared (PLG-02).
+- Export a scene collection with both layouts to a file, and import it on another computer (SRC-01).
+- If scenes or settings are damaged, for example by a power cut, the app uses the copy from its last start and tells you.
 
 ### Changed
 

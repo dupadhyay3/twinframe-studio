@@ -28,5 +28,7 @@ pub use settings::{
     Settings, SettingsError, Theme,
 };
 pub use shortcut::{AppAction, Shortcut, SoundAction};
-pub use store::{StoreError, Stored, file_names, load, named_file, save};
+pub use store::{
+    StoreError, Stored, backup, file_names, load, load_and_back_up, load_backup, named_file, save,
+};
 pub use version::is_newer;

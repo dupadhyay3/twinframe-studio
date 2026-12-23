@@ -611,6 +611,23 @@ Sheet {
                     }
 
                     Row2 {
+                        label: "Move between computers"
+                        words: "export import scene collection copy backup"
+
+                        TextButton {
+                            text: "Export scenes"
+                            help: "Writes this scene collection with both layouts to a file. Pictures and videos stay where they are"
+                            onClicked: Backend.exportScenes()
+                        }
+
+                        TextButton {
+                            text: "Import scenes"
+                            help: "Adds a scene collection that was exported"
+                            onClicked: Backend.importScenes(() => root.closed())
+                        }
+                    }
+
+                    Row2 {
                         label: "Move from OBS Studio"
                         words: "import scenes profile"
 

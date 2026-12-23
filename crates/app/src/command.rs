@@ -363,7 +363,11 @@ pub enum Command {
     OpenCollection {
         name: String,
     },
-    /// Reads a scene collection of OBS Studio (ORI-14, UX-04).
+    /// Writes the open one to a file, for another computer.
+    ExportCollection {
+        file: PathBuf,
+    },
+    /// Reads an exported scene collection, or one of OBS Studio (ORI-14, UX-04).
     ImportCollection {
         file: PathBuf,
     },

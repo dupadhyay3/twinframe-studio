@@ -62,6 +62,27 @@ pub fn load<T: Stored>(path: &Path) -> Result<T, StoreError> {
     }
 }
 
+/// The copy of a file from when it was last opened.
+pub fn backup(path: &Path) -> PathBuf {
+    path.with_extension("bak")
+}
+
+/// Loads a file as [`load`] does, and keeps a copy of a good one.
+pub fn load_and_back_up<T: Stored>(path: &Path) -> Result<T, StoreError> {
+    let data = load(path)?;
+    if path.exists() {
+        // Only the protection is missing without it.
+        let _ = fs::copy(path, backup(path));
+    }
+    Ok(data)
+}
+
+/// The copy of a file that is damaged now, or `None` if there is no good one.
+pub fn load_backup<T: Stored>(path: &Path) -> Option<T> {
+    let copy = backup(path);
+    copy.exists().then(|| load(&copy).ok()).flatten()
+}
+
 /// Saves a file. A crash or power cut leaves the old or the new version, never
 /// a partial one.
 pub fn save<T: Stored>(path: &Path, value: &T) -> Result<(), StoreError> {
@@ -174,6 +195,29 @@ mod tests {
         collection.link(scene, item).unwrap();
         save(&path, &collection).unwrap();
         assert_eq!(load::<Collection>(&path).unwrap(), collection);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_comes_back_from_its_copy() {
+        let folder = folder("backup");
+        let path = folder.join("Show.json");
+        load_and_back_up::<Settings>(&path).unwrap();
+        assert_eq!(
+            load_backup::<Settings>(&path),
+            None,
+            "a new one has no copy"
+        );
+        let settings = Settings {
+            fps: 30,
+            ..Settings::default()
+        };
+        save(&path, &settings).unwrap();
+        load_and_back_up::<Settings>(&path).unwrap();
+        fs::write(&path, "\0\0").unwrap();
+        assert!(load_and_back_up::<Settings>(&path).is_err());
+        assert_eq!(load_backup(&path), Some(settings));
+        assert_eq!(file_names(&folder), ["Show"]);
         fs::remove_dir_all(folder).unwrap();
     }
 

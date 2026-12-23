@@ -130,6 +130,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | O | Screenshots, full-screen layouts, and clicking in web page sources (SRC-05, UX-02) | Phase 2 | Tested on Windows by GitHub Actions; macOS still needs a run |
 | P | Long sessions: no sleep, disk space, files that are gone (UI-04) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
 | Q | Managing profiles and scene collections, more of the plugin interface (UX-03, PLG-02) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
+| R | Export and import of scene collections, copies of the settings (SRC-01, acceptance 2) | Phase 2 | Done on Linux; needs a run on GitHub Actions |
 
 ## 3. Phase 2
 

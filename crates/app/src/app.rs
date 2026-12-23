@@ -15,8 +15,9 @@ use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, Crop, FilterId, FrameWatch, Grab, History, Item, ItemBox, ItemId,
     Layout, ModelError, Place, Point, Preferences, Rect, Scene, SceneId, Settings, Shortcut,
-    SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, WebPage, import_obs,
-    import_obs_profile, is_newer, load, named_file, picture_rect,
+    SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, WebPage, backup, import_obs,
+    import_obs_profile, is_newer, load, load_and_back_up, load_backup, named_file, picture_rect,
+    save,
 };
 use twinframe_engine::{
     Engine, OutputError, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
@@ -839,6 +840,7 @@ impl App {
             Command::OpenCollection { name } => self.open_collection(name),
             Command::ImportCollection { file } => self.import_collection(&file),
             Command::ImportProfile { file } => self.import_profile(&file),
+            Command::ExportCollection { file } => self.export_collection(&file),
             Command::RenameCollection { name } => self.rename_file(COLLECTIONS, name),
             Command::RenameProfile { name } => self.rename_file(PROFILES, name),
             Command::DeleteCollection { name } => self.delete_file(COLLECTIONS, &name),
@@ -1724,7 +1726,7 @@ impl App {
         let path = file(&self.folder, COLLECTIONS, &name)?;
         self.save_model();
         self.saver.flush();
-        let model: Collection = load(&path).map_err(text)?;
+        let model: Collection = load_and_back_up(&path).map_err(text)?;
         self.preferences.collection = name;
         self.save_preferences();
         self.replace_model(model);
@@ -1748,8 +1750,10 @@ impl App {
         self.saver.flush();
         // A new one has no file yet.
         if from.exists() {
-            fs::rename(from, to).map_err(text)?;
+            fs::rename(&from, &to).map_err(text)?;
         }
+        // There may be none.
+        let _ = fs::rename(backup(&from), backup(&to));
         if kind == PROFILES {
             // What plugins keep there. Most profiles have nothing.
             let folder = self.folder.join(kind);
@@ -1784,6 +1788,8 @@ impl App {
             // What plugins keep there. Most profiles have nothing.
             let _ = fs::remove_dir_all(self.folder.join(kind).join(name));
         }
+        // There may be none.
+        let _ = fs::remove_file(backup(&path));
         fs::remove_file(path).map_err(text)
     }
 
@@ -1796,12 +1802,39 @@ impl App {
         }
     }
 
+    fn export_collection(&mut self, path: &Path) -> Outcome {
+        save(path, &self.model).map_err(text)?;
+        let text = format!("Scenes exported to {}.", path.display());
+        self.tell(text, false);
+        Ok(())
+    }
+
+    /// Adds the scene collection from a file of this app under a free name.
+    fn import_exported(&mut self, path: &Path, model: Collection) -> Outcome {
+        let wanted = path.file_stem().unwrap_or_default().to_string_lossy();
+        let name = self.free_name(COLLECTIONS, &wanted);
+        // Checks the name before anything changes.
+        file(&self.folder, COLLECTIONS, &name)?;
+        self.save_model();
+        self.preferences.collection.clone_from(&name);
+        self.save_preferences();
+        self.replace_model(model);
+        self.tell(format!("Imported \"{name}\" with both layouts."), false);
+        self.tell_lacking_files();
+        Ok(())
+    }
+
     /// Adds a scene collection of OBS Studio under a free name.
     fn import_collection(&mut self, path: &Path) -> Outcome {
+        match load::<Collection>(path) {
+            Ok(model) => return self.import_exported(path, model),
+            Err(error @ StoreError::TooNew(_)) => return Err(text(error)),
+            Err(_) => {}
+        }
         let json = fs::read_to_string(path).map_err(|_| "The file could not be read.")?;
         let import = import_obs(&json).map_err(text)?;
         let wanted = path.file_stem().unwrap_or_default().to_string_lossy();
-        let name = self.name_from_obs(COLLECTIONS, &wanted);
+        let name = self.free_name(COLLECTIONS, &format!("{wanted} (from OBS)"));
         // Checks the name before anything changes.
         file(&self.folder, COLLECTIONS, &name)?;
         self.save_model();
@@ -1913,7 +1946,7 @@ impl App {
         let path = file(&self.folder, PROFILES, &name)?;
         self.saver.flush();
         if path.exists() {
-            self.settings = load(&path).map_err(text)?;
+            self.settings = load_and_back_up(&path).map_err(text)?;
         } else {
             // Each destination needs its own stream key.
             self.settings.destinations.clear();
@@ -1953,7 +1986,7 @@ impl App {
             let folder = path.parent().and_then(Path::file_name).unwrap_or_default();
             import.name = folder.to_string_lossy().into();
         }
-        let name = self.name_from_obs(PROFILES, &import.name);
+        let name = self.free_name(PROFILES, &format!("{} (from OBS)", import.name));
         let file = file(&self.folder, PROFILES, &name)?;
         if !import.key.is_empty()
             && let Err(error) = keys::save(id, &import.key)
@@ -1978,13 +2011,13 @@ impl App {
         self.engine.configure(&self.settings).map_err(text)
     }
 
-    /// A free name for something that comes from OBS Studio.
-    fn name_from_obs(&self, kind: &str, wanted: &str) -> String {
+    /// A free name for something that is imported.
+    fn free_name(&self, kind: &str, wanted: &str) -> String {
         let known = self.names(kind);
         (1..)
             .map(|number| match number {
-                1 => format!("{wanted} (from OBS)"),
-                _ => format!("{wanted} (from OBS {number})"),
+                1 => wanted.to_owned(),
+                _ => format!("{wanted} {number}"),
             })
             .find(|name| !known.contains(name))
             .expect("there are more numbers than names")
@@ -2239,19 +2272,23 @@ impl Saved {
 }
 
 fn load_or_keep<T: Stored>(path: &Path, problems: &mut Vec<String>) -> T {
-    load(path).unwrap_or_else(|error: StoreError| {
+    load_and_back_up(path).unwrap_or_else(|error: StoreError| {
         let time = SystemTime::now().duration_since(UNIX_EPOCH);
         let kept = path.with_extension(format!("{}.old", time.unwrap_or_default().as_secs()));
         let moved = fs::rename(path, &kept).is_ok();
+        let copy = load_backup(path);
         problems.push(if moved {
-            format!(
-                "{error} It was kept as {}, and the app starts without it.",
-                kept.display()
-            )
+            let instead = if copy.is_some() {
+                "uses the copy from its last start"
+            } else {
+                "starts without it"
+            };
+            let kept = kept.display();
+            format!("{error} It was kept as {kept}, and the app {instead}.")
         } else {
             error.to_string()
         });
-        T::default()
+        copy.unwrap_or_default()
     })
 }
 

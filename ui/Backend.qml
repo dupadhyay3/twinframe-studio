@@ -177,6 +177,21 @@ QtObject {
         Qt.openUrlExternally("https://github.com/" + repository + "/releases/latest");
     }
 
+    function exportScenes(): void {
+        pick("save", "Scenes (*.json)", collection + ".json", file => run("exportCollection", {
+                file: file
+            }));
+    }
+
+    function importScenes(then: var): void {
+        pick("open", "Scenes (*.json)", "", file => {
+            run("importCollection", {
+                file: file
+            });
+            then();
+        });
+    }
+
     function importFromObs(then: var): void {
         pick("open", "OBS Studio scene collection (*.json)", obsFolder ?? "", file => {
             run("importCollection", {

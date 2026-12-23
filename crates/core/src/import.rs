@@ -578,7 +578,7 @@ pub struct ImportError;
 impl fmt::Display for ImportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(
-            "This file is not a scene collection from OBS Studio. In OBS, choose Scene \
+            "This file is not a scene collection. In OBS Studio, choose Scene \
              Collection, then Export, and open that file.",
         )
     }
