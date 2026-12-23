@@ -80,7 +80,31 @@ list_wakers() {
     *) MSYS2_ARG_CONV_EXCL='*' powercfg /requests ;;
   esac > "$folder/wakers.txt"
 }
-(sleep 9 && take_picture && list_wakers) &
+# Counts the pixels of the screen that have about this colour.
+count() { # RED GREEN BLUE
+  "$ffmpeg" -v error -i "$picture" -vf scale=640:-2:flags=neighbor -f rawvideo \
+    -pix_fmt rgb24 - | od -An -v -tu1 | tr ' ' '\n' | grep . |
+    awk -v r="$1" -v g="$2" -v b="$3" '
+      function near(a, b) { return a - b < 40 && b - a < 40 }
+      { part[NR % 3] = $1 }
+      NR % 3 == 0 && near(part[1], r) && near(part[2], g) && near(part[0], b) { found++ }
+      END { print found + 0 }'
+}
+# Tries again while the window is not there: a computer without a graphics card
+# needs longer, above all with a web page.
+watch_window() {
+  sleep 9
+  list_wakers
+  for _ in {1..5}; do
+    take_picture
+    if (($(count 255 0 0) >= 3000)) &&
+      [[ $(uname -s) == Linux || $(count 0 200 0) -ge 1000 ]]; then
+      return
+    fi
+    sleep 2
+  done
+}
+watch_window &
 camera=$!
 
 # Adds an empty scene after half of the time, and shows it.
@@ -121,16 +145,6 @@ if [[ $(uname -s) != Linux ]] && ! grep -qi twinframe "$folder/wakers.txt"; then
   exit 1
 fi
 
-# Counts the pixels of the screen that have about this colour.
-count() { # RED GREEN BLUE
-  "$ffmpeg" -v error -i "$picture" -vf scale=640:-2:flags=neighbor -f rawvideo \
-    -pix_fmt rgb24 - | od -An -v -tu1 | tr ' ' '\n' | grep . |
-    awk -v r="$1" -v g="$2" -v b="$3" '
-      function near(a, b) { return a - b < 40 && b - a < 40 }
-      { part[NR % 3] = $1 }
-      NR % 3 == 0 && near(part[1], r) && near(part[2], g) && near(part[0], b) { found++ }
-      END { print found + 0 }'
-}
 buttons=$(count 108 99 255)
 preview=$(count 255 0 0)
 page=$(count 0 200 0)
