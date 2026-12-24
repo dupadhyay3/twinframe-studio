@@ -119,6 +119,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the test of the built app also records at 480p on Linux (TEC-05).
 - Development: the test of the built app can close it more often than the app keeps logs (TEC-05).
 - Development: `plan.md` and `docs/plugins.md` show what GitHub Actions has tested on Ubuntu (PLT-06, PLG-06).
+- Development: `docs/improvements.md` lists the next improvements, with their requirement IDs.
 
 ### Fixed
 

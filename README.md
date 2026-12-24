@@ -37,6 +37,7 @@ Rust, [`libobs`](https://github.com/obsproject/obs-studio) and Qt Quick (QML).
 |---|---|
 | [docs/guide.md](docs/guide.md) | How to install and use the app |
 | [docs/plugins.md](docs/plugins.md) | Plugins for OBS Studio: how to install them, and which were tested |
+| [docs/improvements.md](docs/improvements.md) | What comes next |
 | [requirements.md](requirements.md) | What the app must do |
 | [plan.md](plan.md) | Phases and milestones |
 | [product-features.md](product-features.md) | Feature reference |

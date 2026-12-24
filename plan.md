@@ -140,6 +140,7 @@ Work order towards the first version that can be installed and tried. Each phase
 | Y | Replay, camera, recording folder, video size and hotkey names by remote control (UX-08, PLG-02) | Phase 2 | Tested on Windows and macOS by GitHub Actions; 66 requests and 20 hotkey names of OBS were tried by hand on Linux. The slider between scenes (`SetTBarPosition`) does nothing |
 | Z | Canvases of plugins (PLG-02), recordings with lossless sound (OUT-03), an hour of both streams at once (acceptance 3) | Phase 2 | Canvases tested on Windows and macOS by GitHub Actions; lossless sound tested on Linux. Both layouts at 720p30 went to local servers for 61 minutes on Linux: no frame lost by the network or encoder, steady memory, and no drift of the sound. A computer that people use still has to do the same |
 | AA | Package for Ubuntu (PLT-06), capture on Wayland desktops, settings that sources tell only when saving (SRC-01) | Phase 2 | GitHub Actions installs the package in a clean Ubuntu 26.04 without a graphics card, starts it, and checks the window, web pages and recordings. Capture on a real Wayland desktop is still to try |
+| AB | The list in `docs/improvements.md`: installers only, Windows on ARM, one audio setup, platform accounts, scheduled streams and one form for stream details (PLT-04, PLT-07, AUD-10, ACC-01 to ACC-07) | Phase 2 | In progress |
 
 ## 3. Phase 2
 
@@ -150,7 +151,7 @@ Work order towards the first version that can be installed and tried. Each phase
 
 ## 4. Phase 3
 
-P2 features, including Intel Mac and Windows ARM64 if wanted.
+P2 features, including Intel Mac if wanted.
 
 ## 5. Risks
 

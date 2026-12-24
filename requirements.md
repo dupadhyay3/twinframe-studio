@@ -34,9 +34,10 @@ A pure-Rust engine is not planned: OBS plugins are compiled against `libobs`, so
 | PLT-01 | Windows 10 (version 22H2) and Windows 11, x64 | P0 |
 | PLT-02 | macOS 26 and later, Apple Silicon | P0 |
 | PLT-03 | macOS 26 on the Intel Macs it supports | P2 |
-| PLT-04 | Windows on ARM64 | P2 |
+| PLT-04 | Windows 11 on ARM64 | P1 |
 | PLT-05 | Signed installers; macOS notarisation and permission prompts | P0 |
 | PLT-06 | Ubuntu 26.04 and later, x64, as a `.deb` package | P1 |
+| PLT-07 | Downloads are installers, not ZIP files: `.exe`, `.dmg` and `.deb` | P1 |
 
 Notes: Microsoft ended standard Windows 10 support in October 2025, so keep it in the test matrix deliberately. macOS 26 still runs on some Intel Macs; decide whether PLT-03 is wanted.
 
@@ -178,6 +179,7 @@ Linked sources share settings and filters. Unlinked copies are independent, whil
 | AUD-07 | Filters: expander, upward compressor, 3-band EQ, invert polarity | P1 |
 | AUD-08 | Push-to-talk and push-to-mute | P0 |
 | AUD-09 | Audio ducking (sidechain) | P1 |
+| AUD-10 | One audio setup for horizontal, vertical and both: a microphone or desktop sound is chosen once and never heard twice | P1 |
 
 ### Recording and streaming
 
@@ -195,6 +197,18 @@ Linked sources share settings and filters. Unlinked copies are independent, whil
 | OUT-10 | Chapter markers in recordings | P2 |
 | OUT-11 | Multitrack video streaming | P2 |
 | OUT-12 | Stream delay | P1 |
+
+### Accounts of streaming platforms
+
+| ID | Requirement | Priority |
+|---|---|---|
+| ACC-01 | Sign in with the browser to Twitch, YouTube, Kick and Restream; stream without copying a key | P1 |
+| ACC-02 | Accounts stay in the credential store, and signing out removes them | P1 |
+| ACC-03 | Each platform has its icon: also Facebook and Instagram, which open their website for the stream key | P1 |
+| ACC-04 | Restream over WHIP with its address alone: no bearer token, H.264 and Opus | P1 |
+| ACC-05 | List upcoming streams of YouTube and Restream with title, picture and time; pick one and go live to it | P1 |
+| ACC-06 | One form for title, description, category, tags, language, picture, privacy and time; each platform gets only the fields that it knows | P1 |
+| ACC-07 | Show the Twitch schedule; picking an entry fills in title and category | P1 |
 
 ### Usability
 
