@@ -37,8 +37,9 @@ Sheet {
                 text: root.action
                 colour: root.dangerous ? Theme.live : Theme.accent
                 onClicked: {
-                    root.closed();
+                    // Closing removes this page, and nothing here would run after that.
                     root.confirmed();
+                    root.closed();
                 }
             }
         }

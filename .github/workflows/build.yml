@@ -93,6 +93,10 @@ jobs:
             nlohmann-json3-dev python3-dev swig uthash-dev uuid-dev \
             libatk-bridge2.0-dev libatk1.0-dev libcups2-dev libnss3-dev \
             qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-svg-dev \
+            qt6-declarative-dev-tools qml6-module-qttest qml6-module-qtquick \
+            qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-templates qml6-module-qtquick-window \
+            qml6-module-qtqml-workerscript \
             clang libclang-dev libdbus-1-dev \
             desktop-file-utils ffmpeg patchelf xvfb
           # The runner has other versions of Clang, whose headers do not fit.
@@ -150,6 +154,7 @@ jobs:
           fi
           if [[ $RUNNER_OS == Linux ]]; then
             xvfb-run -a cargo test --locked
+            QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input ui/tests
           else
             cargo test --locked
           fi

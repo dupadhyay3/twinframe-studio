@@ -81,8 +81,8 @@ Rectangle {
     function confirmEnd(): void {
         const end = () => Backend.run("endLive");
         const delay = Backend.settings.delay_seconds;
-        if (delay > 0 && Backend.streams.every(stream => stream.state === "stopping")) {
-            root.ask("End the stream now?", "Your viewers will miss what the delay still holds.", "End now", end);
+        if (Backend.streams.every(stream => stream.state === "stopping")) {
+            root.ask("End the stream now?", delay > 0 ? "Your viewers will miss what the delay still holds." : "Your viewers can miss the last moments.", "End now", end);
         } else {
             root.ask("End the stream?", delay > 0 ? "Your viewers still see the last " + delay + " seconds. Then the stream ends." : "Your viewers will see that the stream has ended.", "End stream", end);
         }

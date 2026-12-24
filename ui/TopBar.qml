@@ -6,6 +6,7 @@ Rectangle {
     id: root
 
     readonly property bool isLive: Backend.streams.length > 0
+    readonly property bool isEnding: isLive && Backend.streams.every(stream => stream.state === "stopping")
     readonly property bool isRecording: Backend.recordings.length > 0
     readonly property bool isPaused: Backend.recordings.some(recording => recording.state === "paused")
     readonly property bool isNarrow: width < Theme.size(1000)
@@ -31,7 +32,7 @@ Rectangle {
         if (Backend.streams.every(stream => stream.state === "starting")) {
             return "Connecting";
         }
-        if (Backend.streams.every(stream => stream.state === "stopping")) {
+        if (isEnding) {
             return "Ending";
         }
         return "Live " + duration(Backend.streams);
@@ -120,7 +121,7 @@ Rectangle {
         }
 
         TextButton {
-            text: root.isLive ? "End stream" : "Go Live"
+            text: !root.isLive ? "Go Live" : root.isEnding ? "End now" : "End stream"
             colour: root.isLive ? Theme.live : Theme.accent
             onClicked: root.isLive ? root.confirmEndRequested() : Backend.run("goLive")
         }

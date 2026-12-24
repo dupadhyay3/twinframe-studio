@@ -58,7 +58,8 @@ Working steps, from the repository root (Git Bash on Windows):
 3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. The engine test needs the FFmpeg command line tools and runs on Linux only. On Linux without a display, use `xvfb-run -a cargo test`.
 4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`).
 5. `scripts/package.sh`: makes the installer on Windows (needs NSIS), the disk image on macOS, and the `.deb` on Ubuntu (needs `patchelf`), in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. To release, set the version in `Cargo.toml`, date the changelog and push a tag such as `v0.2.0`: this makes a draft release on GitHub, which the owner checks and publishes.
-6. `clang-format -i` for `bridge/`, `qmlformat -i` and `qmllint` for `ui/`.
+6. `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input ui/tests` tests the interface on Ubuntu (needs `qt6-declarative-dev-tools` and `qml6-module-qttest`).
+7. `clang-format -i` for `bridge/`, `qmlformat -i` and `qmllint` for `ui/`.
 
 The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Ubuntu 26.04 needs the packages listed in `.github/workflows/build.yml`, and uses its own Qt, so leave `QT_DIR` out there.
 

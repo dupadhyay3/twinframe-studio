@@ -3,6 +3,7 @@ use std::{
     fmt, fs,
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
+    time::{Duration, Instant},
 };
 
 use obs::{AudioEncoder, Canvas, Data, Obs, Output, OutputEvent, StopReason, VideoEncoder};
@@ -21,6 +22,8 @@ const AAC: &str = "ffmpeg_aac";
 const ALAC: &str = "ffmpeg_alac";
 /// Exists only where a virtual camera is installed.
 const CAMERA: &str = "virtualcam_output";
+/// How long a stream may take to send its last pictures.
+const LAST_PICTURES: Duration = Duration::from_secs(10);
 
 /// Identifies something that can be started and stopped on its own (ORI-10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,6 +63,11 @@ pub struct OutputStatus {
 #[derive(Debug)]
 pub(crate) struct Outputs {
     running: BTreeMap<OutputId, Running>,
+    /// Streams that ended before they had a connection. `libobs` cannot stop those,
+    /// so they stay here until the connection fails, or comes and is closed.
+    leaving: Vec<(OutputId, Running)>,
+    /// Those of `leaving` that [`Self::poll`] has not told about yet.
+    left: Vec<OutputStatus>,
     /// For each layout, the shared encoder and the one of its recording.
     video: [[Option<VideoEncoder>; 2]; 2],
     /// One for each track, for all but recordings.
@@ -77,6 +85,9 @@ struct Running {
     /// Whether it uses the shared video encoder of its layout.
     shares: bool,
     state: OutputState,
+    /// When a stream that ends must be gone.
+    deadline: Option<Instant>,
+    delay: Duration,
     output: Output,
 }
 
@@ -103,6 +114,8 @@ impl Default for Outputs {
         let (sender, events) = channel();
         Self {
             running: BTreeMap::new(),
+            leaving: Vec::new(),
+            left: Vec::new(),
             video: Default::default(),
             audio: Default::default(),
             next_token: 0,
@@ -114,7 +127,7 @@ impl Default for Outputs {
 
 impl Outputs {
     pub(crate) fn any_running(&self) -> bool {
-        !self.running.is_empty()
+        !self.running.is_empty() || !self.leaving.is_empty()
     }
 
     pub(crate) fn start_recording(
@@ -232,6 +245,8 @@ impl Outputs {
                 layout,
                 shares: false,
                 state: OutputState::Starting,
+                deadline: None,
+                delay: Duration::ZERO,
                 output,
             },
         );
@@ -355,11 +370,39 @@ impl Outputs {
         let Some(running) = self.running.get_mut(&id) else {
             return;
         };
-        if running.state != OutputState::Stopping {
+        let is_stream = matches!(id, OutputId::Stream(_));
+        if is_stream && !running.output.is_active() {
+            running.state = OutputState::Stopped(None);
+            self.left.push(running.status(id));
+            self.leaving.extend(self.running.remove_entry(&id));
+        } else if running.state != OutputState::Stopping {
             running.state = OutputState::Stopping;
+            running.deadline = is_stream.then(|| Instant::now() + running.delay + LAST_PICTURES);
             running.output.stop();
-        } else if matches!(id, OutputId::Stream(_)) {
+        } else if is_stream {
             running.output.stop_now();
+        }
+    }
+
+    /// Ends streams whose connection does not take the last pictures.
+    fn end_late(&mut self) {
+        let is_late = |r: &&mut Running| r.deadline.is_some_and(|end| end < Instant::now());
+        for running in self.running.values_mut().filter(is_late) {
+            running.deadline = None;
+            running.output.stop_now();
+        }
+    }
+
+    /// Handles an event of a stream that ended before it had a connection.
+    fn leave(&mut self, index: usize, event: &OutputEvent) {
+        let output = &self.leaving[index].1.output;
+        match event {
+            OutputEvent::Stopped(_) => {
+                self.leaving.remove(index);
+                self.drop_idle_encoders();
+            }
+            _ if output.is_active() => output.stop_now(),
+            _ => {}
         }
     }
 
@@ -375,8 +418,13 @@ impl Outputs {
     }
 
     pub(crate) fn poll(&mut self) -> Vec<OutputStatus> {
-        let mut changed = Vec::new();
+        self.end_late();
+        let mut changed = std::mem::take(&mut self.left);
         while let Ok((token, event)) = self.events.try_recv() {
+            if let Some(index) = self.leaving.iter().position(|(_, r)| r.token == token) {
+                self.leave(index, &event);
+                continue;
+            }
             let Some((&id, running)) = self.running.iter_mut().find(|(_, r)| r.token == token)
             else {
                 continue;
@@ -410,9 +458,9 @@ impl Outputs {
 
     /// Whether something uses the shared video encoder of this layout.
     fn uses(&self, layout: Layout) -> bool {
-        self.running
-            .values()
-            .any(|r| r.shares && r.layout == layout)
+        let leaving = self.leaving.iter().map(|(_, running)| running);
+        let mut all = self.running.values().chain(leaving);
+        all.any(|r| r.shares && r.layout == layout)
     }
 
     fn drop_idle_encoders(&mut self) {
@@ -424,7 +472,7 @@ impl Outputs {
                 self.video[layout as usize][1] = None;
             }
         }
-        if self.running.is_empty() {
+        if !self.any_running() {
             self.audio = Default::default();
         }
     }
@@ -530,6 +578,7 @@ impl Outputs {
                 output.set_delay(stream.delay_seconds);
             }
             if output.start() {
+                let delay = request.stream.as_ref().map_or(0, |s| s.delay_seconds);
                 self.running.insert(
                     request.id,
                     Running {
@@ -537,6 +586,8 @@ impl Outputs {
                         layout,
                         shares,
                         state: OutputState::Starting,
+                        deadline: None,
+                        delay: Duration::from_secs(u64::from(delay)),
                         output,
                     },
                 );
@@ -558,6 +609,19 @@ impl Outputs {
             *encoder = audio_encoder(core, settings, AAC, &format!("Track {}", track + 1), track);
         }
         encoder.clone()
+    }
+}
+
+impl Drop for Outputs {
+    fn drop(&mut self) {
+        // `libobs` crashes if a connection comes while it frees the output, and only
+        // this waits for it.
+        let running = self.running.values();
+        for running in running.chain(self.leaving.iter().map(|(_, running)| running)) {
+            if !running.output.is_active() {
+                running.output.stop_now();
+            }
+        }
     }
 }
 
