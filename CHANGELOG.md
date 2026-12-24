@@ -15,6 +15,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Each change of the app is now tested by clicking every button, menu, choice and field of the interface (UI-09).
 - The start test of each build takes several pictures of the window, so that a slow computer no longer fails it (UI-01).
+- A stress test sends hundreds of random commands to the app, to find crashes before you do (UI-09).
 
 ### Fixed
 
