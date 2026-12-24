@@ -134,6 +134,12 @@ QtObject {
             max: 0,
             step: 1,
             suffix: "",
+            mode: "open",
+            filter: "",
+            alpha: false,
+            editable: false,
+            files: false,
+            checkable: false,
             options: [],
             fields: []
         })

@@ -663,7 +663,6 @@ impl App {
                 Ok(())
             }
             Command::OpenTransition => {
-                self.selected = None;
                 self.open_form(Target::Transition);
                 Ok(())
             }
@@ -1407,6 +1406,17 @@ impl App {
     }
 
     fn open_form(&mut self, target: Target) {
+        // Otherwise the page would mix the place of the selected item with the
+        // settings of something else, such as a sound of the mixer.
+        let item = self.selected;
+        let item = item.and_then(|item| self.model.item(self.model.current().id, item).ok());
+        let is_selected = item.is_some_and(|(_, item)| match target {
+            Target::Source(source) | Target::Filter(source, _) => item.source == source,
+            Target::Transition => false,
+        });
+        if !is_selected {
+            self.selected = None;
+        }
         self.form = target.live(&self.engine).and_then(|live| {
             Some(Form {
                 target,
@@ -1971,6 +1981,13 @@ impl App {
             keys::save(destination, "")?;
             // Nothing on the screen would belong to its stream any more.
             self.stop_stream(destination);
+        }
+        // The key of one platform must not go to another one.
+        for old in &self.settings.destinations {
+            let mut new = settings.destinations.iter();
+            if new.any(|new| new.id == old.id && new.service != old.service) {
+                keys::save(old.id, "")?;
+            }
         }
         for (id, key) in keys {
             if settings.destinations.iter().any(|d| d.id == *id) {

@@ -32,6 +32,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Go Live tells you when all your channels are switched off, and importing from OBS in the first setup no longer goes on when the import failed (ORI-11, UX-04).
 - Request the Restream profile, stream-key and channel permissions during sign-in (ACC-01).
 - On Ubuntu, the app no longer crashes after you remove or change an ALSA sound input whose device is missing: that kind of source is gone, and the PulseAudio one finds the same microphones (AUD-01).
+- Changing a channel to another platform no longer sends the stream key of the old platform there. Enter the key of the new one (OUT-04).
+- The settings of a sound no longer mix with the place and size of the picture that was selected (UI-04).
 
 ## [0.1.0] - 2026-12-24
 

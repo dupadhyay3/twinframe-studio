@@ -11,6 +11,8 @@ Loader {
 
     required property var field
     readonly property var value: Backend.formValues[field.name]
+    // For a moment, a row can still show a field that is now of another kind.
+    readonly property var row: Object.assign({}, Backend.noField, field)
 
     function set(value: var): void {
         Backend.run("setField", {
@@ -64,7 +66,7 @@ Loader {
         Caption {
             Layout.fillWidth: true
             visible: text !== ""
-            text: root.field.label
+            text: root.row.label
             quiet: true
         }
     }
@@ -73,7 +75,7 @@ Loader {
         id: toggle
 
         Check {
-            text: root.field.label
+            text: root.row.label
             checked: root.value ?? false
             onToggled: root.set(checked)
         }
@@ -89,28 +91,28 @@ Loader {
 
                 Bar {
                     Layout.fillWidth: true
-                    visible: root.field.max - root.field.min <= 10000
-                    from: root.field.min
-                    to: root.field.max
-                    stepSize: root.field.step
+                    visible: root.row.max - root.row.min <= 10000
+                    from: root.row.min
+                    to: root.row.max
+                    stepSize: root.row.step
                     value: root.value ?? 0
-                    Accessible.name: root.field.label
-                    onMoved: root.set(root.field.kind === "int" ? Math.round(value) : value)
+                    Accessible.name: root.row.label
+                    onMoved: root.set(root.row.kind === "int" ? Math.round(value) : value)
                 }
 
                 NumberField {
                     Layout.preferredWidth: Theme.size(74)
                     number: root.value ?? 0
-                    decimals: root.field.kind === "int" ? 0 : 2
-                    minimum: root.field.min
-                    maximum: root.field.max
-                    Accessible.name: root.field.label
-                    onEntered: number => root.set(root.field.kind === "int" ? Math.round(number) : number)
+                    decimals: root.row.kind === "int" ? 0 : 2
+                    minimum: root.row.min
+                    maximum: root.row.max
+                    Accessible.name: root.row.label
+                    onEntered: number => root.set(root.row.kind === "int" ? Math.round(number) : number)
                 }
 
                 Caption {
                     visible: text !== ""
-                    text: root.field.suffix.trim()
+                    text: root.row.suffix.trim()
                     quiet: true
                 }
             }
@@ -124,8 +126,8 @@ Loader {
             Field {
                 Layout.fillWidth: true
                 text: root.value ?? ""
-                echoMode: root.field.kind === "password" ? TextInput.Password : TextInput.Normal
-                Accessible.name: root.field.label
+                echoMode: root.row.kind === "password" ? TextInput.Password : TextInput.Normal
+                Accessible.name: root.row.label
                 onTextEdited: root.set(text)
             }
         }
@@ -145,7 +147,7 @@ Loader {
                 font.pixelSize: Theme.normal
                 wrapMode: TextArea.Wrap
                 textFormat: TextEdit.PlainText
-                Accessible.name: root.field.label
+                Accessible.name: root.row.label
                 onTextChanged: {
                     if (activeFocus && text !== (root.value ?? "")) {
                         root.set(text);
@@ -165,7 +167,7 @@ Loader {
         id: info
 
         Caption {
-            text: root.field.label
+            text: root.row.label
             quiet: true
             wrapMode: Text.WordWrap
         }
@@ -181,7 +183,7 @@ Loader {
                 Field {
                     Layout.fillWidth: true
                     text: root.value ?? ""
-                    Accessible.name: root.field.label
+                    Accessible.name: root.row.label
                     onEditingFinished: {
                         if (text !== (root.value ?? "")) {
                             root.set(text);
@@ -191,7 +193,7 @@ Loader {
 
                 TextButton {
                     text: "Choose"
-                    onClicked: Backend.pick(root.field.mode, root.field.filter, root.value ?? "", value => root.set(value))
+                    onClicked: Backend.pick(root.row.mode, root.row.filter, root.value ?? "", value => root.set(value))
                 }
             }
         }
@@ -203,14 +205,14 @@ Loader {
         Named {
             Choice {
                 Layout.fillWidth: true
-                options: root.field.options
+                options: root.row.options
                 // A setting that nobody has touched can be missing, as in OBS.
                 value: root.value ?? ({
                         number: 0,
                         string: "",
                         boolean: false
                     })[typeof options[0]?.value]
-                Accessible.name: root.field.label
+                Accessible.name: root.row.label
                 onChosen: value => root.set(value)
             }
         }
@@ -222,7 +224,7 @@ Loader {
         RowLayout {
             Caption {
                 Layout.fillWidth: true
-                text: root.field.label
+                text: root.row.label
                 quiet: true
             }
 
@@ -231,7 +233,7 @@ Loader {
 
                 implicitWidth: Theme.size(74)
                 implicitHeight: Theme.controlHeight
-                Accessible.name: root.field.label
+                Accessible.name: root.row.label
                 onClicked: Backend.pick("colour", "", root.toColour(root.value), value => root.set(root.fromColour(value)))
 
                 background: Rectangle {
@@ -295,7 +297,7 @@ Loader {
             }
 
             TextButton {
-                visible: root.field.files
+                visible: root.row.files
                 text: "Add a file"
                 onClicked: Backend.pick("open", "", "", value => root.set(rows.entries.concat([
                         {
@@ -312,9 +314,9 @@ Loader {
         id: button
 
         TextButton {
-            text: root.field.label
+            text: root.row.label
             onClicked: Backend.run("pressField", {
-                name: root.field.name
+                name: root.row.name
             })
         }
     }
@@ -326,21 +328,21 @@ Loader {
             spacing: 8
 
             Check {
-                visible: root.field.checkable
-                text: root.field.label
+                visible: root.row.checkable
+                text: root.row.label
                 checked: root.value ?? false
                 padding: 0
                 onToggled: root.set(checked)
             }
 
             Caption {
-                visible: !root.field.checkable
-                text: root.field.label
+                visible: !root.row.checkable
+                text: root.row.label
                 font.weight: Font.DemiBold
             }
 
             Repeater {
-                model: root.field.checkable && !(root.value ?? false) ? 0 : root.field.fields.length
+                model: root.row.checkable && !(root.value ?? false) ? 0 : root.row.fields.length
 
                 // A type cannot contain itself directly.
                 Loader {
@@ -349,7 +351,7 @@ Loader {
                     Layout.fillWidth: true
                     Layout.leftMargin: 10
                     Component.onCompleted: setSource("PropertyRow.qml", {
-                        field: Qt.binding(() => root.field.fields[index] ?? Backend.noField)
+                        field: Qt.binding(() => root.row.fields[index] ?? Backend.noField)
                     })
                 }
             }
