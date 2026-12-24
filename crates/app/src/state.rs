@@ -3,6 +3,8 @@
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
+    sync::mpsc::{Receiver, channel},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -25,9 +27,12 @@ use crate::{
 #[derive(Default)]
 pub struct State {
     sent: BTreeMap<&'static str, Value>,
-    /// The destinations with a saved stream key. Reading the credential store
-    /// each time would be slow.
-    keys: Option<BTreeSet<u64>>,
+    /// The destinations with a saved stream key.
+    keys: BTreeSet<u64>,
+    knows_keys: bool,
+    /// A thread that reads them. A locked credential store asks for its password,
+    /// and the window must not wait for that.
+    reading: Option<Receiver<BTreeSet<u64>>>,
     traffic: BTreeMap<OutputId, Traffic>,
 }
 
@@ -42,7 +47,28 @@ struct Traffic {
 
 impl State {
     pub fn forget_keys(&mut self) {
-        self.keys = None;
+        self.knows_keys = false;
+        self.reading = None;
+    }
+
+    fn read_keys(&mut self, destinations: Vec<u64>) {
+        if self.knows_keys {
+            return;
+        }
+        self.knows_keys = true;
+        let (sender, answer) = channel();
+        self.reading = Some(answer);
+        thread::spawn(move || sender.send(keys::saved(&destinations)));
+    }
+
+    /// Whether the thread has read them now.
+    pub fn keep_keys(&mut self) -> bool {
+        let Some(Ok(keys)) = self.reading.as_ref().map(Receiver::try_recv) else {
+            return false;
+        };
+        self.keys = keys;
+        self.reading = None;
+        true
     }
 
     fn changes(&mut self, values: Vec<(&'static str, Value)>) -> Option<String> {
@@ -437,10 +463,8 @@ impl App {
 
     fn settings_values(&mut self) -> Vec<(&'static str, Value)> {
         let destinations = &self.settings.destinations;
-        let keys = self.state.keys.get_or_insert_with(|| {
-            let ids = destinations.iter().map(|destination| destination.id);
-            ids.filter(|&id| keys::load(id).is_some()).collect()
-        });
+        let ids = destinations.iter().map(|destination| destination.id);
+        self.state.read_keys(ids.collect());
         let choices: Vec<_> = self
             .choices
             .iter()
@@ -458,7 +482,7 @@ impl App {
             })
             .collect();
         vec![
-            ("savedKeys", json!(keys)),
+            ("savedKeys", json!(self.state.keys)),
             ("settings", json!(self.settings)),
             ("choices", json!(choices)),
             (

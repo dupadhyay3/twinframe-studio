@@ -36,6 +36,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Changing a channel to another platform no longer sends the stream key of the old platform there. Enter the key of the new one (OUT-04).
 - The settings of a sound no longer mix with the place and size of the picture that was selected (UI-04).
 - In a small window or with large text, no button is cut off any more, such as Go Live, End stream and the settings (UI-05, UI-09, UI-11).
+- The window no longer waits at the start while the password store of your computer is locked, and you are asked for its password once instead of for each channel (OUT-04).
 
 ## [0.1.0] - 2026-12-24
 

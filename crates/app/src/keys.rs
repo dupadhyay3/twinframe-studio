@@ -1,6 +1,8 @@
 //! Stream keys and accounts, in the credential store of the operating system
 //! (OUT-04, ACC-02). They are never written to files or logs.
 
+use std::collections::BTreeSet;
+
 use keyring::{Entry, Error};
 
 #[cfg(target_os = "linux")]
@@ -64,13 +66,36 @@ fn until_restart(name: &str) -> Result<Entry, Error> {
     Ok(Entry::new_with_credential(Box::new(credential)))
 }
 
+/// Which of these destinations have a key.
+pub fn saved(destinations: &[u64]) -> BTreeSet<u64> {
+    let mut saved = BTreeSet::new();
+    for &destination in destinations {
+        match read(&name(destination)) {
+            Ok(_) => drop(saved.insert(destination)),
+            // The user did not unlock the store. Do not ask for each key.
+            Err(Error::NoStorageAccess(_)) => break,
+            Err(_) => {}
+        }
+    }
+    saved
+}
+
 pub fn load(destination: u64) -> Option<String> {
     load_secret(&name(destination))
 }
 
 pub fn load_secret(name: &str) -> Option<String> {
+    read(name).ok()
+}
+
+fn read(name: &str) -> Result<String, Error> {
     let key = entry(name).and_then(|entry| entry.get_password());
     #[cfg(target_os = "linux")]
-    let key = key.or_else(|_| until_restart(name)?.get_password());
-    key.ok()
+    let key = match key {
+        Err(error) => until_restart(name)
+            .and_then(|entry| entry.get_password())
+            .map_err(|_| error),
+        key => key,
+    };
+    key
 }

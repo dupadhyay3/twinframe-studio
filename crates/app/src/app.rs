@@ -2448,6 +2448,7 @@ impl App {
         }
         self.keep_pictures();
         self.state_changed |= self.keep_answers();
+        self.state_changed |= self.state.keep_keys();
         self.watch_computer();
         if let Some(error) = self.saver.error() {
             self.is_unwritten = true;
