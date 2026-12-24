@@ -116,7 +116,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the test of the built app closes it several times soon after the start, as often as a run of GitHub Actions asks, and GitHub Actions shows the crash reports of macOS.
 - Development: the automatic test on Macs records at 480p, because some of the Macs of GitHub Actions draw less than one frame a second at full size, and the test plugin takes its screenshot after the first scene has appeared (TEC-05).
 - Development: the build for Ubuntu uses only its own version of Clang (TEC-05, PLT-06).
-- Development: the tests give computers with two processor cores and no graphics card more time to stop, and the test of the built app also records at 480p on Linux (TEC-05).
+- Development: the test of the built app also records at 480p on Linux (TEC-05).
 
 ### Fixed
 
@@ -148,3 +148,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Settings that sources and filters tell only when the app saves are kept, such as those made in the window of a VST effect. Before, they were lost when the app closed (SRC-01, AUD-06).
 - On Linux, stream keys are still there after the computer restarts, if the desktop has a password store (OUT-04).
 - The app no longer risks a crash when it closes, or a dock with a web page closes, while the page still starts. This was seen once on a Mac (PLG-10, UX-11).
+- The sound no longer falls further and further behind on a computer that is too slow to draw every frame, and recordings stop there without a long wait (ORI-08, LOW-02).
