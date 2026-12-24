@@ -88,6 +88,7 @@ Sheet {
                         Layout.preferredWidth: Theme.size(190)
                         text: row.isWaiting ? "Press a key" : row.entry.keys ?? "Choose"
                         colour: row.isWaiting ? Theme.accent : Theme.control
+                        takesKeys: row.isWaiting
                         Accessible.name: row.entry.label + ": " + text
                         onClicked: {
                             root.waiting = row.index;

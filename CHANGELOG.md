@@ -14,6 +14,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Right-click menus, and the windows to choose a file, folder, colour or font, did nothing after you chose something (UI-06, SRC-02, UX-04).
 - The title form saved nothing when a single Restream channel had its own title (ACC-06).
+- Enter, also with Ctrl or Shift, can be a keyboard shortcut (UX-02).
 - Text that you were still typing in the title form or the channel settings could be lost when you closed the page (ACC-06, UI-04).
 - "Also add it to the other layout" did nothing for a source that you already had. Sources that you add or paste into the other layout now fill it like new ones (ORI-03).
 - Renaming a source with a missing file or plugin no longer adds "missing file" to its name (SRC-07).

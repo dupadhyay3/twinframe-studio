@@ -8,6 +8,8 @@ Button {
     readonly property color ink: Qt.colorEqual(colour, Theme.accent) || Qt.colorEqual(colour, Theme.live) ? Theme.onStrong : Theme.text
     property string iconName
     property string help
+    // While Enter means something else than a click.
+    property bool takesKeys: false
 
     implicitHeight: Theme.controlHeight
     leftPadding: 12
@@ -17,8 +19,15 @@ Button {
     ToolTip.visible: hovered && help !== ""
     ToolTip.text: help
     ToolTip.delay: 600
-    Keys.onReturnPressed: clicked()
-    Keys.onEnterPressed: clicked()
+    function press(event: var): void {
+        event.accepted = !takesKeys;
+        if (!takesKeys) {
+            clicked();
+        }
+    }
+
+    Keys.onReturnPressed: event => press(event)
+    Keys.onEnterPressed: event => press(event)
 
     contentItem: Item {
         implicitWidth: row.implicitWidth
