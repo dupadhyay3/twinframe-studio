@@ -31,6 +31,8 @@ jobs:
         include:
           - name: Windows x64
             os: windows-2025-vs2026
+          - name: Windows ARM64
+            os: windows-11-vs2026-arm
           - name: macOS arm64
             os: macos-26
           - name: Ubuntu 26.04 x64
@@ -58,7 +60,7 @@ jobs:
       # The pinned OBS release uses this toolset, whose ATL is not on the runner.
       # From `.github/actions/build-obs` of OBS.
       - name: Install MSVC 14.44 ATL
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && runner.arch == 'X64'
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
@@ -103,12 +105,14 @@ jobs:
 
       # OBS needs a version from 3.8 to 3.10 on Windows, and to 3.11 on macOS, to
       # build its support for scripts. The user's version can be newer.
-      # The package for Ubuntu uses the Python of the system.
+      # The package for Ubuntu uses the Python of the system. OBS has no scripts on
+      # Windows on ARM, where the tools below need the x64 one.
       - name: Install Python 3.10
         if: runner.os != 'Linux'
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
+          architecture: ${{ runner.os == 'Windows' && 'x64' || '' }}
 
       # OBS only changes with these scripts, and takes most of the time.
       - name: Look for an earlier build of OBS
@@ -120,7 +124,7 @@ jobs:
             vendor/obs-studio/.deps
             !build/obs/**/*.obj
             !build/obs/**/*.o
-          key: obs-${{ runner.os }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh', 'scripts/obs-scripting.cmake') }}
+          key: obs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh', 'scripts/windows-arch.sh', 'scripts/obs-scripting.cmake') }}
 
       - name: Build libobs and modules
         if: steps.obs.outputs.cache-hit != 'true'
@@ -157,8 +161,13 @@ jobs:
         run: |
           if [[ $RUNNER_OS == Windows ]]; then
             qt=$(cygpath -m "$RUNNER_TEMP")/Qt
-            system=(windows desktop 6.11.1 win64_msvc2022_64)
-            folder=msvc2022_64
+            if [[ $RUNNER_ARCH == ARM64 ]]; then
+              system=(windows_arm64 desktop 6.11.1 win64_msvc2022_arm64)
+              folder=msvc2022_arm64
+            else
+              system=(windows desktop 6.11.1 win64_msvc2022_64)
+              folder=msvc2022_64
+            fi
           else
             qt=$RUNNER_TEMP/Qt
             system=(mac desktop 6.11.1 clang_64)
@@ -182,17 +191,19 @@ jobs:
       - name: Install the installer builder
         if: runner.os == 'Windows'
         run: |
-          choco install nsis --yes --no-progress
+          command -v makensis || [[ -d '/c/Program Files (x86)/NSIS' ]] ||
+            choco install nsis --yes --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
 
       - name: Package
         run: scripts/package.sh
 
-      - name: Upload the packages
-        uses: actions/upload-artifact@v4
+      # As it is, not in a ZIP file (PLT-07). It keeps its own name.
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
         with:
-          name: TwinFrame Studio, ${{ matrix.name }}
-          path: build/package/*
+          path: build/package/TwinFrame-Studio-*
+          archive: false
           if-no-files-found: error
 
       # In a system without the tools of this job, which could hide that the
@@ -331,9 +342,9 @@ jobs:
       contents: write
     steps:
       - name: Download the packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          pattern: TwinFrame Studio, *
+          pattern: TwinFrame-Studio-*
           path: packages
           merge-multiple: true
 

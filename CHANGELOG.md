@@ -85,6 +85,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Recordings can keep the sound without any loss, for editing. Turn it on in the advanced settings (OUT-03, AUD-05).
 - A package for Ubuntu 26.04, tested automatically like those for Windows and macOS (PLT-06).
 - Screens and windows on Wayland desktops, the standard on Ubuntu, with **Screen or window** (SRC-02, PLT-06).
+- An installer for Windows 11 on ARM. It has no scripts and no VST effects, because OBS has none there (PLT-04).
 
 ### Changed
 
@@ -120,6 +121,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the test of the built app can close it more often than the app keeps logs (TEC-05).
 - Development: `plan.md` and `docs/plugins.md` show what GitHub Actions has tested on Ubuntu (PLT-06, PLG-06).
 - Development: `docs/improvements.md` lists the next improvements, with their requirement IDs.
+- Downloads are installers for each system, without a ZIP file around them. The ZIP for Windows is gone (PLT-07).
 
 ### Fixed
 

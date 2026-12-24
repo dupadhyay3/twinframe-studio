@@ -136,13 +136,16 @@ camera=$!
   exit 1
 }
 
-for scene in "Scene 1" Test; do
-  grep -q "test.lua\] scene: $scene" "$folder"/logs/* || {
-    echo "error: the script did not see the scene $scene" >&2
-    exit 1
-  }
-done
-echo "The script runs."
+# OBS has no scripts on Windows on ARM.
+if [[ $(uname -s) != MINGW* || -e $(dirname "$app")/obs-scripting.dll ]]; then
+  for scene in "Scene 1" Test; do
+    grep -q "test.lua\] scene: $scene" "$folder"/logs/* || {
+      echo "error: the script did not see the scene $scene" >&2
+      exit 1
+    }
+  done
+  echo "The script runs."
+fi
 
 if [[ $# -gt 1 ]]; then
   grep -q "canvases of plugins: yes" "$folder"/logs/* || {

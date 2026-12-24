@@ -24,6 +24,7 @@ An open-source streaming and recording app for Windows, macOS and Ubuntu. One sc
 | OS | Version |
 |---|---|
 | Windows | 10 (22H2) and 11, x64 |
+| Windows on ARM | 11, ARM64 |
 | macOS | 26 and later, Apple Silicon |
 | Ubuntu | 26.04 and later, x64 |
 
