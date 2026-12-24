@@ -117,6 +117,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the automatic test on Macs records at 480p, because some of the Macs of GitHub Actions draw less than one frame a second at full size, and the test plugin takes its screenshot after the first scene has appeared (TEC-05).
 - Development: the build for Ubuntu uses only its own version of Clang (TEC-05, PLT-06).
 - Development: the test of the built app also records at 480p on Linux (TEC-05).
+- Development: the test of the built app can close it more often than the app keeps logs (TEC-05).
 
 ### Fixed
 

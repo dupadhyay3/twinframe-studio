@@ -241,10 +241,11 @@ if [[ $# -gt 1 ]]; then
       echo "error: closing $number, after $time ms, ended with code $?" >&2
       exit 1
     }
+    # The app only keeps its newest logs.
+    if ((number == 0)) && ! grep -q "did not close properly" "$folder"/logs/*; then
+      echo "error: the app did not notice the crash" >&2
+      exit 1
+    fi
   done
-  grep -q "did not close properly" "$folder"/logs/* || {
-    echo "error: the app did not notice the crash" >&2
-    exit 1
-  }
   echo "The app noticed the crash."
 fi
