@@ -9,6 +9,8 @@ Sheet {
     id: root
 
     property var draft: copy()
+    // As the user types it, because the last comma has to stay.
+    property string tagText: draft.tags.join(", ")
     property bool isChanged: false
     readonly property var signedIn: Backend.accounts.filter(account => account.account !== null)
     readonly property var websites: Backend.settings.destinations.filter(destination => ["facebook", "instagram"].includes(destination.service))
@@ -54,6 +56,7 @@ Sheet {
         });
         // The form now has its title.
         draft = copy();
+        tagText = draft.tags.join(", ");
     }
 
     function time(text: var): string {
@@ -179,6 +182,7 @@ Sheet {
 
             TextButton {
                 text: "Find"
+                enabled: words.text.trim() !== ""
                 onClicked: category.find()
             }
         }
@@ -477,13 +481,15 @@ Sheet {
                     id: tags
 
                     Layout.fillWidth: true
-                    text: root.draft.tags.join(", ")
+                    text: root.tagText
                     placeholderText: "Up to 10, with commas between them"
                     Accessible.name: "Tags"
-                    // While typing, the last comma has to stay.
-                    onEditingFinished: root.change({
-                        tags: text.split(",").map(tag => tag.trim()).filter(tag => tag !== "")
-                    })
+                    onTextEdited: {
+                        root.tagText = text;
+                        root.change({
+                            tags: text.split(",").map(tag => tag.trim()).filter(tag => tag !== "")
+                        });
+                    }
                 }
             }
 
@@ -581,7 +587,6 @@ Sheet {
                     colour: Theme.accent
                     enabled: !Object.values(Backend.sentDetails).some(sent => sent.state === "waiting")
                     onClicked: {
-                        tags.editingFinished();
                         root.save();
                         Backend.run("sendDetails");
                     }

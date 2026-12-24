@@ -6,9 +6,24 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- "Fit in the picture" for sources and groups. "Fill the picture" now covers all of it and cuts off the rest, instead of leaving bars (EDT-01, EDT-07).
+
 ### Fixed
 
+- Right-click menus, and the windows to choose a file, folder, colour or font, did nothing after you chose something (UI-06, SRC-02, UX-04).
 - The title form saved nothing when a single Restream channel had its own title (ACC-06).
+- Text that you were still typing in the title form or the channel settings could be lost when you closed the page (ACC-06, UI-04).
+- "Also add it to the other layout" did nothing for a source that you already had. Sources that you add or paste into the other layout now fill it like new ones (ORI-03).
+- Renaming a source with a missing file or plugin no longer adds "missing file" to its name (SRC-07).
+- A choice that the app refuses, such as another profile while you are live, no longer looks as if it worked (UI-10).
+- A new message stays on the screen for its full time, also right after another one (UI-10).
+- A name that differs from another collection or profile only in small and capital letters no longer replaces its file on Windows and macOS. A damaged profile can be deleted (SRC-01, UX-03).
+- If a file could not be saved, for example because the disk was full, the app tries again when it closes (SRC-01).
+- Signing in again right after a cancelled sign-in or a sign-out no longer fails or loses the new account (ACC-01).
+- A scheduled stream that you picked no longer stays with a channel that you moved to another platform, and one that YouTube prepared late is used for your next stream (ACC-07).
+- Go Live tells you when all your channels are switched off, and importing from OBS in the first setup no longer goes on when the import failed (ORI-11, UX-04).
 - Request the Restream profile, stream-key and channel permissions during sign-in (ACC-01).
 
 ## [0.1.0] - 2026-12-24

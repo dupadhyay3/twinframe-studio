@@ -9,11 +9,11 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
-    thread,
+    thread::{self, JoinHandle},
 };
 
 use serde_json::{Map, Value, json};
-use twinframe_core::{Category, Destination, Platform, StreamDetails};
+use twinframe_core::{Category, Destination, Platform, Settings, StreamDetails};
 use twinframe_engine::OutputId;
 use twinframe_platforms::{
     Account, Channel, Client, Ingest, Keep, Problem, Prompt, Servers, Upcoming, sign_in,
@@ -58,8 +58,9 @@ fn secret_name(platform: Platform) -> String {
 }
 
 enum Answer {
-    Prompt(Platform, Prompt),
-    SignedIn(Platform, Result<String, Problem>),
+    /// These two have the turn of the sign-in.
+    Prompt(u64, Prompt),
+    SignedIn(u64, Platform, Result<String, Problem>),
     /// The credential store refused a new token.
     NotKept(String),
     Upcoming(Platform, Result<Vec<Upcoming>, Problem>),
@@ -81,11 +82,14 @@ type Shared = Arc<Mutex<Option<Account>>>;
 pub struct Accounts {
     pub servers: Servers,
     shared: BTreeMap<Platform, Shared>,
+    /// Threads that delete a token.
+    leaving: BTreeMap<Platform, JoinHandle<()>>,
     sender: Sender<Answer>,
     answers: Receiver<Answer>,
     signing_in: Option<SigningIn>,
     /// The streams that wait for a key, each with its turn.
     preparing: BTreeMap<u64, u64>,
+    /// Counts the sign-ins and the streams, to know late answers.
     turn: u64,
     schedules: BTreeMap<Platform, Schedule>,
     /// The scheduled stream that each destination goes live to.
@@ -100,6 +104,7 @@ pub struct Accounts {
 
 struct SigningIn {
     platform: Platform,
+    turn: u64,
     prompt: Option<Prompt>,
     is_cancelled: Arc<AtomicBool>,
 }
@@ -124,6 +129,7 @@ impl Default for Accounts {
         Self {
             servers: Servers::default(),
             shared: BTreeMap::new(),
+            leaving: BTreeMap::new(),
             sender,
             answers,
             signing_in: None,
@@ -212,16 +218,24 @@ impl App {
         }
         self.accounts.cancel_sign_in();
         let is_cancelled = Arc::new(AtomicBool::new(false));
+        self.accounts.turn += 1;
+        let turn = self.accounts.turn;
         self.accounts.signing_in = Some(SigningIn {
             platform,
+            turn,
             prompt: None,
             is_cancelled: is_cancelled.clone(),
         });
         let sender = self.accounts.sender.clone();
         let servers = self.accounts.servers.clone();
         let shared = self.accounts.shared(platform);
+        let leaving = self.accounts.leaving.remove(&platform);
         thread::spawn(move || {
-            let show = |prompt| drop(sender.send(Answer::Prompt(platform, prompt)));
+            // It would delete the new token.
+            if let Some(leaving) = leaving {
+                let _ = leaving.join();
+            }
+            let show = |prompt| drop(sender.send(Answer::Prompt(turn, prompt)));
             let keep = keep(platform, sender.clone());
             let result = sign_in(platform, client, servers, keep, &is_cancelled, show);
             let result = result.map(|account| {
@@ -229,7 +243,7 @@ impl App {
                 *shared.lock().unwrap_or_else(PoisonError::into_inner) = Some(account);
                 name
             });
-            let _ = sender.send(Answer::SignedIn(platform, result));
+            let _ = sender.send(Answer::SignedIn(turn, platform, result));
         });
         Ok(())
     }
@@ -242,7 +256,7 @@ impl App {
         if self.preferences.accounts.contains_key(&platform) {
             let load = self.loader(platform);
             let shared = self.accounts.shared(platform);
-            thread::spawn(move || {
+            let leaving = thread::spawn(move || {
                 let account = shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -250,9 +264,11 @@ impl App {
                     .or_else(load);
                 let _ = keys::save_secret(&account_name(platform), "");
                 if let Some(account) = account {
-                    account.sign_out();
+                    // Can take long without a connection.
+                    thread::spawn(move || account.sign_out());
                 }
             });
+            self.accounts.leaving.insert(platform, leaving);
         }
         self.forget_account(platform);
     }
@@ -401,6 +417,20 @@ impl App {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Forgets the scheduled and unfinished streams of channels that go to another
+    /// platform with these settings, or nowhere.
+    pub fn forget_moved_streams(&mut self, settings: &Settings) {
+        let platform = |all: &[Destination], id| {
+            let mut all = all.iter();
+            all.find(|entry| entry.id == id)
+                .and_then(Destination::platform)
+        };
+        let old = &self.settings.destinations;
+        let stays = |id| platform(old, id) == platform(&settings.destinations, id);
+        self.accounts.picked.retain(|&id, _| stays(id));
+        self.accounts.broadcasts.retain(|&id, _| stays(id));
     }
 
     /// The user ended a stream, so its scheduled entry is over.
@@ -555,14 +585,14 @@ impl App {
 
     fn keep_answer(&mut self, answer: Answer) {
         match answer {
-            Answer::Prompt(platform, prompt) => {
+            Answer::Prompt(turn, prompt) => {
                 if let Some(signing_in) = &mut self.accounts.signing_in
-                    && signing_in.platform == platform
+                    && signing_in.turn == turn
                 {
                     signing_in.prompt = Some(prompt);
                 }
             }
-            Answer::SignedIn(platform, result) => self.signed_in(platform, result),
+            Answer::SignedIn(turn, platform, result) => self.signed_in(turn, platform, result),
             Answer::NotKept(problem) => self.tell(problem, true),
             Answer::Upcoming(platform, result) => {
                 let problem = self.problem(result.as_ref().err());
@@ -580,6 +610,11 @@ impl App {
             } => {
                 // The user can have stopped it meanwhile.
                 if self.accounts.preparing.get(&destination) != Some(&turn) {
+                    // The next stream can use what it made.
+                    if let Some(broadcast) = result.ok().and_then(|ingest| ingest.broadcast) {
+                        let broadcasts = &mut self.accounts.broadcasts;
+                        broadcasts.entry(destination).or_insert(broadcast);
+                    }
                     return;
                 }
                 self.accounts.preparing.remove(&destination);
@@ -629,17 +664,17 @@ impl App {
         }
     }
 
-    fn signed_in(&mut self, platform: Platform, result: Result<String, Problem>) {
+    fn signed_in(&mut self, turn: u64, platform: Platform, result: Result<String, Problem>) {
         let is_current = self
             .accounts
             .signing_in
             .as_ref()
-            .is_some_and(|signing_in| signing_in.platform == platform);
+            .is_some_and(|signing_in| signing_in.turn == turn);
+        if is_current {
+            self.accounts.signing_in = None;
+        }
         match result {
             Ok(name) => {
-                if is_current {
-                    self.accounts.signing_in = None;
-                }
                 self.preferences.accounts.insert(platform, name.clone());
                 self.save_preferences();
                 self.accounts.schedules.remove(&platform);
@@ -649,13 +684,10 @@ impl App {
                 );
             }
             // The user knows, or has already started again.
-            Err(Problem::Cancelled) => {}
-            Err(problem) => {
-                if is_current {
-                    self.accounts.signing_in = None;
-                }
+            Err(problem) if is_current && problem != Problem::Cancelled => {
                 self.tell(problem.to_string(), true);
             }
+            Err(_) => {}
         }
     }
 

@@ -13,13 +13,18 @@ RowLayout {
     property bool renames: false
     property bool deletes: false
 
+    // Another one is open now.
     signal opened
 
     function run(verb: string, name: string): void {
+        const before = current;
         Backend.run(verb + kind, {
             name: name
         });
-        opened();
+        // A new name changes nothing in it, and the app can refuse.
+        if (verb !== "rename" && current !== before) {
+            opened();
+        }
     }
 
     function finish(): void {

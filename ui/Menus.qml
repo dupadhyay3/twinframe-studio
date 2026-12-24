@@ -67,6 +67,11 @@ QtObject {
                         run: send("fill", id)
                     },
                     {
+                        text: "Fit in the picture",
+                        enabled: free,
+                        run: send("fit", id)
+                    },
+                    {
                         text: "Move to the middle",
                         enabled: free,
                         run: send("centre", id)

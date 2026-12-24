@@ -10,6 +10,10 @@ ComboBox {
 
     signal chosen(var value)
 
+    function findValue(): int {
+        return options.findIndex(option => option.value === value);
+    }
+
     implicitWidth: Theme.size(150)
     implicitHeight: Theme.controlHeight
     font.pixelSize: Theme.normal
@@ -17,7 +21,7 @@ ComboBox {
     textRole: "label"
     // For example a camera that is not plugged in.
     displayText: currentIndex >= 0 ? currentText : value ? "Not available now" : "Choose"
-    currentIndex: options.findIndex(option => option.value === value)
+    currentIndex: findValue()
     palette.text: Theme.text
     palette.buttonText: Theme.text
     palette.dark: Theme.text
@@ -27,7 +31,11 @@ ComboBox {
     palette.midlight: Theme.controlHover
     palette.light: Theme.controlHover
     palette.highlightedText: Theme.text
-    onActivated: index => chosen(options[index].value)
+    onActivated: index => {
+        chosen(options[index].value);
+        // Goes back if the app refused it.
+        currentIndex = Qt.binding(findValue);
+    }
 
     background: Rectangle {
         radius: Theme.radius

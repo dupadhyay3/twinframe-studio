@@ -84,6 +84,8 @@ pub enum Command {
     },
     AddExisting {
         source: SourceId,
+        /// Whether it also goes into the other layout.
+        link: bool,
     },
     RemoveItem {
         item: ItemId,
@@ -149,7 +151,12 @@ pub enum Command {
         item: ItemId,
         flip: Flip,
     },
+    /// Covers the whole picture, and cuts off what does not fit.
     Fill {
+        item: ItemId,
+    },
+    /// Shows the whole source or group, as large as it fits.
+    Fit {
         item: ItemId,
     },
     /// Moves an item or a group to the middle of its layout.

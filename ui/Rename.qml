@@ -5,6 +5,8 @@ Item {
     id: root
 
     required property string name
+    // Shown after the name, but not part of it.
+    property string note
     property bool editing: false
 
     signal renamed(string name)
@@ -21,7 +23,7 @@ Item {
     Caption {
         anchors.fill: parent
         visible: !root.editing
-        text: root.name
+        text: root.name + (root.note ? " (" + root.note + ")" : "")
     }
 
     Field {

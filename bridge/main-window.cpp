@@ -515,7 +515,7 @@ void MainWindow::showMenu(const QString &json)
 	addRows(&menu, QJsonDocument::fromJson(json.toUtf8()).array());
 	const QAction *chosen = menu.exec(QCursor::pos());
 	const QVariant number = chosen ? chosen->data() : QVariant(0);
-	QMetaObject::invokeMethod(backend, "picked", Q_ARG(QVariant, number));
+	QMetaObject::invokeMethod(backend, "finishPick", Q_ARG(QVariant, number));
 }
 
 void MainWindow::pick(const QString &mode, const QString &filter, const QString &current)
@@ -524,7 +524,14 @@ void MainWindow::pick(const QString &mode, const QString &filter, const QString 
 	if (mode == QLatin1String("open")) {
 		picked = QFileDialog::getOpenFileName(this, QString(), current, filter);
 	} else if (mode == QLatin1String("save")) {
-		picked = QFileDialog::getSaveFileName(this, QString(), current, filter);
+		QFileDialog dialog(this, QString(), current, filter);
+		dialog.setAcceptMode(QFileDialog::AcceptSave);
+		// Only some systems add it when the user leaves it out.
+		dialog.setDefaultSuffix(QFileInfo(current).suffix());
+		dialog.selectFile(current);
+		if (dialog.exec() == QDialog::Accepted) {
+			picked = dialog.selectedFiles().value(0);
+		}
 	} else if (mode == QLatin1String("folder")) {
 		picked = QFileDialog::getExistingDirectory(this, QString(), current);
 	} else if (mode == QLatin1String("colour")) {
@@ -543,5 +550,5 @@ void MainWindow::pick(const QString &mode, const QString &filter, const QString 
 					     {QStringLiteral("italic"), font.italic()}};
 		}
 	}
-	QMetaObject::invokeMethod(backend, "picked", Q_ARG(QVariant, picked));
+	QMetaObject::invokeMethod(backend, "finishPick", Q_ARG(QVariant, picked));
 }

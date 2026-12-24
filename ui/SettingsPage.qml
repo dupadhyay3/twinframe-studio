@@ -302,7 +302,7 @@ Sheet {
                                     Layout.fillWidth: true
                                     text: card.entry.name
                                     Accessible.name: "Name"
-                                    onEditingFinished: root.changeDestination(card.index, {
+                                    onTextEdited: root.changeDestination(card.index, {
                                         name: text
                                     })
                                 }
@@ -376,7 +376,7 @@ Sheet {
                                 text: card.entry.custom_server
                                 placeholderText: card.entry.service === "custom" ? "Server, such as rtmp://example.com/live, srt://example.com:9000 or a WHIP address" : "Server address, which is beside the stream key"
                                 Accessible.name: "Server"
-                                onEditingFinished: root.changeDestination(card.index, {
+                                onTextEdited: root.changeDestination(card.index, {
                                     custom_server: text
                                 })
                             }
@@ -847,7 +847,10 @@ Sheet {
                         current: Backend.profile
                         kind: "Profile"
                         // The draft belongs to the profile that was open.
-                        onOpened: root.draft = JSON.parse(JSON.stringify(Backend.settings))
+                        onOpened: {
+                            root.keys = {};
+                            root.draft = JSON.parse(JSON.stringify(Backend.settings));
+                        }
                     }
                 }
 

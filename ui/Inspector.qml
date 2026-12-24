@@ -176,15 +176,27 @@ Section {
                     }
                 }
 
-                TextButton {
-                    Layout.columnSpan: 2
-                    Layout.fillWidth: true
-                    text: "Fill"
-                    iconName: "fill"
-                    help: "Use the whole picture area"
-                    onClicked: Backend.run("fill", {
-                        item: root.item.id
-                    })
+                RowLayout {
+                    Layout.columnSpan: root.isGroup ? 4 : 2
+                    spacing: 6
+
+                    TextButton {
+                        Layout.fillWidth: true
+                        text: "Fill"
+                        help: "Cover all, cut the rest"
+                        onClicked: Backend.run("fill", {
+                            item: root.item.id
+                        })
+                    }
+
+                    TextButton {
+                        Layout.fillWidth: true
+                        text: "Fit"
+                        help: "Whole, as large as it fits"
+                        onClicked: Backend.run("fit", {
+                            item: root.item.id
+                        })
+                    }
                 }
             }
 

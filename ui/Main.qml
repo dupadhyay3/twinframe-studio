@@ -231,8 +231,11 @@ Rectangle {
             }
 
             Timer {
-                running: Backend.message !== null && !Backend.message.isError
+                readonly property int shown: Backend.message?.isError === false ? Backend.message.id : 0
+
                 interval: 6000
+                // Each message gets the whole time.
+                onShownChanged: shown > 0 ? restart() : stop()
                 onTriggered: Backend.run("dismissMessage")
             }
         }

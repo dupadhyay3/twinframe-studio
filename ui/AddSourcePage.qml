@@ -137,7 +137,8 @@ Sheet {
                             iconName: "linked"
                             onClicked: {
                                 Backend.run("addExisting", {
-                                    source: modelData.source
+                                    source: modelData.source,
+                                    link: root.alsoOther
                                 });
                                 root.closed();
                             }

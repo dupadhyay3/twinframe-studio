@@ -330,6 +330,28 @@ impl Place {
     pub fn is_valid(&self) -> bool {
         self.rect.is_valid() && self.rotation.is_finite()
     }
+
+    /// As large as the layout, for a picture of `size` source pixels: it covers
+    /// all of it and loses what does not fit, or it is whole.
+    pub fn enlarged(self, layout: Layout, size: (u32, u32), covers: bool) -> Self {
+        let mut rect = Rect::full(layout);
+        // On its side, the box is turned around the same middle.
+        let turns = (self.rotation / 90.0).round();
+        if (self.rotation - turns * 90.0).abs() < 0.01 && turns.rem_euclid(2.0) == 1.0 {
+            rect = Rect {
+                x: (rect.width - rect.height) / 2.0,
+                y: (rect.height - rect.width) / 2.0,
+                width: rect.height,
+                height: rect.width,
+            };
+        }
+        let crop = if covers {
+            crop_to_fill(size, self.crop, rect)
+        } else {
+            Crop::default()
+        };
+        Self { rect, crop, ..self }
+    }
 }
 
 /// Items of one layout that the user handles as one (SRC-06, EDT-05). The user
@@ -457,6 +479,11 @@ pub struct CopiedItem {
 }
 
 impl CopiedItem {
+    /// Where it was copied.
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
     /// For another collection, where each paste makes a new source. None for
     /// what shows a scene, which other collections do not have.
     pub fn without_origin(self) -> Option<Self> {
@@ -1364,8 +1391,7 @@ impl Collection {
         Ok(())
     }
 
-    /// Repairs what a damaged or hand-edited file could break. Returns whether
-    /// the collection can be used.
+    /// Delays the sound, or plays it earlier if negative.
     pub fn set_sync_offset(&mut self, id: SourceId, ms: i32) -> Result<(), ModelError> {
         if !(-950..=20_000).contains(&ms) {
             return Err(ModelError::InvalidValue);
@@ -1530,6 +1556,8 @@ impl Collection {
         Ok(())
     }
 
+    /// Repairs what a damaged or hand-edited file could break. Returns whether
+    /// the collection can be used.
     pub(crate) fn repair(&mut self) -> bool {
         let sources = &self.sources;
         for scene in &mut self.scenes {
@@ -1731,6 +1759,40 @@ mod tests {
             .add_source(scene, Horizontal, "Camera", "dshow_input", Map::new())
             .unwrap();
         (collection, scene, item)
+    }
+
+    #[test]
+    fn a_picture_covers_the_layout_or_is_whole() {
+        let place = Place {
+            rect: Rect {
+                x: 10.0,
+                y: 10.0,
+                width: 160.0,
+                height: 90.0,
+            },
+            crop: Crop::default(),
+            rotation: 0.0,
+            flip: Flip::default(),
+        };
+        let covering = place.enlarged(Vertical, (1920, 1080), true);
+        assert_eq!(covering.rect, Rect::full(Vertical));
+        // 9:16 of a picture that is 1080 high.
+        let shown = 1920 - covering.crop.left - covering.crop.right;
+        assert!((607..=609).contains(&shown), "{shown}");
+        let whole = covering.enlarged(Vertical, (1920, 1080), false);
+        assert_eq!(whole.rect, Rect::full(Vertical));
+        assert_eq!(whole.crop, Crop::default());
+        // On its side, the box is as wide as the layout is high.
+        let turned = Place {
+            rotation: 270.0,
+            ..place
+        }
+        .enlarged(Vertical, (1920, 1080), true);
+        let full = Rect::full(Vertical);
+        assert_eq!(turned.rect.width, full.height);
+        assert_eq!(turned.rect.x + turned.rect.width / 2.0, full.width / 2.0);
+        assert_eq!(turned.rect.y + turned.rect.height / 2.0, full.height / 2.0);
+        assert_eq!(turned.crop, Crop::default());
     }
 
     #[test]

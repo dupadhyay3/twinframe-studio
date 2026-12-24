@@ -204,7 +204,10 @@ QtObject {
 
     function fileUrl(path: string): string {
         // Windows paths start with a letter instead of a slash.
-        return "file://" + (path.startsWith("/") ? "" : "/") + encodeURI(path.replace(/\\/g, "/"));
+        const slashes = path.replace(/\\/g, "/");
+        // These would end the path.
+        const encoded = encodeURI(slashes).replace(/#/g, "%23").replace(/\?/g, "%3F");
+        return "file://" + (slashes.startsWith("/") ? "" : "/") + encoded;
     }
 
     // Asks GitHub for the newest release (UX-12). Sends nothing about the user.
@@ -241,30 +244,38 @@ QtObject {
             }));
     }
 
+    // What was imported is open now, unless something was wrong with it.
+    function importCollection(file: string, then: var): void {
+        const before = collection;
+        run("importCollection", {
+            file: file
+        });
+        if (collection !== before) {
+            then();
+        }
+    }
+
     function importScenes(then: var): void {
         pick("open", "Scenes (*.json)", "", file => {
-            run("importCollection", {
-                file: file
-            });
-            then();
+            importCollection(file, then);
         });
     }
 
     function importFromObs(then: var): void {
         pick("open", "OBS Studio scene collection (*.json)", obsFolder ?? "", file => {
-            run("importCollection", {
-                file: file
-            });
-            then();
+            importCollection(file, then);
         });
     }
 
     function importProfileFromObs(then: var): void {
         pick("open", "OBS Studio profile (basic.ini)", obsProfileFolder ?? "", file => {
+            const before = profile;
             run("importProfile", {
                 file: file
             });
-            then();
+            if (profile !== before) {
+                then();
+            }
         });
     }
 
@@ -296,7 +307,8 @@ QtObject {
         levels = JSON.parse(json);
     }
 
-    function picked(value: var): void {
+    // What the user chose in a menu or a system dialog.
+    function finishPick(value: var): void {
         const then = whenPicked;
         whenPicked = null;
         if (value && then) {

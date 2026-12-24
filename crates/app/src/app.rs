@@ -92,6 +92,8 @@ pub struct App {
     /// What the log page shows.
     pub log: String,
     saver: Saver,
+    /// Whether a file could not be written.
+    is_unwritten: bool,
 
     /// While viewers see something else than the edited scene (VID-04).
     pub studio: Option<Studio>,
@@ -152,6 +154,25 @@ fn same_shape(from: Rect, to: Rect) -> Rect {
         width: from.width * factor,
         height: from.height * factor,
         ..to
+    }
+}
+
+/// The place of a group that covers its layout, or is whole and as large as it
+/// fits. It keeps its shape.
+fn around_canvas(layout: Layout, group: Rect, covers: bool) -> Rect {
+    let full = Rect::full(layout);
+    let (across, down) = (full.width / group.width, full.height / group.height);
+    let scale = if covers {
+        across.max(down)
+    } else {
+        across.min(down)
+    };
+    let (width, height) = (group.width * scale, group.height * scale);
+    Rect {
+        x: (full.width - width) / 2.0,
+        y: (full.height - height) / 2.0,
+        width,
+        height,
     }
 }
 
@@ -320,6 +341,7 @@ impl App {
             log_file,
             log: String::new(),
             saver: Saver::new(),
+            is_unwritten: false,
             studio: None,
             editing: Layout::Horizontal,
             selected: None,
@@ -474,13 +496,19 @@ impl App {
             }
             Command::AddSource { kind, label, link } => self.add_source(&kind, &label, link),
             Command::ShowScene { scene, link } => self.show_scene(scene, link),
-            Command::AddExisting { source } => {
+            Command::AddExisting { source, link } => {
                 let layout = self.editing;
-                let mut added = None;
+                let (mut added, mut linked) = (None, None);
                 self.edit(None, |model| {
-                    added = Some(model.add_item(scene, layout, source)?);
+                    let item = model.add_item(scene, layout, source)?;
+                    if link && !model.current().is_linked(source) {
+                        linked = Some(model.link(scene, item)?);
+                    }
+                    added = Some(item);
                     Ok(())
                 })?;
+                self.fill_later(scene, added);
+                self.fill_later(scene, linked);
                 self.select(added);
                 Ok(())
             }
@@ -610,17 +638,8 @@ impl App {
                 Some(copied) => self.edit(None, |model| model.place_like(scene, item, &copied)),
                 None => Ok(()),
             },
-            Command::Fill { item } => match self.bundle_box(item) {
-                Some((layout, from)) => {
-                    let size = (from.width as u32, from.height as u32);
-                    let to = picture_rect(Rect::full(layout), size, Crop::default());
-                    self.edit(None, |model| model.place_bundle(scene, item, from, to))
-                }
-                None => self.edit(None, |model| {
-                    let (layout, _) = model.item(scene, item)?;
-                    model.set_rect(scene, item, Rect::full(layout))
-                }),
-            },
+            Command::Fill { item } => self.enlarge(item, true),
+            Command::Fit { item } => self.enlarge(item, false),
             Command::Nudge { .. } if self.preferences.previews_locked => Ok(()),
             Command::Nudge { dx, dy } => self.nudge(dx, dy),
             Command::CreateVertical { replace } => self.create_vertical(replace),
@@ -1138,6 +1157,8 @@ impl App {
         // Fails if the scene does not exist in that version.
         let _ = self.model.select(shown);
         self.last_edit = None;
+        // It would be recorded as a change from the version before this step.
+        self.drag = None;
         self.model_changed();
         self.find_lacking_files();
         if let Some(form) = &self.form {
@@ -1299,6 +1320,9 @@ impl App {
             added = Some(model.paste_item(scene, layout, &copied, separate)?);
             Ok(())
         })?;
+        if copied.layout() != layout {
+            self.fill_later(scene, added);
+        }
         self.select(added);
         Ok(())
     }
@@ -1567,6 +1591,21 @@ impl App {
         }
     }
 
+    /// Makes an item or a group as large as the picture: it covers all of it, or
+    /// is whole.
+    fn enlarge(&mut self, id: ItemId, covers: bool) -> Outcome {
+        let scene = self.model.current().id;
+        if let Some((layout, from)) = self.bundle_box(id) {
+            let to = around_canvas(layout, from, covers);
+            return self.edit(None, |model| model.place_bundle(scene, id, from, to));
+        }
+        let (layout, item) = self.model.item(scene, id).map_err(text)?;
+        let source = &self.model.sources()[&item.source];
+        let size = picture_size(&self.engine, item, source, layout);
+        let place = item.place().enlarged(layout, size, covers);
+        self.edit(None, |model| model.place_like(scene, id, &place))
+    }
+
     fn centre(&mut self, item: ItemId) -> Outcome {
         let scene = self.model.current().id;
         let (layout, rect) = match self.bundle_box(item) {
@@ -1723,19 +1762,25 @@ impl App {
     /// with one does not stop the others (ORI-11).
     fn go_live(&mut self) -> Outcome {
         self.require_no_test()?;
-        let destinations: Vec<_> = self
-            .settings
-            .destinations
+        let all = &self.settings.destinations;
+        let destinations: Vec<_> = all
             .iter()
             .filter(|d| d.enabled && self.settings.mode.includes(d.layout))
             .map(|d| (d.id, d.name.clone()))
-            .filter(|&(id, _)| !self.is_running(|other| other == OutputId::Stream(id)))
             .collect();
         if destinations.is_empty() {
-            return Err("Add a place to stream to in Settings first.".into());
+            return Err(if all.is_empty() {
+                "Add a place to stream to in Settings first.".into()
+            } else {
+                "No channel is switched on for the layout that you stream. Switch one on in Settings."
+                    .into()
+            });
         }
         let mut problems = Vec::new();
         for (id, name) in destinations {
+            if self.is_running(|other| other == OutputId::Stream(id)) {
+                continue;
+            }
             if let Err(problem) = self.start_stream(id) {
                 problems.push(format!("{name}: {problem}"));
             }
@@ -1921,6 +1966,7 @@ impl App {
             .map(|old| old.id)
             .filter(|&old| settings.destinations.iter().all(|new| new.id != old))
             .collect();
+        self.forget_moved_streams(&settings);
         for destination in removed {
             keys::save(destination, "")?;
             // Nothing on the screen would belong to its stream any more.
@@ -2009,6 +2055,7 @@ impl App {
 
     /// Opens a scene collection, or creates it (SRC-01).
     fn open_collection(&mut self, name: String) -> Outcome {
+        let name = self.known_name(COLLECTIONS, &name).unwrap_or(name);
         let path = file(&self.folder, COLLECTIONS, &name)?;
         self.write_open_files()?;
         let model: Collection = load_and_back_up(&path).map_err(text)?;
@@ -2028,10 +2075,10 @@ impl App {
             file(&self.folder, kind, &old)?,
             file(&self.folder, kind, &name)?,
         );
-        // Some systems see no difference between small and capital letters.
-        let is_same = old.to_lowercase() == name.to_lowercase();
-        if !is_same && self.names(kind).contains(&name) {
-            return Err(format!("There is already one with the name \"{name}\"."));
+        if let Some(other) = self.known_name(kind, &name)
+            && other != old
+        {
+            return Err(format!("There is already one with the name \"{other}\"."));
         }
         self.write_open_files()?;
         fs::rename(&from, &to).map_err(text)?;
@@ -2059,7 +2106,8 @@ impl App {
         }
         self.saver.flush();
         if kind == PROFILES {
-            let settings: Settings = load(&path).map_err(text)?;
+            // A damaged one can be deleted too.
+            let settings: Settings = load(&path).unwrap_or_default();
             for destination in &settings.destinations {
                 keys::save(destination.id, "")?;
             }
@@ -2219,6 +2267,7 @@ impl App {
 
     /// Opens a profile, or creates it with the current settings (UX-03).
     fn open_profile(&mut self, name: String) -> Outcome {
+        let name = self.known_name(PROFILES, &name).unwrap_or(name);
         if self.is_running(|_| true) {
             return Err(STILL_RUNNING.into());
         }
@@ -2291,14 +2340,22 @@ impl App {
 
     /// A free name for something that is imported.
     fn free_name(&self, kind: &str, wanted: &str) -> String {
-        let known = self.names(kind);
         (1..)
             .map(|number| match number {
                 1 => wanted.to_owned(),
                 _ => format!("{wanted} {number}"),
             })
-            .find(|name| !known.contains(name))
+            .find(|name| self.known_name(kind, name).is_none())
             .expect("there are more numbers than names")
+    }
+
+    /// The scene collection or profile with this name. Some systems see no
+    /// difference between small and capital letters.
+    fn known_name(&self, kind: &str, name: &str) -> Option<String> {
+        let names = self.names(kind);
+        let exact = names.iter().find(|known| *known == name);
+        let is_same = |known: &&String| known.to_lowercase() == name.to_lowercase();
+        exact.or_else(|| names.iter().find(is_same)).cloned()
     }
 
     pub fn log_folder(&self) -> PathBuf {
@@ -2376,6 +2433,7 @@ impl App {
         self.state_changed |= self.keep_answers();
         self.watch_computer();
         if let Some(error) = self.saver.error() {
+            self.is_unwritten = true;
             self.tell(error.to_string(), true);
         }
         if !self.unplaced.is_empty() {
@@ -2536,6 +2594,14 @@ impl App {
     /// Ends every output and waits, so that recordings are complete.
     pub fn finish(&mut self) {
         self.finish_accounts();
+        if self.is_unwritten {
+            // The disk can have space again.
+            self.unsaved_since.get_or_insert_with(Instant::now);
+            self.save_preferences();
+            if let Ok(path) = self.profile_file() {
+                self.saver.save(path, File::Settings(self.settings.clone()));
+            }
+        }
         self.save_model();
         // They use `libobs`.
         for picture in self.pictures.drain(..) {
