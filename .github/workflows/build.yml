@@ -153,7 +153,8 @@ jobs:
             export PATH="$PWD/build/obs/rundir/RelWithDebInfo/bin/64bit:$PATH"
           fi
           if [[ $RUNNER_OS == Linux ]]; then
-            xvfb-run -a cargo test --locked
+            # Without -noreset, the screen refuses a test right after another one.
+            xvfb-run -a -s -noreset cargo test --locked
           else
             cargo test --locked
           fi
@@ -204,7 +205,7 @@ jobs:
 
       - name: Test the app and click every button
         if: runner.os == 'Linux'
-        run: xvfb-run -a scripts/test-ui.sh
+        run: xvfb-run -a -s -noreset scripts/test-ui.sh
 
       - name: Install the installer builder
         if: runner.os == 'Windows'
