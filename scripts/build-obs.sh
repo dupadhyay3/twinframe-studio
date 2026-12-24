@@ -92,7 +92,10 @@ fi
 if [[ $preset == macos ]]; then
   args+=(-DCMAKE_OSX_ARCHITECTURES="$(uname -m)")
 elif [[ $preset == ubuntu ]]; then
-  args+=(-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_VLC=OFF)
+  # The ALSA input crashes the app when it is removed while its device is missing
+  # (decision 59). The PulseAudio one finds the same microphones.
+  args+=(-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_VLC=OFF
+    -DENABLE_ALSA=OFF)
 fi
 
 if [[ $preset == ubuntu ]]; then
