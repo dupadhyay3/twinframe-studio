@@ -1,12 +1,16 @@
+<img src="packaging/icon.png" width="96" alt="">
+
 # TwinFrame Studio
 
 > **Made by a streamer, for streamers.**
 
 An open-source streaming and recording app for Windows and macOS. One scene, two layouts: stream horizontal, vertical or both at once.
 
-**Status: planning.** There is no working app or download yet. The features below are goals.
+**Status: early development.** Automatic builds for Windows and macOS start and record, but nobody has tried them on a real computer yet, so there is no release. To try one, sign in to GitHub, open the newest successful run under [Actions](https://github.com/dupadhyay3/twinframe-studio/actions) and download the package at the bottom of the page. The files are not signed, so Windows and macOS warn before the first start. The [user guide](docs/guide.md) shows how to start, and [CHANGELOG.md](CHANGELOG.md) lists what exists.
 
-## Planned features
+![The main window with both layouts of a scene](docs/window.png)
+
+## Goals
 
 - **Horizontal and vertical streaming:** each scene has its own editable layout for each orientation, with one shared audio mix.
 - **OBS-style studio:** scenes, sources, filters, transitions, recording, replay buffer and streaming.
@@ -30,6 +34,8 @@ Rust, [`libobs`](https://github.com/obsproject/obs-studio) and Qt Quick (QML).
 
 | File | Contents |
 |---|---|
+| [docs/guide.md](docs/guide.md) | How to install and use the app |
+| [docs/plugins.md](docs/plugins.md) | Plugins for OBS Studio: how to install them, and which were tested |
 | [requirements.md](requirements.md) | What the app must do |
 | [plan.md](plan.md) | Phases and milestones |
 | [product-features.md](product-features.md) | Feature reference |

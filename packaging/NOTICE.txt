@@ -1,0 +1,22 @@
+TwinFrame Studio is free software under the GNU General Public License,
+version 2 or (at your option) any later version. See LICENSE.txt.
+
+Source code of this app: https://github.com/dupadhyay3/twinframe-studio
+This build is from commit @COMMIT@.
+The file scripts/fetch-obs.sh in it gives the exact version of OBS Studio that
+this app was built with.
+
+This app contains:
+
+- libobs and modules of OBS Studio, by the OBS Project and contributors,
+  GPL-2.0-or-later. https://github.com/obsproject/obs-studio
+  See OBS-COPYING.txt. TwinFrame Studio is not made or endorsed by the OBS
+  Project.
+- Qt 6, by The Qt Company, LGPL-3.0. https://code.qt.io
+- Chromium and the Chromium Embedded Framework, under BSD and other licences.
+  https://bitbucket.org/chromiumembedded/cef
+  https://chromium.googlesource.com/chromium/src
+  See CHROMIUM-LICENSE.txt and CHROMIUM-CREDITS.html, if they are here.
+- FFmpeg, x264 and the other libraries of OBS Studio, under their own licences.
+  https://github.com/obsproject/obs-deps
+- Rust packages, listed in RUST-PACKAGES.txt.

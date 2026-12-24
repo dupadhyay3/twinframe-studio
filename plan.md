@@ -84,7 +84,7 @@ Work through them in order. A milestone is done when its exit test passes on bot
 - Matching Qt version, OBS plugin folders, plugin manager, safe mode.
 - Include `obs-websocket` and `obs-browser`.
 
-**Covers:** PLG-01 to PLG-05, PLG-08 to PLG-11, PLG-13.
+**Covers:** PLG-01 to PLG-05, PLG-08 to PLG-11, PLG-13, UX-08.
 **Exit test:** a plugin with a dock installs, loads and works unchanged.
 
 ### M6. User interface
@@ -107,11 +107,44 @@ The UI is built during M2 to M5. This milestone completes and polishes it.
 **Covers:** LOW-01 to LOW-05, PERF-01, PERF-02, UX-10, PLT-01, PLT-02, PLT-05.
 **Exit test:** the acceptance list in `requirements.md`, with benchmarks against OBS published.
 
+### Build phases
+
+Work order towards the first version that can be installed and tried. Each phase ends with a commit. Exit tests of M0 to M7 that need Windows, macOS or real hardware stay open until they are checked there.
+
+| Phase | Result | Milestones | Status |
+|---|---|---|---|
+| A | Scene model with two layouts, undo, settings, saving | M1, M4 | Done |
+| B | Engine: two canvases, shared sources, one audio mix, recording and streaming | M0, M3, M4 | Done on Linux |
+| C | Interface: scenes, sources, previews, mixer, settings, Go Live and Record, first setup, shortcuts, log, plugins | M2, M6 | Done on Linux |
+| D | Installable builds for Windows and macOS | M7 | Done: built, started and checked by GitHub Actions. Not signed, and not tried by a person |
+| E | The other P0 features: groups and nested scenes (SRC-06), several recording tracks (AUD-05), browser source (SRC-05), remote control (UX-08), import of OBS profiles (UX-04), searchable settings (UI-04) | M2, M5, M6 | Done on Linux, except the browser source, which Linux builds do not have |
+| F | Recording and streaming extras: pause, new file, chapters, stream delay, SRT and WHIP (OUT-07, OUT-09, OUT-10, OUT-12) | Phase 2 | Done on Linux, except WHIP, which Linux builds do not have |
+| G | Studio Mode (VID-04, EDT-09), a transition per scene (VID-10), show and hide transitions (SRC-12), undo per layout (EDT-06) | Phase 2 | Done on Linux |
+| H | Window: light theme and text size (UI-07), compact view (UI-15), panel sizes and layout reset (UI-08), command palette (UX-06) | Phase 2 | Done on Linux; the panels do not float (decision 36) |
+| I | Performance: cost per source and plugin (UX-07), long test (LOW-06) | Phase 2 | Done on Linux |
+| J | Virtual camera (VID-06), update checker (UX-12) | Phase 2 | Done; on Windows the camera is installed and removed by GitHub Actions, but no app has shown its picture yet |
+| K | Chat and other web pages in docks (custom browser docks) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| L | Slideshow, the other filters and transitions, ducking (SRC-08, VID-08, VID-09, AUD-07, AUD-09) | Phase 2 | Done on Linux |
+| M | Lua and Python scripts (UX-09, PLG-12); settings, texts and icons of plugins (PLG-02, PLG-10) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| N | Crash reports, a notice after a crash, and one copy at a time (UX-11) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| O | Screenshots, full-screen layouts, and clicking in web page sources (SRC-05, UX-02) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| P | Long sessions: no sleep, disk space, files that are gone (UI-04) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| Q | Managing profiles and scene collections, more of the plugin interface (UX-03, PLG-02) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| R | Export and import of scene collections, copies of the settings (SRC-01, acceptance 2) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| S | Quality and format of recordings (OUT-01, OUT-03) | Phase 2 | Done on Linux with x264; HEVC and AV1 need real graphics cards |
+| T | Changes of remote controls and plugins to scenes, sources and filters (UX-08, PLG-02) | Phase 2 | Tried by hand on Linux with `obs-websocket`; its test runs on Linux only |
+| U | User guide, list of tested plugins (PLG-06), VST 2 (AUD-06), level meters (AUD-01) | Phase 2 | Tested on Windows and macOS by GitHub Actions. Plugins from others need real computers |
+| V | Icon and version details of the app (PLT-05) | Phase 2 | Tested on Windows and macOS by GitHub Actions |
+| W | Zoom and lock of the previews, menus on the right mouse button, copies of sources, filters and scenes (EDT-01, SRC-01) | M4 | Tried by hand on Linux, builds and starts on Windows and macOS by GitHub Actions; pinch on a Mac trackpad needs a real one |
+| X | Sources and events of plugins, messages with a button to the fix (PLG-01, PLG-02, UI-04) | Phase 2 | Tested on Windows and macOS by GitHub Actions; the events were tried by hand on Linux |
+| Y | Replay, camera, recording folder, video size and hotkey names by remote control (UX-08, PLG-02) | Phase 2 | Tested on Windows and macOS by GitHub Actions; 66 requests and 20 hotkey names of OBS were tried by hand on Linux. The slider between scenes (`SetTBarPosition`) does nothing |
+| Z | Canvases of plugins (PLG-02), recordings with lossless sound (OUT-03), an hour of both streams at once (acceptance 3) | Phase 2 | Canvases tested on Windows and macOS by GitHub Actions; lossless sound tested on Linux. Both layouts at 720p30 went to local servers for 61 minutes on Linux: no frame lost by the network or encoder, steady memory, and no drift of the sound. A computer that people use still has to do the same |
+
 ## 3. Phase 2
 
 1. Test popular plugins on both platforms; publish pass or fail (PLG-06).
 2. Fix failures and follow new OBS releases (PLG-14).
-3. Add Lua and Python scripting for plugins (PLG-12).
+3. Try Lua and Python scripts that people use (PLG-12, UX-09).
 4. Add the remaining P1 features.
 
 ## 4. Phase 3

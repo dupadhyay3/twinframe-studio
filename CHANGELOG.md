@@ -13,3 +13,129 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Project name: TwinFrame Studio.
 - README with project overview, planned features and documentation links.
 - `LICENSE` file with the GPL version 2 text.
+- Main window with scenes, sources, horizontal and vertical previews, an audio mixer, Go Live, Record and live status. Checked on Linux only so far (UI-01, UI-05, UI-06, UI-09 to UI-12).
+- Edit each layout on its own: add, link, lock, hide and reorder sources, move and resize them with the mouse, and undo any change (ORI-02 to ORI-05, EDT-01 to EDT-04, EDT-10, EDT-11, SRC-07).
+- Make a vertical layout from the horizontal one with one click (ORI-06, EDT-08).
+- Settings for channels, quality, frame rate, recording folder and replay, plus scene collections and profiles. Stream keys stay in the system's password store (ORI-01, ORI-09, OUT-04, OUT-05, OUT-08, SRC-01, UX-03).
+- Import a scene collection from OBS Studio into the horizontal layout, with a list of anything that could not come along (ORI-14, UX-04).
+- Filters for pictures and sound, such as chroma key, colour correction and noise suppression (AUD-03, VID-02).
+- Choose how scenes change, for example with a fade, and how long it takes. Both layouts change together (ORI-07, VID-03).
+- Listen to a source yourself, and delay its sound to match the picture (AUD-04).
+- A short setup when the app first starts (UI-02).
+- Processor, memory and late frames in the status bar (UX-10).
+- Docks from OBS plugins, beside the main screen. Plugins can switch scenes, start or stop outputs, and update their docks from background work (PLG-00, PLG-02, PLG-10).
+- Keyboard shortcuts that also work while a game is in front: go live, end the stream, record, save the replay, show a scene, and mute, hold to talk or hold to mute for each sound (UX-02, AUD-08).
+- Log files of the last 10 starts, and a page in the settings that shows the newest one (UX-11).
+- A test of your computer in the first setup, which finds the best encoder and quality it can stream (UX-01, LOW-01, LOW-02).
+- A warning with lighter settings to choose when your computer or connection cannot keep up (LOW-04, PERF-02).
+- A setting for weak computers, and a button that pauses the previews (LOW-02, LOW-05).
+- Plugins that are installed for OBS Studio load by themselves, from the new and the older plugin folders. A page in the settings lists them, turns them on and off and shows why one does not run (PLG-03, PLG-04, PLG-13).
+- A plugin that makes the app close at the start is turned off the next time, and the app can start without any plugins (PLG-05).
+- A page that starts and stops each stream and recording on its own (ORI-10, ORI-12).
+- A choice of graphics card in the advanced settings, for laptops with two (LOW-03).
+- A message with the reason and the log folder when the app cannot start (UX-11, UI-04).
+- A search field in the settings, which also finds advanced settings and common other names (UI-04).
+- Up to six audio tracks in recordings: choose the tracks of each sound in its settings (AUD-05).
+- Web pages as sources, such as alerts and chat boxes, with the browser module of OBS Studio. Not tested on a computer with a screen yet (SRC-05, PLG-11).
+- Flip a source, move it to the middle, and copy its place, size, crop and turn to another source, also between layouts (EDT-01, EDT-07, SRC-06).
+- Put sources in a group to move, resize, hide, lock and reorder them together, separately in each layout. Imports from OBS keep their groups (SRC-06, EDT-05, UX-04).
+- Show a scene inside another scene, each layout with its own version of it. Imports from OBS keep these too (SRC-06, UX-04).
+- Import a profile from OBS Studio: channel, quality, encoder, recording folder and replay. The stream key goes to the system's password store (UX-04, OUT-04).
+- Remote control with tools for OBS, such as Stream Deck and phone apps: turn it on under Tools, WebSocket Server Settings. They can switch scenes, start and stop the outputs, show, hide, move and change sources, and change the sound. The app saves these changes and can undo them (UX-08, PLG-11).
+- Pause and resume recordings, continue in a new file at any time or after a set number of minutes, and mark chapters. Each has a keyboard shortcut. To pause while live, turn on "Encode recordings separately" (OUT-03, OUT-09, OUT-10, PLG-02).
+- Stream over SRT, RIST and WebRTC (WHIP) by entering such an address as the server, also when it comes with an OBS profile. WebRTC has not been tried with a real server yet (OUT-07, UX-04).
+- Stream delay of up to 15 minutes. Ending the stream still sends the rest; end it again to stop at once (OUT-12).
+- Studio Mode: edit a scene in both layouts while viewers keep seeing the one on air, then put it on air with one button or a shortcut. Plugins and remote control can use it too (VID-04, EDT-09, PLG-02).
+- A scene can have its own way to appear, for example a stinger only for the break scene (VID-10).
+- Choose how a source appears and disappears when you show or hide it, for example with a fade or a slide. The import from OBS Studio brings these, and the own transitions of scenes, along (SRC-12, UX-04).
+- Undo and redo work on the layout you are editing and leave the other one as it is. Changes that both layouts share, such as names and volume, are in both (EDT-06).
+- Light colours, or the same as the computer, and text of 125% or 150%, also in menus and plugin docks (UI-07). Choose them under Look in the settings.
+- Find a command, a scene or a source by name with Ctrl+K, or Cmd+K on a Mac (UX-06).
+- Drag the borders between the panels to resize them. The window remembers its place, its docks and these sizes, and Reset the Layout in the View menu brings back the usual ones (UI-08, UX-05).
+- A compact view for a small screen or a second monitor: preview, scene, live status, Record and Go Live. The window can also stay on top (UI-15). Both are in the View menu.
+- Click the bar at the bottom to see how much time each source and plugin takes from every frame (UX-07).
+- A long test of 1, 10 or 60 minutes that shows whether the computer keeps up with your scene and settings, on the Performance page (LOW-06).
+- A virtual camera on Windows that shows either layout in calls and other programs, under Streams and recordings, by shortcut or by remote control (VID-06). The installer sets it up; other programs list it as "OBS Virtual Camera".
+- The app looks for a new version on GitHub at each start and shows a link in the bar at the bottom. Settings can turn this off or look at once (UX-12).
+- Chats and other web pages in docks beside the scenes, on Windows and macOS: Twitch, Kick or any address, in the Docks menu (UX-05).
+- Lua and Python scripts of OBS Studio, in Tools, Scripts. Windows and macOS need an installed Python for the Python ones (UX-09, PLG-12).
+- Plugins and scripts keep their settings: with each scene collection, with each profile and for the app. An imported OBS scene collection brings its scripts and plugin settings (PLG-02, UX-04).
+- Plugins can read and change the transition, and find the last recording and replay (PLG-02).
+- After a crash, the next start says so and names the log. On Windows, a crash also leaves a report in the log folder (UX-11).
+- A second copy of the app no longer starts with the same settings, because it could overwrite the scenes of the first (UX-04).
+- Screenshots of the layouts in use (File menu, Ctrl+Shift+S, or your own shortcut) and of a single source, saved beside the recordings (UX-02, UX-06).
+- View, Show Horizontal or Show Vertical: a layout on all of a screen or in its own window. Esc closes it.
+- "Click in the page" for web page sources: a window where you can click and type, for example to sign in (SRC-05).
+- Plugins can take screenshots, open these windows and use both canvases (PLG-02, PLG-10).
+- The computer stays awake while you stream or record.
+- While you record, the free space on that disk is shown. The app warns when little is left, and completes the recording before the disk is full.
+- Sources whose picture, video or font file was moved or deleted are marked, and the app names them when it starts (UI-04).
+- Rename and delete scene collections and profiles in Settings (SRC-01, UX-03).
+- Studio Mode stays on after a restart (VID-04).
+- Plugins and remote controls can create and delete profiles, create scene collections and open the settings of a source, and hear when a stream or recording starts and ends and when a scene has fully appeared (PLG-02).
+- Export a scene collection with both layouts to a file, and import it on another computer (SRC-01).
+- If scenes or settings are damaged, for example by a power cut, the app uses the copy from its last start and tells you.
+- Record in a higher quality than the stream, and as HEVC or AV1 if the graphics card can encode it (OUT-01, OUT-03).
+- A [user guide](docs/guide.md) and a [list of tested plugins](docs/plugins.md) (PLG-06).
+- An icon, and a version and name that Windows and macOS show. macOS says why the app asks for your network (PLT-05).
+- Zoom into a preview with Ctrl or Command and the wheel, or two fingers on a Mac trackpad, and move with the wheel or the middle button. Lock the previews against accidental changes (EDT-01).
+- Menus on the right mouse button, for sources, scenes and previews (EDT-01, UI-04).
+- Copy a source into another scene or layout, shared or as a separate copy, and copy filters from one source to another (EDT-01, EDT-03).
+- Duplicate scenes, and change their order (SRC-01).
+- Recordings can keep the sound without any loss, for editing. Turn it on in the advanced settings (OUT-03, AUD-05).
+
+### Changed
+
+- Planned priorities now agree across the documents: scripting is P1 (UX-09, PLG-12), and WebSocket control (UX-08, PLG-11), multiple canvases (SRC-13) and streaming to several services (OUT-08) are P0.
+- Development: scripts fetch the pinned OBS Studio 33.0.3 source and build `libobs` and its modules (TEC-02, PLG-08).
+- Development: Rust can start and stop `libobs` through generated bindings and a safe wrapper (TEC-01, TEC-02, TEC-04).
+- Development: Windows and macOS builds, lint and tests run automatically on every push (PLT-01, PLT-02).
+- Development: a tested scene model with separate horizontal and vertical layouts, linked sources, undo and safe saving (ORI-02 to ORI-05, EDT-03 to EDT-05, EDT-10, SRC-01, SRC-07, UX-03).
+- Development: an engine that shows, records and streams both layouts at once, with one shared audio mix and separate start, stop and errors for each output. Recording and streaming are tested on Linux with x264 and a local server; hardware encoders, the replay buffer and reconnecting are not tested yet (ORI-07 to ORI-13, EDT-12, OUT-01 to OUT-06, OUT-08).
+- Development: the recording test waits for late sound, which made it fail at random on computers without a graphics card (ORI-08).
+- Development: scripts and automatic builds that make a Windows installer, a ZIP and a macOS disk image. They install and start on the computers of GitHub Actions, a version tag makes a draft release, and the files are not signed (PLT-01, PLT-02, PLT-05).
+- Development: the automatic builds can read this repository, which uses SHA-256 objects (PLT-01, PLT-02).
+- Development: the automatic Windows build installs the ATL headers that OBS needs, and the code passes the checks of Rust 1.100 (PLT-01).
+- Development: the tests find `libobs` on macOS (PLT-02).
+- Development: the code builds for Windows, where C enums are signed, and the automatic builds reuse an earlier build of OBS (PLT-01, PLT-02).
+- Development: `scripts/test-app.sh` starts the built app, records both layouts and checks the files; it runs on Windows and macOS after every push (PLT-01, PLT-02, ORI-07).
+- Development: the Windows build includes FFmpeg and the other libraries that OBS needs (PLT-01).
+- Development: the automatic builds find Qt 6.11.1 for Windows (PLT-01).
+- Development: the Windows package uses one Qt instead of a mix of two, which kept the app from starting (PLT-01, PLG-09).
+- Development: the app finds its graphics module on macOS (PLT-02, VID-01).
+- Development: the macOS app includes Syphon, without which it closed at the start (PLT-02).
+- Development: the test of the app also checks that the window and the previews are drawn. It waits longer on a slow computer.
+- Development: the packages include the licence of Chromium (SRC-05).
+- The plan shows which parts of phase E are done, and why pausing a recording comes later.
+- The README describes the current state.
+- Development: a test uses every filter and transition of OBS and the slideshow, and checks the picture or the sound (SRC-08, VID-08, VID-09, AUD-07).
+- Development: `plan.md` shows what GitHub Actions has tested up to phase Z.
+- Development: the test of the built app gives its web page more time on slow computers.
+
+### Fixed
+
+- Choosing another change between scenes no longer turns the picture black for viewers until the next scene change (VID-03).
+- The settings button beside the change between scenes only appears when there are settings (UI-01).
+- The window is no longer blank on Windows computers where Direct3D fails (UI-01).
+- Tooltips have the colours of the window (UI-09).
+- The Windows installer and uninstaller remove all files of the earlier version (PLT-05).
+- A compressor that makes one sound quieter while another plays keeps working when you rename the other source (AUD-09).
+- Windows of plugins, such as WebSocket Server Settings, show their texts and the icons of their buttons (PLG-10).
+- Tooltips have the colours of the theme on Windows (UI-07).
+- A note such as "Recording saved" no longer replaces a problem that appeared a moment before (UI-04).
+- Tooltips of the main screen no longer show through pages such as Settings (UI-09).
+- Streams from NVIDIA cards carry the timing data that some servers expect of a constant bitrate (OUT-01).
+- Long replays at a high bitrate keep their full length (OUT-05).
+- If the recording or replay of one layout cannot start, the other one still does (ORI-11).
+- What a remote control or plugin changes in the scenes now shows up in the app and is saved: scenes, sources and filters that it adds, deletes, renames or sorts, filters that it turns on, off or changes, and the audio delay (UX-08, PLG-02).
+- A scene collection or profile that was never changed no longer disappears when you open another one (SRC-01, UX-03).
+- Lists in the settings of a source show the right choice when nobody has changed it yet, such as "Text input mode", and say when a camera or other device is not there (SRC-02).
+- The level meters fall slowly, as in OBS. Before, they hardly showed the sound of videos and other files (AUD-01).
+- "Add a source" also lists the sources of plugins, and less common ones such as Syphon and VLC. Before, only the usual ones were there (PLG-01).
+- Plugins learn when a profile or scene collection gets another name, before a profile changes and when a replay is saved, and can pause the previews (PLG-02).
+- Messages appear at the bottom of the window, so the buttons above no longer move when one comes or goes. Those that ask for a change in the settings have a button that opens them (UI-04).
+- What plugins keep for a profile follows when it gets another name, and is deleted with it (UX-03, PLG-02).
+- Remote controls and plugins can start the replay and the virtual camera, not only stop them (UX-08, PLG-02).
+- Remote controls and plugins can change the recording folder, the size of the horizontal output and the frame rate, and find the current ones where OBS has them (UX-08, PLG-02).
+- Remote controls such as Stream Deck and phone apps can start actions by the hotkey names of OBS, such as `OBSBasic.StartRecording`, and by those of sources and plugins. Before, the app said yes and did nothing. The hotkeys of plugins now also run where plugins expect it (UX-08, UX-02, PLG-02).
+- Plugins can add their own canvases beside the horizontal and the vertical one. Before, they got nothing back, which can crash a plugin. The app does not save these canvases (PLG-02).

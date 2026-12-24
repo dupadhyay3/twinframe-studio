@@ -1,0 +1,257 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The virtual camera, which the Windows installer registers.
+  CAMERA: HKCR\CLSID\{A3FCE0F5-3493-419F-958A-ABA1250EC20B}
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      # The same runners as the pinned OBS release.
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-2025-vs2026
+          - name: macOS arm64
+            os: macos-26
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # `actions/checkout` cannot read a repository with SHA-256 objects.
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global core.autocrlf false
+          gh auth setup-git
+          git clone --no-checkout "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git fetch origin "$GITHUB_REF"
+          git checkout --detach "$GITHUB_SHA"
+
+      - name: Select Xcode 26.5
+        if: runner.os == 'macOS'
+        run: sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer
+
+      # The pinned OBS release uses this toolset, whose ATL is not on the runner.
+      # From `.github/actions/build-obs` of OBS.
+      - name: Install MSVC 14.44 ATL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+          $list = "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL --quiet --norestart --nocache"
+          $process = Start-Process -FilePath $installer -ArgumentList $list -Wait -PassThru
+          if (-not (Test-Path "$vs\VC\Tools\MSVC\14.44.*\atlmfc\include\atlbase.h")) {
+            throw "ATL was not installed (exit code $($process.ExitCode))"
+          }
+
+      - name: Fetch OBS Studio
+        run: scripts/fetch-obs.sh
+
+      # OBS needs a version from 3.8 to 3.10 on Windows, and to 3.11 on macOS, to
+      # build its support for scripts. The user's version can be newer.
+      - name: Install Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      # OBS only changes with these scripts, and takes most of the time.
+      - name: Look for an earlier build of OBS
+        id: obs
+        uses: actions/cache/restore@v4
+        with:
+          path: &obs-files |
+            build/obs
+            vendor/obs-studio/.deps
+            !build/obs/**/*.obj
+            !build/obs/**/*.o
+          key: obs-${{ runner.os }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh', 'scripts/obs-scripting.cmake') }}
+
+      - name: Build libobs and modules
+        if: steps.obs.outputs.cache-hit != 'true'
+        run: scripts/build-obs.sh
+
+      - name: Keep the build of OBS
+        if: steps.obs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *obs-files
+          key: ${{ steps.obs.outputs.cache-primary-key }}
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            export PATH="$PWD/build/obs/rundir/RelWithDebInfo/bin/64bit:$PATH"
+          fi
+          cargo test --locked
+
+      # The Qt of OBS has no Qt Quick.
+      - name: Install Qt 6.11.1
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            qt=$(cygpath -m "$RUNNER_TEMP")/Qt
+            system=(windows desktop 6.11.1 win64_msvc2022_64)
+            folder=msvc2022_64
+          else
+            qt=$RUNNER_TEMP/Qt
+            system=(mac desktop 6.11.1 clang_64)
+            folder=macos
+          fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          bin=$(ls -d "$RUNNER_TEMP"/venv/{bin,Scripts} 2> /dev/null || true)
+          # The newest release, 3.3.0, cannot find Qt 6.11 for Windows.
+          "$bin/python" -m pip install \
+            git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4
+          "$bin/python" -m aqt install-qt "${system[@]}" --outputdir "$qt"
+          echo "QT_DIR=$qt/6.11.1/$folder" >> "$GITHUB_ENV"
+          echo "bin=$bin" >> "$GITHUB_ENV"
+
+      - name: Build the app
+        run: scripts/build-app.sh
+
+      - name: Lint the app
+        run: cargo clippy -p twinframe-studio --all-targets --locked -- -D warnings
+
+      - name: Install the installer builder
+        if: runner.os == 'Windows'
+        run: |
+          choco install nsis --yes --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+
+      - name: Package
+        run: scripts/package.sh
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwinFrame Studio, ${{ matrix.name }}
+          path: build/package/*
+          if-no-files-found: error
+
+      # After the upload, because the runners have no graphics card.
+      - name: Install the package
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            MSYS2_ARG_CONV_EXCL='*' build/package/*-setup.exe /S
+            app="/c/Program Files/TwinFrame Studio/bin/64bit/twinframe-studio.exe"
+            for bits in 32 64; do
+              MSYS2_ARG_CONV_EXCL='*' reg query "$CAMERA" /ve "/reg:$bits"
+            done
+            details=$(powershell -NoProfile -Command \
+              "(Get-Item '$(cygpath -w "$app")').VersionInfo | Format-List")
+            echo "$details"
+            grep -q 'FileDescription *: TwinFrame Studio' <<< "$details"
+          else
+            hdiutil attach build/package/*.dmg -mountpoint "$RUNNER_TEMP/disk"
+            cp -R "$RUNNER_TEMP/disk/TwinFrame Studio.app" /Applications/
+            app="/Applications/TwinFrame Studio.app/Contents/MacOS/twinframe-studio"
+            test -f "/Applications/TwinFrame Studio.app/Contents/Resources/icon.icns"
+          fi
+          test -x "$app"
+          echo "app=$app" >> "$GITHUB_ENV"
+
+      - name: Start the app with a test plugin, and record
+        run: |
+          "$bin/python" -m pip install imageio-ffmpeg==0.6.0
+          export FFMPEG
+          FFMPEG=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+          if [[ $RUNNER_OS == Windows ]]; then
+            scripts/test-app.sh "$app" build/bridge/RelWithDebInfo/test-dock.dll
+          else
+            scripts/test-app.sh "$app" build/bridge/test-dock.so
+          fi
+
+      - name: Uninstall the app
+        if: runner.os == 'Windows'
+        run: |
+          MSYS2_ARG_CONV_EXCL='*' "/c/Program Files/TwinFrame Studio/uninstall.exe" /S
+          # It goes on in the background.
+          for ((second = 0; second < 60; second++)); do
+            [[ -e "/c/Program Files/TwinFrame Studio" ]] || break
+            sleep 1
+          done
+          if [[ -e "/c/Program Files/TwinFrame Studio" ]]; then
+            find "/c/Program Files/TwinFrame Studio" | head -20
+            echo "error: files are left" >&2
+            exit 1
+          fi
+          for bits in 32 64; do
+            if MSYS2_ARG_CONV_EXCL='*' reg query "$CAMERA" "/reg:$bits"; then
+              echo "error: the virtual camera is still registered" >&2
+              exit 1
+            fi
+          done
+
+      # As text, so that it can be seen without a download.
+      - name: Show the picture of the window
+        if: ${{ !cancelled() }}
+        run: |
+          ffmpeg=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+          "$ffmpeg" -v error -i build/test-app/window.png -vf scale=960:-1 -q:v 6 build/window.jpg
+          echo "PICTURE window $(base64 < build/window.jpg | tr -d '\r\n')"
+
+      - name: Keep the recordings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Test recordings, ${{ matrix.name }}
+          path: |
+            build/test-app/recordings
+            build/test-app/window.png
+          if-no-files-found: ignore
+          retention-days: 5
+
+      - name: Show the log of the app
+        if: ${{ !cancelled() }}
+        run: cat build/test-app/logs/* || true
+
+  # A tag such as v0.2.0 makes a draft, which a person checks and publishes.
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: TwinFrame Studio, *
+          path: packages
+          merge-multiple: true
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd packages
+          # The app compares its version with the tag.
+          ls ./*-"${GITHUB_REF_NAME#v}"-*
+          sha256sum -- * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "TwinFrame Studio ${GITHUB_REF_NAME#v}" --generate-notes -- *

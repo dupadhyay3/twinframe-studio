@@ -1,0 +1,6 @@
+/target/
+/build/
+# Fetched and pinned by scripts/fetch-obs.sh
+/vendor/obs-studio/
+# Written by the Qt download in GitHub Actions
+/aqtinstall.log
