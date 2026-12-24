@@ -353,7 +353,7 @@ jobs:
           else
             ffmpeg=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
           fi
-          "$ffmpeg" -v error -i build/test-app/window.png -vf scale=960:-1 -q:v 6 build/window.jpg
+          "$ffmpeg" -v error -i build/test-app/window-3.png -vf scale=960:-1 -q:v 6 build/window.jpg
           echo "PICTURE window $(base64 < build/window.jpg | tr -d '\r\n')"
 
       - name: Keep the recordings
@@ -363,7 +363,7 @@ jobs:
           name: Test recordings, ${{ matrix.name }}
           path: |
             build/test-app/recordings
-            build/test-app/window.png
+            build/test-app/window-*.png
           if-no-files-found: ignore
           retention-days: 5
 

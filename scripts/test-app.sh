@@ -85,12 +85,11 @@ if [[ $(uname -s) == Linux && ! -f $(dirname "$app")/../lib/obs-modules/core/obs
 fi
 
 ffmpeg=${FFMPEG:-ffmpeg}
-picture=$folder/window.png
-take_picture() {
+take_picture() { # FILE
   case $(uname -s) in
-    Linux) "$ffmpeg" -y -v error -f x11grab -i "$DISPLAY" -frames:v 1 "$picture" ;;
-    Darwin) screencapture -x "$picture" ;;
-    *) "$ffmpeg" -y -v error -f gdigrab -i desktop -frames:v 1 "$picture" ;;
+    Linux) "$ffmpeg" -y -v error -f x11grab -i "$DISPLAY" -frames:v 1 "$1" ;;
+    Darwin) screencapture -x "$1" ;;
+    *) "$ffmpeg" -y -v error -f gdigrab -i desktop -frames:v 1 "$1" ;;
   esac
 }
 # What keeps the computer from sleeping now.
@@ -101,33 +100,31 @@ list_wakers() {
     *) MSYS2_ARG_CONV_EXCL='*' powercfg /requests ;;
   esac > "$folder/wakers.txt"
 }
-# Counts the pixels of the screen that have about this colour.
-count() { # RED GREEN BLUE
-  "$ffmpeg" -v error -i "$picture" -vf scale=640:-2:flags=neighbor -f rawvideo \
+# Counts the points of a picture that have about the colour of the buttons, of the
+# red source and of the web page.
+count() { # FILE
+  "$ffmpeg" -v error -i "$1" -vf scale=640:-2:flags=neighbor -f rawvideo \
     -pix_fmt rgb24 - | od -An -v -tu1 | tr ' ' '\n' | grep . |
-    awk -v r="$1" -v g="$2" -v b="$3" '
+    awk '
       function near(a, b) { return a - b < 40 && b - a < 40 }
+      function is(r, g, b) { return near(part[1], r) && near(part[2], g) && near(part[0], b) }
       { part[NR % 3] = $1 }
-      NR % 3 == 0 && near(part[1], r) && near(part[2], g) && near(part[0], b) { found++ }
-      END { print found + 0 }'
+      NR % 3 == 0 { buttons += is(108, 99, 255); red += is(255, 0, 0); page += is(0, 200, 0) }
+      END { print buttons + 0, red + 0, page + 0 }'
 }
-# Tries again while the window is not there: a computer without a graphics card
-# needs longer, above all with a web page.
+# Several pictures, because a computer without a graphics card draws the window
+# late, above all a web page. They are looked at later: that takes longer.
 watch_window() {
-  sleep 9
-  for _ in {1..5}; do
-    take_picture
-    if (($(count 255 0 0) >= 3000)) &&
-      [[ -z $has_pages || $(count 0 200 0) -ge 1000 ]]; then
-      return
-    fi
-    sleep 2
+  sleep 7
+  for number in {1..6}; do
+    take_picture "$folder/window-$number.png"
+    sleep 1
   done
 }
 # The first use of FFmpeg takes many seconds on Windows on ARM, which translates it.
-take_picture
-count 0 0 0 > /dev/null
-rm "$picture"
+take_picture "$folder/window-0.png"
+count "$folder/window-0.png" > /dev/null
+rm "$folder/window-0.png"
 watch_window &
 camera=$!
 (sleep 9 && list_wakers) &
@@ -181,9 +178,13 @@ if [[ $(uname -s) != Linux ]] && ! grep -qi twinframe "$folder/wakers.txt"; then
   exit 1
 fi
 
-buttons=$(count 108 99 255)
-preview=$(count 255 0 0)
-page=$(count 0 200 0)
+buttons=0 preview=0 page=0
+for picture in "$folder"/window-*.png; do
+  read -r some_buttons some_preview some_page < <(count "$picture")
+  buttons=$((some_buttons > buttons ? some_buttons : buttons))
+  preview=$((some_preview > preview ? some_preview : preview))
+  page=$((some_page > page ? some_page : page))
+done
 echo "The window: $buttons points of buttons, $preview points of the red source, $page points of the web page"
 if ((buttons < 300 || preview < 3000)); then
   echo "error: the window is not drawn" >&2
