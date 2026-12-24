@@ -10,6 +10,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - "Fit in the picture" for sources and groups. "Fill the picture" now covers all of it and cuts off the rest, instead of leaving bars (EDT-01, EDT-07).
 
+### Changed
+
+- Each change of the app is now tested by clicking every button, menu, choice and field of the interface (UI-09).
+
 ### Fixed
 
 - Right-click menus, and the windows to choose a file, folder, colour or font, did nothing after you chose something (UI-06, SRC-02, UX-04).

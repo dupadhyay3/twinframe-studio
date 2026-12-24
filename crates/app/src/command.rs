@@ -519,6 +519,112 @@ pub struct KeyPress {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{collections::HashSet, env, fs, path::Path};
+
+    fn repository() -> &'static Path {
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+    }
+
+    /// The text of each file in a folder that ends with this.
+    fn files(folder: &str, ending: &str) -> Vec<(String, String)> {
+        fs::read_dir(repository().join(folder))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.to_string_lossy().ends_with(ending))
+            .map(|path| {
+                let text = fs::read_to_string(&path).unwrap();
+                (path.to_string_lossy().into(), text)
+            })
+            .collect()
+    }
+
+    /// What stands between two texts, each time.
+    fn between<'a>(text: &'a str, start: &'a str, end: &'a str) -> impl Iterator<Item = &'a str> {
+        text.split(start)
+            .skip(1)
+            .filter_map(move |rest| rest.split_once(end).map(|(found, _)| found))
+    }
+
+    fn is_known(name: &str) -> bool {
+        let error = serde_json::from_str::<Command>(&format!(r#"{{"do":"{name}"}}"#)).err();
+        !error.is_some_and(|error| error.to_string().contains("unknown variant"))
+    }
+
+    #[test]
+    fn knows_each_command_that_the_interface_names() {
+        assert!(!is_known("other"));
+        let mut count = 0;
+        for (file, text) in files("ui", ".qml") {
+            for name in
+                between(&text, "Backend.run(\"", "\"").chain(between(&text, " run(\"", "\""))
+            {
+                assert!(is_known(name), "{file}: {name}");
+                count += 1;
+            }
+        }
+        for (file, text) in files("bridge", ".cpp") {
+            for (start, end) in [("(R\"(", ")\")"), ("(\"do\"), QStringLiteral(\"", "\")")] {
+                for found in between(&text, start, end) {
+                    if start.starts_with("(R") {
+                        let json = found.replace("%1", "1").replace("%2", "2");
+                        if json.starts_with(r#"{"do""#) {
+                            serde_json::from_str::<Command>(&json)
+                                .unwrap_or_else(|error| panic!("{file}: {json}: {error}"));
+                            count += 1;
+                        }
+                    } else {
+                        assert!(is_known(found), "{file}: {found}");
+                        count += 1;
+                    }
+                }
+            }
+        }
+        assert!(count > 100, "{count}");
+    }
+
+    /// `scripts/test-ui.sh` writes down what each button sent.
+    #[test]
+    fn reads_what_the_buttons_send() {
+        let Some(file) = env::var_os("TWINFRAME_COMMANDS") else {
+            return;
+        };
+        let commands = fs::read_to_string(file).unwrap();
+        for command in commands.lines() {
+            serde_json::from_str::<Command>(command)
+                .unwrap_or_else(|error| panic!("{command}: {error}"));
+        }
+        assert!(commands.lines().count() > 200);
+    }
+
+    /// QML hides a function behind a property with the same name, without a
+    /// warning. The menus and system dialogs did nothing because of that.
+    #[test]
+    fn the_interface_has_each_function_that_is_called() {
+        for (file, text) in files("ui", ".qml") {
+            let mut names = HashSet::new();
+            // What belongs to the outer object is four spaces in.
+            for line in text.lines().filter_map(|line| line.strip_prefix("    ")) {
+                let mut words = line.split(' ');
+                let name = match words.next() {
+                    Some("function" | "signal") => words.next(),
+                    Some("property") => words.nth(1),
+                    Some("readonly" | "required" | "default") => words.nth(2),
+                    _ => None,
+                };
+                let name = name.and_then(|name| name.split(['(', ':']).next());
+                if let Some(name) = name.filter(|name| !name.is_empty()) {
+                    assert!(names.insert(name), "{file}: {name} is there twice");
+                }
+            }
+        }
+        let backend = fs::read_to_string(repository().join("ui/Backend.qml")).unwrap();
+        let bridge = fs::read_to_string(repository().join("bridge/main-window.cpp")).unwrap();
+        let called: Vec<_> = between(&bridge, "invokeMethod(backend, \"", "\"").collect();
+        assert!(called.contains(&"finishPick"));
+        for name in called {
+            assert!(backend.contains(&format!("    function {name}(")), "{name}");
+        }
+    }
 
     #[test]
     fn reads_what_the_interface_sends() {
@@ -538,6 +644,11 @@ mod tests {
             command(save),
             Ok(Command::SaveSettings { settings, keys })
                 if settings.fps == 30 && keys == [(7, "k".into())]
+        ));
+        let details = r#"{"do":"saveDetails","details":{"restream_titles":{"7":"Own"}}}"#;
+        assert!(matches!(
+            command(details),
+            Ok(Command::SaveDetails { details }) if details.restream_titles[&7] == "Own"
         ));
         assert!(command(r#"{"do":"other"}"#).is_err());
     }

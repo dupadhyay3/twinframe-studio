@@ -154,7 +154,6 @@ jobs:
           fi
           if [[ $RUNNER_OS == Linux ]]; then
             xvfb-run -a cargo test --locked
-            QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input ui/tests
           else
             cargo test --locked
           fi
@@ -202,6 +201,10 @@ jobs:
 
       - name: Lint the app
         run: cargo clippy -p twinframe-studio --all-targets --locked -- -D warnings
+
+      - name: Test the app and click every button
+        if: runner.os == 'Linux'
+        run: xvfb-run -a scripts/test-ui.sh
 
       - name: Install the installer builder
         if: runner.os == 'Windows'
