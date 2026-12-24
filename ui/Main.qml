@@ -117,13 +117,13 @@ Rectangle {
 
                     visible: !Backend.compact
                     orientation: Qt.Vertical
-                    SplitView.minimumWidth: Theme.size(180)
+                    SplitView.minimumWidth: Math.min(Theme.size(180), root.width / 4)
                     onResizingChanged: root.keepSizes(resizing)
 
                     ScenesPanel {
                         id: scenes
 
-                        SplitView.minimumHeight: Theme.size(170)
+                        SplitView.minimumHeight: Math.min(Theme.size(170), root.height * 0.3)
                         onRemoveRequested: scene => root.ask("Delete the scene?", "This deletes \"" + scene.name + "\" with both layouts. You can undo it.", "Delete", () => Backend.run("removeScene", {
                                     scene: scene.id
                                 }))
@@ -131,7 +131,7 @@ Rectangle {
 
                     SourcesPanel {
                         SplitView.fillHeight: true
-                        SplitView.minimumHeight: Theme.size(170)
+                        SplitView.minimumHeight: Math.min(Theme.size(170), root.height * 0.3)
                         onAddRequested: root.page = addSourcePage
                         onCreateVerticalRequested: root.ask("Replace the vertical layout?", "The vertical layout is made again from the horizontal one. You can undo it.", "Replace", () => Backend.run("createVertical", {
                                 replace: true
@@ -164,7 +164,7 @@ Rectangle {
                     id: inspector
 
                     visible: root.showInspector && !Backend.compact
-                    SplitView.minimumWidth: Theme.size(240)
+                    SplitView.minimumWidth: Math.min(Theme.size(240), root.width * 0.38)
                 }
             }
 

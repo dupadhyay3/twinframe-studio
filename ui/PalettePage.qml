@@ -87,6 +87,9 @@ Sheet {
             on: !Backend.previewsPaused
         }));
         addPage("Streams and recordings", "outputs start stop one", "outputs");
+        if (Backend.canSignIn) {
+            addPage("Title and schedule", "stream description category tags thumbnail plan", "details");
+        }
         addPage("Settings", "options preferences quality channel key", "settings");
         if (Backend.updates.newVersion) {
             add("Get version " + Backend.updates.newVersion, "Opens the browser", "update download", () => Backend.openDownloads());

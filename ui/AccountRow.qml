@@ -33,9 +33,11 @@ ColumnLayout {
 
     spacing: 8
 
-    RowLayout {
+    GridLayout {
         Layout.fillWidth: true
-        spacing: 8
+        columns: root.width < Theme.size(600) ? 1 : 2
+        columnSpacing: 8
+        rowSpacing: 4
 
         Caption {
             Layout.fillWidth: true
@@ -55,49 +57,54 @@ ColumnLayout {
             quiet: !root.account.isSigningIn
         }
 
-        TextButton {
-            visible: root.account.isSigningIn && root.account.address !== null
-            text: "Open the browser again"
-            onClicked: Qt.openUrlExternally(root.account.address)
-        }
+        RowLayout {
+            Layout.alignment: Qt.AlignRight
+            spacing: 8
 
-        TextButton {
-            visible: root.account.isSigningIn
-            text: "Cancel"
-            onClicked: Backend.run("cancelSignIn")
-        }
+            TextButton {
+                visible: root.account.isSigningIn && root.account.address !== null
+                text: "Open the browser again"
+                onClicked: Qt.openUrlExternally(root.account.address)
+            }
 
-        TextButton {
-            visible: root.account.isReady && !root.account.isSigningIn && !(root.usesAccount && root.isSignedIn) || !root.usesAccount && root.isSignedIn
-            text: root.isSignedIn ? "Use " + root.account.account : "Sign in to " + root.account.label
-            colour: Theme.accent
-            onClicked: {
-                if (root.isSignedIn) {
-                    root.chosen(true);
-                } else {
-                    root.signIn();
+            TextButton {
+                visible: root.account.isSigningIn
+                text: "Cancel"
+                onClicked: Backend.run("cancelSignIn")
+            }
+
+            TextButton {
+                visible: root.account.isReady && !root.account.isSigningIn && !(root.usesAccount && root.isSignedIn) || !root.usesAccount && root.isSignedIn
+                text: root.isSignedIn ? "Use " + root.account.account : "Sign in to " + root.account.label
+                colour: Theme.accent
+                onClicked: {
+                    if (root.isSignedIn) {
+                        root.chosen(true);
+                    } else {
+                        root.signIn();
+                    }
                 }
             }
-        }
 
-        TextButton {
-            visible: root.usesAccount && root.isSignedIn
-            text: "Sign out"
-            onClicked: Backend.run("signOut", {
-                platform: root.platform
-            })
-        }
+            TextButton {
+                visible: root.usesAccount && root.isSignedIn
+                text: "Sign out"
+                onClicked: Backend.run("signOut", {
+                    platform: root.platform
+                })
+            }
 
-        TextButton {
-            visible: root.usesAccount && !root.account.isSigningIn
-            text: "Use a stream key"
-            onClicked: root.chosen(false)
-        }
+            TextButton {
+                visible: root.usesAccount && !root.account.isSigningIn
+                text: "Use a stream key"
+                onClicked: root.chosen(false)
+            }
 
-        IconButton {
-            iconName: "settings"
-            help: "Use your own app of " + root.account.label
-            onClicked: root.showApp = !root.showApp
+            IconButton {
+                iconName: "settings"
+                help: "Use your own app of " + root.account.label
+                onClicked: root.showApp = !root.showApp
+            }
         }
     }
 

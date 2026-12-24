@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - "Fit in the picture" for sources and groups. "Fill the picture" now covers all of it and cuts off the rest, instead of leaving bars (EDT-01, EDT-07).
+- "Title and schedule" in the search for commands (ACC-06).
 
 ### Changed
 
@@ -34,6 +35,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - On Ubuntu, the app no longer crashes after you remove or change an ALSA sound input whose device is missing: that kind of source is gone, and the PulseAudio one finds the same microphones (AUD-01).
 - Changing a channel to another platform no longer sends the stream key of the old platform there. Enter the key of the new one (OUT-04).
 - The settings of a sound no longer mix with the place and size of the picture that was selected (UI-04).
+- In a small window or with large text, no button is cut off any more, such as Go Live, End stream and the settings (UI-05, UI-09, UI-11).
 
 ## [0.1.0] - 2026-12-24
 

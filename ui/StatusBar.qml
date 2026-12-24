@@ -9,6 +9,7 @@ AbstractButton {
     property bool canOpen: true
 
     readonly property var numbers: Backend.statistics
+    readonly property bool isWide: width >= Theme.size(560)
 
     signal opened
 
@@ -36,7 +37,13 @@ AbstractButton {
     contentItem: RowLayout {
         spacing: 20
 
+        Item {
+            visible: !root.isWide
+            Layout.fillWidth: true
+        }
+
         Caption {
+            visible: root.isWide
             Layout.fillWidth: true
             text: Backend.collection + ", " + Backend.profile
             quiet: true
@@ -61,7 +68,7 @@ AbstractButton {
         }
 
         Caption {
-            visible: (root.numbers.diskFreeGb ?? null) !== null
+            visible: (root.numbers.diskFreeGb ?? null) !== null && (root.isWide || root.numbers.diskFreeGb < 3)
             text: root.numbers.diskFreeGb + " GB free"
             color: root.numbers.diskFreeGb < 3 ? Theme.warning : Theme.quiet
             font.pixelSize: Theme.small
@@ -69,26 +76,28 @@ AbstractButton {
         }
 
         Caption {
-            visible: root.width >= Theme.size(640)
+            visible: root.width >= Theme.size(880)
             text: "Processor " + (root.numbers.cpu ?? 0).toFixed(0) + "%"
             quiet: true
             font.pixelSize: Theme.small
         }
 
         Caption {
-            visible: root.width >= Theme.size(640)
+            visible: root.width >= Theme.size(880)
             text: "Memory " + (root.numbers.memoryMb ?? 0) + " MB"
             quiet: true
             font.pixelSize: Theme.small
         }
 
         Caption {
+            visible: root.isWide || !update.visible
             text: "Drawn late " + root.share(root.numbers.lagged, root.numbers.drawn)
             quiet: true
             font.pixelSize: Theme.small
         }
 
         Caption {
+            visible: root.isWide || !update.visible
             text: "Not encoded " + root.share(root.numbers.skipped, root.numbers.encoded)
             quiet: true
             font.pixelSize: Theme.small

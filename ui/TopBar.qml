@@ -9,7 +9,12 @@ Rectangle {
     readonly property bool isEnding: isLive && Backend.streams.every(stream => stream.state === "stopping")
     readonly property bool isRecording: Backend.recordings.length > 0
     readonly property bool isPaused: Backend.recordings.some(recording => recording.state === "paused")
-    readonly property bool isNarrow: width < Theme.size(1000)
+    readonly property bool isBusy: isLive || isRecording || Backend.replays.length > 0
+    // What is left out in less and less room is also in the search for everything.
+    readonly property bool isNarrow: width < Theme.size(isBusy ? 1180 : 1000)
+    readonly property bool isTight: width < Theme.size(940)
+    readonly property bool isSmall: width < Theme.size(620)
+    readonly property bool isTiny: width < Theme.size(440)
 
     signal settingsRequested
     signal confirmEndRequested
@@ -51,7 +56,7 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: 14
         anchors.rightMargin: 12
-        spacing: 10
+        spacing: root.isTight ? 6 : 10
 
         Rectangle {
             Layout.preferredWidth: 10
@@ -71,7 +76,7 @@ Rectangle {
             }
 
             Caption {
-                visible: root.isLive
+                visible: root.isLive && !root.isSmall
                 text: root.streamDetails()
                 quiet: true
                 font.pixelSize: Theme.small
@@ -81,12 +86,12 @@ Rectangle {
         Caption {
             visible: root.isRecording
             Layout.leftMargin: 8
-            text: (root.isPaused ? "Paused " : Backend.compact ? "" : "Recording ") + root.duration(Backend.recordings)
+            text: (root.isPaused && !root.isTiny ? "Paused " : root.isTight ? "" : "Recording ") + root.duration(Backend.recordings)
             color: root.isPaused ? Theme.warning : Theme.live
         }
 
         IconButton {
-            visible: root.isRecording
+            visible: root.isRecording && !root.isTiny
             iconName: root.isPaused ? "resume" : "pause"
             help: root.isPaused ? "Resume recording" : "Pause recording"
             onClicked: Backend.run("pauseRecording", {
@@ -99,7 +104,7 @@ Rectangle {
         }
 
         TextButton {
-            visible: Backend.replays.length > 0
+            visible: Backend.replays.length > 0 && !root.isTiny
             text: root.isNarrow ? "" : "Save replay"
             help: "Save the last moments to a file"
             iconName: "replay"
@@ -107,27 +112,27 @@ Rectangle {
         }
 
         TextButton {
-            visible: Backend.settings.replay_seconds > 0 && !Backend.compact
+            visible: Backend.settings.replay_seconds > 0 && !root.isTight
             text: Backend.replays.length > 0 ? "Stop replay" : "Start replay"
             onClicked: Backend.run(Backend.replays.length > 0 ? "stopReplay" : "startReplay")
         }
 
         TextButton {
             objectName: "record"
-            text: root.isRecording ? (Backend.compact ? "Stop" : "Stop recording") : "Record"
+            text: root.isRecording ? (root.isTight ? "Stop" : "Stop recording") : "Record"
             help: root.isRecording ? "Stop recording" : ""
             enabled: !Backend.recordings.some(recording => recording.state === "stopping")
             onClicked: Backend.run(root.isRecording ? "stopRecording" : "startRecording")
         }
 
         TextButton {
-            text: !root.isLive ? "Go Live" : root.isEnding ? "End now" : "End stream"
+            text: !root.isLive ? "Go Live" : root.isEnding ? "End now" : root.isTiny ? "End" : "End stream"
             colour: root.isLive ? Theme.live : Theme.accent
             onClicked: root.isLive ? root.confirmEndRequested() : Backend.run("goLive")
         }
 
         TextButton {
-            visible: !Backend.compact && Backend.canSignIn
+            visible: !Backend.compact && !root.isSmall && Backend.canSignIn
             iconName: "edit"
             text: root.isNarrow ? "" : "Title and schedule"
             help: "Set what your stream is about, and pick a scheduled stream"
@@ -135,7 +140,7 @@ Rectangle {
         }
 
         TextButton {
-            visible: !Backend.compact
+            visible: !Backend.compact && !root.isSmall
             text: root.isNarrow ? "Outputs" : "Streams and recordings"
             help: "Start and stop each stream and recording on its own"
             onClicked: root.outputsRequested()

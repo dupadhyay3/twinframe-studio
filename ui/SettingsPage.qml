@@ -160,7 +160,7 @@ Sheet {
     title: "Settings"
     bodyWidth: Theme.size(780)
 
-    component Row2: RowLayout {
+    component Row2: GridLayout {
         id: row
 
         required property string label
@@ -171,7 +171,9 @@ Sheet {
 
         visible: available && root.shows(label + " " + words)
         Layout.fillWidth: true
-        spacing: 12
+        columns: root.width < Theme.size(600) ? 1 : 2
+        columnSpacing: 12
+        rowSpacing: 4
 
         Caption {
             Layout.preferredWidth: Theme.size(180)
@@ -395,7 +397,10 @@ Sheet {
                                     return card.entry.custom_server.startsWith("http") ? "Access token, if the server needs one" : "Stream ID, if the server needs one";
                                 }
 
-                                placeholderText: Backend.savedKeys.includes(card.entry.id) ? "Saved. Type here to replace it." : keyName
+                                // A key only fits the service that it was saved for.
+                                readonly property bool isSaved: Backend.savedKeys.includes(card.entry.id) && Backend.settings.destinations.some(old => old.id === card.entry.id && old.service === card.entry.service)
+
+                                placeholderText: isSaved ? "Saved. Type here to replace it." : keyName
                                 // The cards are made again when a channel is added.
                                 text: root.keys[card.entry.id] ?? ""
                                 Accessible.name: keyName
@@ -523,7 +528,7 @@ Sheet {
 
                     Segments {
                         Layout.preferredWidth: Theme.size(360)
-                        options: [["Dark", "dark"], ["Light", "light"], ["Same as the computer", "system"]].map(([label, value]) => ({
+                        options: [["Dark", "dark"], ["Light", "light"], ["Automatic", "system"]].map(([label, value]) => ({
                                     label: label,
                                     value: value
                                 }))
@@ -656,6 +661,7 @@ Sheet {
                     }
 
                     Check {
+                        Layout.fillWidth: true
                         visible: root.shows(text + " low end slow lag performance")
                         text: "Weak computer: less work for each frame, with a slightly softer picture"
                         checked: root.draft.low_end
@@ -665,6 +671,7 @@ Sheet {
                     }
 
                     Check {
+                        Layout.fillWidth: true
                         visible: root.shows(text + " pause recording video")
                         text: "Encode recordings separately: they can pause while live, but it is more work"
                         checked: root.draft.separate_recording || !enabled
@@ -702,6 +709,7 @@ Sheet {
                     }
 
                     Check {
+                        Layout.fillWidth: true
                         visible: root.shows(text + " alac audio quality editing recording")
                         text: "Record the sound without loss, for editing: larger files"
                         checked: root.draft.lossless_audio
@@ -879,6 +887,7 @@ Sheet {
                 }
 
                 Check {
+                    Layout.fillWidth: true
                     visible: root.shows(text + " version download internet privacy")
                     text: "Look for updates at each start"
                     checked: Backend.updates.on
@@ -887,7 +896,8 @@ Sheet {
                     })
                 }
 
-                RowLayout {
+                Flow {
+                    Layout.fillWidth: true
                     spacing: 8
 
                     TextButton {

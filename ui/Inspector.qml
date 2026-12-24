@@ -71,8 +71,9 @@ Section {
                 })
             }
 
-            RowLayout {
+            Flow {
                 visible: root.filter === null && (root.about?.hasPicture ?? false)
+                Layout.fillWidth: true
                 spacing: 6
 
                 TextButton {
@@ -133,8 +134,10 @@ Section {
                 Caption {
                     visible: !root.isGroup
                     Layout.columnSpan: 4
+                    Layout.fillWidth: true
                     text: "Cut off (left, top, right, bottom)"
                     quiet: true
+                    wrapMode: Text.WordWrap
                 }
 
                 Repeater {

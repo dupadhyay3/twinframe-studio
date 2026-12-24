@@ -18,6 +18,7 @@ TestCase {
     property var menu: null
     // The kinds of system dialogs that were asked for.
     property var picks: []
+    property size room: Qt.size(1280, 800)
     // What the user picks in them.
     readonly property var choices: ({
             open: "/home/streamer/a.json",
@@ -246,6 +247,15 @@ TestCase {
         settle();
     }
 
+    function scrolls(item: Item): bool {
+        for (let parent = item.parent; parent; parent = parent.parent) {
+            if (parent instanceof Flickable) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Until everything has its place.
     function settle(): void {
         wait(0);
@@ -358,6 +368,48 @@ TestCase {
 
     function test_buttons(row: var): void {
         useAll(row.state, row.page, isButton, click);
+    }
+
+    function test_everything_fits_data(): var {
+        const rows = [];
+        for (const [width, height, isCompact] of [[1280, 720, false], [800, 560, false], [480, 400, true]]) {
+            for (const textPercent of [100, 125, 150]) {
+                rows.push({
+                    tag: `${width} x ${height}, text ${textPercent}%`,
+                    size: Qt.size(width, height),
+                    isCompact: isCompact,
+                    textPercent: textPercent
+                });
+            }
+        }
+        return rows;
+    }
+
+    // At the smallest window that the app allows, no button may be cut off.
+    function test_everything_fits(row: var): void {
+        const problems = [];
+        room = row.size;
+        for (const state of ["idle", "live"]) {
+            for (const page of row.isCompact ? [""] : ["", ...pages, "settings advanced", "setup"]) {
+                restart(state, page);
+                Backend.receive(JSON.stringify({
+                    compact: row.isCompact,
+                    look: Object.assign({}, State.idle.look, {
+                        textPercent: row.textPercent
+                    })
+                }));
+                settle();
+                for (const item of find(main, isButton, [])) {
+                    const from = item.mapToItem(main, 0, 0);
+                    const to = item.mapToItem(main, item.width, item.height);
+                    const isCut = from.x < -1 || to.x > main.width + 1 || !(item instanceof T.CheckBox) && item.implicitWidth > item.width + 1 || !scrolls(item) && to.y > main.height + 1;
+                    if (isCut) {
+                        problems.push(`${state} ${page || "main"}: ${described(item)} from ${from.x} to ${to.x}, wants ${item.implicitWidth}, bottom ${to.y}`);
+                    }
+                }
+            }
+        }
+        compare(problems.join("\n"), "");
     }
 
     function test_choices(): void {
@@ -656,6 +708,7 @@ TestCase {
     }
 
     function init(): void {
+        room = Qt.size(1280, 800);
         failOnWarning(/Error|not a function|Unable|undefined|loop/);
         restart("idle", "");
         forget();
@@ -696,7 +749,8 @@ TestCase {
     Loader {
         id: window
 
-        anchors.fill: parent
+        width: test.room.width
+        height: test.room.height
         active: false
         sourceComponent: Main {}
     }

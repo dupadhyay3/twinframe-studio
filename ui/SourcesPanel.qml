@@ -246,7 +246,8 @@ Section {
         TextButton {
             Layout.fillWidth: true
             visible: Backend.layout === "vertical" && !Backend.verticalEmpty && !Backend.horizontalEmpty
-            text: "Start again from horizontal"
+            text: width < Theme.size(205) ? "Start again" : "Start again from horizontal"
+            help: "Makes this layout again from the horizontal one"
             onClicked: root.createVerticalRequested()
         }
     }

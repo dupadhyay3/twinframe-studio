@@ -27,6 +27,8 @@ RowLayout {
         }
     }
 
+    readonly property bool isNarrow: width < Theme.size(600)
+
     function finish(): void {
         const text = name.text.trim();
         if (text !== "") {
@@ -40,12 +42,15 @@ RowLayout {
     spacing: 8
 
     Caption {
-        Layout.preferredWidth: Theme.size(184)
+        Layout.preferredWidth: root.isNarrow ? Theme.size(100) : Theme.size(184)
+        wrapMode: Text.WordWrap
         text: root.label
     }
 
     Choice {
-        Layout.preferredWidth: Theme.size(180)
+        Layout.fillWidth: true
+        Layout.minimumWidth: Theme.size(70)
+        Layout.maximumWidth: Theme.size(180)
         options: root.names.map(name => ({
                     label: name,
                     value: name
