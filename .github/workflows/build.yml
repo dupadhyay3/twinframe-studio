@@ -234,8 +234,8 @@ jobs:
               xvfb-run -a -s "-screen 0 1280x800x24" scripts/test-app.sh \
                 /usr/lib/twinframe-studio/bin/twinframe-studio build/bridge/test-dock.so'
 
-      # The runner with ARM shows the privacy questions of a new Windows on top of
-      # every window. A user has answered them before installing an app.
+      # The runner with ARM shows the privacy questions of a new Windows, and then the
+      # start menu, on top of every window. A user has answered them before installing an app.
       - name: Close the first questions of Windows
         if: runner.os == 'Windows' && runner.arch == 'ARM64'
         shell: powershell
@@ -245,6 +245,11 @@ jobs:
           Set-ItemProperty -Path $key -Name DisablePrivacyExperience -Value 1 -Type DWord
           Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost* `
             -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          # Windows opens the start menu after them. Its process comes back closed.
+          Start-Sleep 10
+          Get-Process StartMenuExperienceHost, SearchHost -ErrorAction SilentlyContinue |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+          (New-Object -ComObject WScript.Shell).SendKeys("{ESC}")
           Start-Sleep 3
           Get-Process | Where-Object MainWindowHandle -ne 0 |
             Format-Table Id, ProcessName, MainWindowTitle -AutoSize
