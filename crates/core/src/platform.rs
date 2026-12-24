@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
 
 use crate::Service;
 
@@ -82,7 +82,17 @@ pub struct StreamDetails {
     pub twitch_category: Option<Category>,
     pub kick_category: Option<Category>,
     /// Titles of single channels at Restream, by their number there.
+    #[serde(deserialize_with = "by_number")]
     pub restream_titles: BTreeMap<u64, String>,
+}
+
+/// JSON has only texts as keys. Inside an enum with a tag, as commands are, serde
+/// does not make numbers of them.
+fn by_number<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<u64, String>, D::Error> {
+    BTreeMap::<String, String>::deserialize(from)?
+        .into_iter()
+        .map(|(id, title)| Ok((id.parse().map_err(D::Error::custom)?, title)))
+        .collect()
 }
 
 impl StreamDetails {

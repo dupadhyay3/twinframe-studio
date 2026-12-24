@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- The title form saved nothing when a single Restream channel had its own title (ACC-06).
 - Request the Restream profile, stream-key and channel permissions during sign-in (ACC-01).
 
 ## [0.1.0] - 2026-12-24
