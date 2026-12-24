@@ -28,6 +28,10 @@ const MODULES: [&str; 7] = [
     "rtmp-services",
 ];
 
+/// How long slow computers get. With two processor cores and no graphics card,
+/// the sound runs a minute late, and outputs only stop when it is there.
+const PATIENCE: Duration = Duration::from_secs(150);
+
 /// Starts `libobs` with an empty folder for the test.
 pub fn start(name: &str) -> (Obs, Engine, PathBuf) {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
@@ -87,7 +91,7 @@ pub fn wait(engine: &mut Engine, time: Duration) -> Vec<(OutputId, OutputState)>
 pub fn wait_until_recorded(engine: &mut Engine, time: Duration) -> Vec<(OutputId, OutputState)> {
     let id = OutputId::Recording(Layout::Horizontal);
     let frames = (time.as_secs_f32() * 30.0) as u32;
-    let end = Instant::now() + Duration::from_secs(30);
+    let end = Instant::now() + PATIENCE;
     let mut states = Vec::new();
     while engine
         .output_status()
@@ -100,8 +104,7 @@ pub fn wait_until_recorded(engine: &mut Engine, time: Duration) -> Vec<(OutputId
 }
 
 pub fn wait_until_gone(engine: &mut Engine, which: impl Fn(OutputId) -> bool) {
-    // Slow computers first have to finish encoding.
-    let end = Instant::now() + Duration::from_secs(30);
+    let end = Instant::now() + PATIENCE;
     while engine.output_status().any(|status| which(status.id)) {
         assert!(Instant::now() < end, "outputs did not stop");
         wait(engine, Duration::from_millis(50));

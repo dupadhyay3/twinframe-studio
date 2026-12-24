@@ -64,9 +64,9 @@ cat > "$folder/preferences.json" << 'JSON'
     "address": "data:text/html,<body style='background:rgb(0,200,0)'>"}]}}
 JSON
 
-# The Macs of GitHub Actions draw without a graphics card, some of them less than
+# GitHub Actions has no graphics card for Mac and Linux, and some Macs draw less than
 # one frame a second at full size.
-if [[ $(uname -s) == Darwin ]]; then
+if [[ $(uname -s) != MINGW* ]]; then
   mkdir "$folder/profiles"
   cat > "$folder/profiles/Default.json" << 'JSON'
 {"format": 1, "data": {"fps": 30,
