@@ -157,3 +157,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The app no longer risks a crash when it closes, or a dock with a web page closes, while the page still starts. This was seen once on a Mac (PLG-10, UX-11).
 - The sound no longer falls further and further behind on a computer that is too slow to draw every frame, and recordings stop there without a long wait (ORI-08, LOW-02).
 - Web page sources also appear on Linux computers without a graphics card, such as virtual machines (SRC-05, PLT-06).
+- Streaming over WebRTC (WHIP) works on Ubuntu. Before, that part was missing in the package (OUT-07, PLT-06).

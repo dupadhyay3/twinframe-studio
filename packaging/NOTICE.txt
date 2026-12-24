@@ -20,4 +20,8 @@ This app contains:
 - FFmpeg, x264 and the other libraries of OBS Studio, under their own licences.
   https://github.com/obsproject/obs-deps
   The package for Ubuntu uses the Qt, FFmpeg and x264 of the system instead.
+- libdatachannel, under MPL-2.0, in the package for Ubuntu.
+  https://github.com/paullouisageneau/libdatachannel
+- Icons of platforms from Simple Icons, CC0. https://simpleicons.org
+  The names and logos belong to the platforms.
 - Rust packages, listed in RUST-PACKAGES.txt.

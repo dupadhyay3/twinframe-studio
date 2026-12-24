@@ -18,12 +18,13 @@ use serde_json::{Map, Value, json};
 use twinframe_core::{Collection, Layout, Rect, SceneId, Settings};
 use twinframe_engine::{Engine, OutputId, OutputState};
 
-const MODULES: [&str; 7] = [
+const MODULES: [&str; 8] = [
     "image-source",
     "obs-ffmpeg",
     "obs-filters",
     "obs-outputs",
     "obs-transitions",
+    "obs-webrtc",
     "obs-x264",
     "rtmp-services",
 ];

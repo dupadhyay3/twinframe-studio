@@ -51,6 +51,34 @@ PYTHON
   mv "$chromium.part" "$chromium"
 }
 
+# Ubuntu has no package of the library that obs-webrtc uses for WHIP. This is the
+# version of the OBS downloads for the other systems.
+build_webrtc() {
+  local commit=4e4f4892dccb2a57fe3a490d0c9d958de4244e74 source
+  source=$PWD/vendor/obs-studio/.deps/libdatachannel-source
+  webrtc=$PWD/vendor/obs-studio/.deps/libdatachannel-$commit
+  if [[ -d $webrtc ]]; then
+    return
+  fi
+  rm -rf "$source"
+  git init -q --object-format=sha1 "$source"
+  git -C "$source" fetch -q --depth 1 \
+    https://github.com/paullouisageneau/libdatachannel.git "$commit"
+  git -C "$source" checkout -q --detach FETCH_HEAD
+  git -C "$source" submodule update -q --init --recursive --depth 1
+  cmake -S "$source" -B "$source/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DNO_WEBSOCKET=ON \
+    -DNO_TESTS=ON -DNO_EXAMPLES=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DCMAKE_INSTALL_PREFIX="$webrtc.part" -DCMAKE_INSTALL_LIBDIR=lib
+  cmake --build "$source/build" --parallel
+  cmake --install "$source/build"
+  # A static library needs these, but the installed files do not look for them.
+  sed -i '1i find_package(Threads REQUIRED)\nfind_package(OpenSSL REQUIRED)' \
+    "$webrtc.part/lib/cmake/LibDataChannel/LibDataChannelConfig.cmake"
+  mv "$webrtc.part" "$webrtc"
+  rm -rf "$source"
+}
+
 args=(
   --preset "$preset"
   -B "$PWD/build/obs"
@@ -68,6 +96,8 @@ elif [[ $preset == ubuntu ]]; then
 fi
 
 if [[ $preset == ubuntu ]]; then
+  build_webrtc
+  args+=(-DENABLE_WEBRTC=ON -DLibDataChannel_ROOT="$webrtc")
   if [[ -n ${WITHOUT_BROWSER:-} ]]; then
     args+=(-DENABLE_BROWSER=OFF)
   else
