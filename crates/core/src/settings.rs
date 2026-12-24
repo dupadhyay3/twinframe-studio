@@ -201,6 +201,8 @@ pub struct Settings {
     pub separate_recording: bool,
     pub recording_quality: RecordingQuality,
     pub recording_codec: Codec,
+    /// Records the sound without any loss. Streams stay as they are.
+    pub lossless_audio: bool,
     /// Starts a new recording file after this time. Zero keeps one file (OUT-09).
     pub split_minutes: u32,
     /// How much later viewers see the stream (OUT-12).
@@ -223,6 +225,7 @@ impl Default for Settings {
             separate_recording: false,
             recording_quality: RecordingQuality::default(),
             recording_codec: Codec::default(),
+            lossless_audio: false,
             split_minutes: 0,
             delay_seconds: 0,
         }

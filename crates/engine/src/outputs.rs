@@ -17,6 +17,8 @@ const FILE_NAME: &str = "TwinFrame %CCYY-%MM-%DD %hh-%mm-%ss";
 const X264: &str = "obs_x264";
 const APPLE: &str = "com.apple.videotoolbox";
 const AAC: &str = "ffmpeg_aac";
+/// More players and video editors open it in an MP4 file than FLAC or PCM.
+const ALAC: &str = "ffmpeg_alac";
 /// Exists only where a virtual camera is installed.
 const CAMERA: &str = "virtualcam_output";
 
@@ -465,6 +467,8 @@ impl Outputs {
         let codec = if request.stream.as_ref().is_some_and(is_whip) {
             // Browsers play no AAC over WebRTC.
             Some("ffmpeg_opus")
+        } else if is_recording && settings.lossless_audio {
+            Some(ALAC)
         } else {
             is_recording.then_some(AAC)
         };

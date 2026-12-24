@@ -38,6 +38,21 @@ fn chapters(file: &Path) -> String {
     String::from_utf8(text).unwrap()
 }
 
+fn audio_codec(file: &Path) -> String {
+    let file = file.to_str().unwrap();
+    let wanted = [
+        "-select_streams",
+        "a:0",
+        "-show_entries",
+        "stream=codec_name",
+    ];
+    let (text, _) = run(
+        "ffprobe",
+        &[&["-v", "error"], &wanted[..], &[file]].concat(),
+    );
+    String::from_utf8(text).unwrap()
+}
+
 #[test]
 fn pauses_splits_and_marks_recordings() {
     let (core, mut engine, folder) = start("recording_controls");
@@ -69,6 +84,7 @@ fn pauses_splits_and_marks_recordings() {
 
     // Other pictures than those of the stream come from another encoder.
     settings.recording_quality = RecordingQuality::High;
+    settings.lossless_audio = true;
     let second = folder.join("second");
     let file = engine
         .start_recording(Horizontal, &settings, &second)
@@ -109,4 +125,5 @@ fn pauses_splits_and_marks_recordings() {
     assert!((6.0..10.5).contains(&all), "without the pause: {lengths:?}");
     assert!(lengths.iter().all(|&length| length > 1.0), "{lengths:?}");
     assert!(chapters(&file).contains("Boss fight"));
+    assert!(files.iter().all(|file| audio_codec(file).contains("alac")));
 }

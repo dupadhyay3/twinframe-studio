@@ -567,6 +567,15 @@ Sheet {
                         }
                     }
 
+                    Check {
+                        visible: root.shows(text + " alac audio quality editing recording")
+                        text: "Record the sound without loss, for editing: larger files"
+                        checked: root.draft.lossless_audio
+                        onToggled: root.change({
+                            lossless_audio: checked
+                        })
+                    }
+
                     Row2 {
                         label: "New recording file"
                         words: "split file size length minutes"

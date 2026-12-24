@@ -82,6 +82,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Menus on the right mouse button, for sources, scenes and previews (EDT-01, UI-04).
 - Copy a source into another scene or layout, shared or as a separate copy, and copy filters from one source to another (EDT-01, EDT-03).
 - Duplicate scenes, and change their order (SRC-01).
+- Recordings can keep the sound without any loss, for editing. Turn it on in the advanced settings (OUT-03, AUD-05).
 
 ### Changed
 

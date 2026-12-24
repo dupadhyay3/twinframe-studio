@@ -18,7 +18,8 @@ Restart the app afterwards. A plugin that makes the app close is turned off at t
 - Docks of plugins appear beside the main screen and in the **Docks** menu.
 - Plugins see both layouts as canvases of OBS. A plugin that does not know canvases works on the horizontal one.
 - Changes that a plugin makes to scenes, sources and filters are saved, and can be undone.
-- Not supported yet: extra canvases that a plugin wants to add, the slider for transitions by hand, own entries in the undo list, and copying sources through the plugin interface.
+- A plugin can add canvases of its own. The app does not save them with your scenes.
+- Not supported yet: the slider for transitions by hand, own entries in the undo list, and copying sources through the plugin interface.
 
 ## Tested
 

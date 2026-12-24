@@ -41,6 +41,7 @@ Two layouts are more work than one. On a computer with a weak graphics card, sta
 | Prepare a scene while viewers see another | **Studio Mode** |
 | Show chat beside the scenes | **Docks, Chat and Web Pages** |
 | Save the last minutes | Set **Replay length** in the advanced settings, then **Start replay** |
+| Keep the sound of recordings without any loss | **Settings, Advanced settings, Record the sound without loss** |
 | Appear in video calls (Windows) | Start the camera under **Streams and recordings** and choose "OBS Virtual Camera" in the other program |
 | Use a Stream Deck or phone app made for OBS | **Tools, WebSocket Server Settings** |
 | Run Lua or Python scripts | **Tools, Scripts** |
