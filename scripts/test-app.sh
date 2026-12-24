@@ -64,6 +64,16 @@ cat > "$folder/preferences.json" << 'JSON'
     "address": "data:text/html,<body style='background:rgb(0,200,0)'>"}]}}
 JSON
 
+# The Macs of GitHub Actions draw without a graphics card, some of them less than
+# one frame a second at full size.
+if [[ $(uname -s) == Darwin ]]; then
+  mkdir "$folder/profiles"
+  cat > "$folder/profiles/Default.json" << 'JSON'
+{"format": 1, "data": {"fps": 30,
+  "horizontal": {"quality": 480}, "vertical": {"quality": 480}}}
+JSON
+fi
+
 # A build for Linux can be without Chromium.
 has_pages=yes
 if [[ $(uname -s) == Linux && ! -f $(dirname "$app")/../lib/obs-modules/core/obs-browser.so ]]; then

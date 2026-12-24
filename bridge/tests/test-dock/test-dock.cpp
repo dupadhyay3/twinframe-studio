@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstring>
 #include <thread>
+#include <utility>
 
 OBS_DECLARE_MODULE()
 
@@ -80,8 +81,7 @@ void destroy(void *data)
 bool start(void *data)
 {
 	auto *camera = static_cast<Camera *>(data);
-	return obs_output_can_begin_data_capture(camera->output, 0) &&
-	       obs_output_begin_data_capture(camera->output, 0);
+	return obs_output_can_begin_data_capture(camera->output, 0) && obs_output_begin_data_capture(camera->output, 0);
 }
 
 void stop(void *data, uint64_t)
@@ -195,7 +195,9 @@ void registerSources()
 	}
 	// A type that the app does not know.
 	info.id = "test_dock_picture";
-	info.get_name = [](void *) { return "Picture of the test plugin"; };
+	info.get_name = [](void *) {
+		return "Picture of the test plugin";
+	};
 	obs_register_source(&info);
 }
 
@@ -266,7 +268,6 @@ void onEvent(obs_frontend_event event, void *)
 		}
 		config_set_string(obs_frontend_get_profile_config(), "TestDock", "MadeFor", "the start");
 		obs_frontend_start_virtualcam();
-		obs_frontend_take_screenshot();
 		addCanvases();
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED) {
 		blog(LOG_INFO, "[test-dock] camera started");
@@ -281,6 +282,11 @@ void onEvent(obs_frontend_event event, void *)
 		}
 	} else if (event == OBS_FRONTEND_EVENT_TRANSITION_STOPPED) {
 		blog(LOG_INFO, "[test-dock] the scene has appeared");
+		// Before, the first scene still fades in.
+		static bool hasPicture = false;
+		if (!std::exchange(hasPicture, true)) {
+			obs_frontend_take_screenshot();
+		}
 	} else if (event == OBS_FRONTEND_EVENT_SCREENSHOT_TAKEN) {
 		char *file = obs_frontend_get_last_screenshot();
 		blog(LOG_INFO, "[test-dock] screenshot: %s", file);
@@ -301,7 +307,8 @@ void onEvent(obs_frontend_event event, void *)
 		char *name = obs_frontend_get_current_scene_collection();
 		blog(LOG_INFO, "[test-dock] collection event %d: %s", int(event), name);
 		bfree(name);
-	} else if (event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVING || event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED) {
+	} else if (event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVING ||
+		   event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED) {
 		char *file = obs_frontend_get_last_replay();
 		blog(LOG_INFO, "[test-dock] replay event %d: %s", int(event), file ? file : "none");
 		bfree(file);

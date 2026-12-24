@@ -114,6 +114,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: `plan.md` shows what GitHub Actions has tested up to phase Z.
 - Development: the test of the built app gives its web page and the change of scenes more time on slow computers.
 - Development: the test of the built app closes it several times soon after the start, as often as a run of GitHub Actions asks, and GitHub Actions shows the crash reports of macOS.
+- Development: the automatic test on Macs records at 480p, because some of the Macs of GitHub Actions draw less than one frame a second at full size, and the test plugin takes its screenshot after the first scene has appeared (TEC-05).
 
 ### Fixed
 
