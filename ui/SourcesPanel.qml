@@ -74,7 +74,7 @@ Section {
                 Layout.fillWidth: true
                 visible: Backend.layout === "vertical" && !Backend.horizontalEmpty
                 text: "Copy from horizontal"
-                help: "Stacks the horizontal sources from top to bottom"
+                help: "Stacks the horizontal sources and fills the frame"
                 onClicked: Backend.run("createVertical", {
                     replace: false
                 })

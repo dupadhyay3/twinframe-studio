@@ -14,10 +14,10 @@ use obs::{CpuMeter, Display, Gpu, KeepAwake, Kind, Obs, Outline, Properties, Zoo
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, CopiedItem, Crop, Destination, Filter, FilterId, FrameWatch, Grab,
-    History, Item, ItemBox, ItemId, Layout, ModelError, Place, Point, Preferences, Rect, Scene,
-    SceneId, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored, Transition, Unplaced,
-    WebPage, backup, import_obs, import_obs_profile, is_newer, load, load_and_back_up, load_backup,
-    named_file, picture_rect, save,
+    History, Item, ItemBox, ItemId, Layout, ModelError, Place, Point, Preferences, Rect, Role,
+    Scene, SceneId, Seen, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored,
+    Transition, Unplaced, WebPage, backup, crop_to_fill, fills, import_obs, import_obs_profile,
+    is_newer, load, load_and_back_up, load_backup, named_file, picture_rect, save,
 };
 use twinframe_engine::{
     Engine, OutputError, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
@@ -106,6 +106,8 @@ pub struct App {
     drag: Option<Drag>,
     /// Imported items that wait until their source has a picture.
     unplaced: Vec<Unplaced>,
+    /// New items in the vertical layout that wait for the same.
+    unfilled: Vec<(SceneId, ItemId)>,
     settings_checked: Instant,
     pub levels: Levels,
     pub choices: Vec<SourceChoice>,
@@ -328,6 +330,7 @@ impl App {
             zooms: [Zoom::default(); 2],
             drag: None,
             unplaced: Vec::new(),
+            unfilled: Vec::new(),
             settings_checked: Instant::now(),
             levels: Levels::default(),
             message: None,
@@ -486,7 +489,15 @@ impl App {
                 Some(item) => self.edit(None, |model| model.remove_item(scene, item)),
                 None => Ok(()),
             },
-            Command::Link { item } => self.edit(None, |model| model.link(scene, item).map(|_| ())),
+            Command::Link { item } => {
+                let mut linked = None;
+                self.edit(None, |model| {
+                    linked = Some(model.link(scene, item)?);
+                    Ok(())
+                })?;
+                self.fill_later(scene, linked);
+                Ok(())
+            }
             Command::Unlink { item } => {
                 let id = self.model.item(scene, item).map_err(text)?.1.source;
                 let has_audio = self.engine.source(id).is_some_and(obs::Source::has_audio);
@@ -720,8 +731,7 @@ impl App {
             }
             Command::StartStream { destination } => self.start_stream(destination),
             Command::StopStream { destination } => {
-                self.accounts.stop_preparing(Some(destination));
-                self.engine.stop(OutputId::Stream(destination));
+                self.stop_stream(destination);
                 Ok(())
             }
             Command::StartRecording => self.start_recording(),
@@ -1250,15 +1260,17 @@ impl App {
     fn add_source(&mut self, kind: &str, label: &str, link: bool) -> Outcome {
         let kind = self.known_kind(kind)?;
         let (scene, layout) = (self.model.current().id, self.editing);
-        let mut added = None;
+        let (mut added, mut linked) = (None, None);
         self.edit(None, |model| {
             let item = model.add_source(scene, layout, label, &kind, Map::new())?;
             if link {
-                model.link(scene, item)?;
+                linked = Some(model.link(scene, item)?);
             }
             added = Some(item);
             Ok(())
         })?;
+        self.fill_later(scene, added);
+        self.fill_later(scene, linked);
         self.select(added);
         Ok(())
     }
@@ -1306,26 +1318,63 @@ impl App {
         Ok(())
     }
 
+    /// Lets a new item in the vertical layout fill it, once its size is known.
+    fn fill_later(&mut self, scene: SceneId, item: Option<ItemId>) {
+        self.unfilled.extend(item.map(|item| (scene, item)));
+    }
+
+    /// Cuts the sides of new items that have the shape of the horizontal layout,
+    /// such as a camera, so that they fill the vertical one. Those that the user
+    /// changed meanwhile stay as they are.
+    fn fill_new(&mut self) {
+        let mut filled = false;
+        let (engine, model) = (&self.engine, &mut self.model);
+        self.unfilled.retain(|&(scene, id)| {
+            let Ok((Layout::Vertical, item)) = model.item(scene, id) else {
+                return false;
+            };
+            if item.rect != Rect::full(Layout::Vertical) || item.crop != Crop::default() {
+                return false;
+            }
+            let size = engine.source(item.source).map_or((0, 0), obs::Source::size);
+            if size.0 == 0 || size.1 == 0 {
+                return true;
+            }
+            if fills(Layout::Horizontal, size) {
+                let place = Place {
+                    crop: crop_to_fill(size, item.crop, item.rect),
+                    ..item.place()
+                };
+                filled |= model.set_place_locked(scene, id, &place).is_ok();
+            }
+            false
+        });
+        if filled {
+            self.model_changed();
+        }
+    }
+
     fn create_vertical(&mut self, replace: bool) -> Outcome {
         let scene = self.model.current().id;
         let engine = &self.engine;
-        let full = Rect::full(Layout::Horizontal);
-        let is_background = |item: &Item, source: &twinframe_core::Source| {
-            let still = ["image_source", "slideshow", "color_source"]
-                .iter()
-                .any(|kind| source.kind.starts_with(kind));
-            let size = picture_size(engine, item, source, Layout::Horizontal);
-            let picture = picture_rect(item.rect, size, item.crop);
-            still && picture.width >= full.width * 0.95 && picture.height >= full.height * 0.95
-        };
-        let is_camera = |source: &twinframe_core::Source| {
-            ["dshow", "v4l2", "avcapture"]
-                .iter()
-                .any(|kind| source.kind.contains(kind))
+        let look = |item: &Item, source: &twinframe_core::Source| {
+            let is = |kinds: &[&str]| kinds.iter().any(|kind| source.kind.contains(kind));
+            Seen {
+                sizes: Layout::ALL.map(|layout| picture_size(engine, item, source, layout)),
+                role: if is(&["image_source", "slideshow", "color_source"]) {
+                    Role::Still
+                } else if is(&["dshow", "v4l2", "avcapture"]) {
+                    Role::Camera
+                } else if is(&["browser_source"]) {
+                    Role::Page
+                } else {
+                    Role::Other
+                },
+            }
         };
         let mut changed = self.model.clone();
         changed
-            .create_vertical(scene, replace, is_background, is_camera)
+            .create_vertical(scene, replace, look)
             .map_err(text)?;
         self.edit(None, |model| {
             *model = changed;
@@ -1714,6 +1763,11 @@ impl App {
             .map_err(text)
     }
 
+    fn stop_stream(&mut self, destination: u64) {
+        self.accounts.stop_preparing(Some(destination));
+        self.engine.stop(OutputId::Stream(destination));
+    }
+
     fn start_recording(&mut self) -> Outcome {
         self.start_layouts(OutputId::Recording, Self::record)
     }
@@ -1860,13 +1914,17 @@ impl App {
             destination.custom_server = destination.custom_server.trim().into();
         }
         settings.validate().map_err(text)?;
-        let removed = self
+        let removed: Vec<_> = self
             .settings
             .destinations
             .iter()
-            .filter(|old| settings.destinations.iter().all(|new| new.id != old.id));
+            .map(|old| old.id)
+            .filter(|&old| settings.destinations.iter().all(|new| new.id != old))
+            .collect();
         for destination in removed {
-            keys::save(destination.id, "")?;
+            keys::save(destination, "")?;
+            // Nothing on the screen would belong to its stream any more.
+            self.stop_stream(destination);
         }
         for (id, key) in keys {
             if settings.destinations.iter().any(|d| d.id == *id) {
@@ -2147,6 +2205,7 @@ impl App {
         self.deselect();
         self.drag = None;
         self.unplaced.clear();
+        self.unfilled.clear();
         self.history = History::default();
         self.last_edit = None;
         // IDs repeat between collections, so nothing may be taken over.
@@ -2271,11 +2330,14 @@ impl App {
         if let Some(test) = &mut self.benchmark {
             test.tick(&mut self.engine);
         }
+        let was_running = self.engine.any_running();
         let changed = self.engine.poll();
         self.state_changed |= !changed.is_empty();
-        let stopped = changed
-            .iter()
-            .any(|status| matches!(status.state, OutputState::Stopped(_)));
+        // A stream that never had a connection can leave later than it stopped.
+        let stopped = was_running && !self.engine.any_running()
+            || changed
+                .iter()
+                .any(|status| matches!(status.state, OutputState::Stopped(_)));
         for status in changed {
             let name = self.output_name(status.id);
             if let (OutputId::Stream(id), OutputState::Stopped(None)) = (status.id, &status.state) {
@@ -2318,6 +2380,9 @@ impl App {
         }
         if !self.unplaced.is_empty() {
             self.place_imported();
+        }
+        if !self.unfilled.is_empty() {
+            self.fill_new();
         }
         self.keep_outside_changes();
         if self.settings_checked.elapsed() >= SETTINGS_CHECK {
