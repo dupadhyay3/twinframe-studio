@@ -136,7 +136,7 @@ The first version. It is an early one: few people have used it on their own comp
 - Downloads are installers for each system, without a ZIP file around them. The ZIP for Windows is gone (PLT-07).
 - Development: the Windows ARM build reads the OBS headers without C11 atomics, which one of them uses there without including their header (PLT-04).
 - Development: `docs/platforms.md` explains how to register the app at the platforms, and a stand-in for them makes it possible to test without accounts (ACC-01).
-- Development: the test on Windows for ARM closes the first questions and the start menu of Windows, which covered the app (PLT-04).
+- Development: the test on Windows for ARM closes the first questions and the start menu of Windows, which covered the app, and takes its picture in time (PLT-04).
 
 ### Fixed
 
