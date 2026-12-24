@@ -8,8 +8,8 @@ The next things to build after the first version, in the order of the list from 
 | 2 | Sign in to platforms | ACC-01 to ACC-04 | Built, waits for registered apps |
 | 3 | Scheduled live streams | ACC-05 | Built, waits for registered apps |
 | 4 | One form for all platforms | ACC-06, ACC-07 | Built, waits for registered apps |
-| 5 | Installers to download | PLT-07 | Open |
-| 6 | Systems | PLT-01, PLT-02, PLT-04, PLT-06 | Open |
+| 5 | Installers to download | PLT-07 | Done |
+| 6 | Systems | PLT-01, PLT-02, PLT-04, PLT-06 | Done |
 
 ## 1. One audio setup
 
