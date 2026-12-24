@@ -86,6 +86,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A package for Ubuntu 26.04, tested automatically like those for Windows and macOS (PLT-06).
 - Screens and windows on Wayland desktops, the standard on Ubuntu, with **Screen or window** (SRC-02, PLT-06).
 - An installer for Windows 11 on ARM. It has no scripts and no VST effects, because OBS has none there (PLT-04).
+- One audio setup: choose the microphone and the sound of the computer once, in the first setup or under **Audio**. Horizontal, vertical and both use it, and the app warns when viewers would hear the same sound twice (AUD-10).
 
 ### Changed
 

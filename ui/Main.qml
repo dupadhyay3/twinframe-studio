@@ -54,7 +54,7 @@ Rectangle {
         left.SplitView.preferredWidth = Math.min(most, chosen.left || Theme.size(isNarrow ? 200 : 240));
         inspector.SplitView.preferredWidth = Math.min(most, chosen.right || Theme.size(isNarrow ? 260 : 300));
         scenes.SplitView.preferredHeight = Math.min(root.height * 0.6, chosen.scenes || root.height * 0.34);
-        mixer.SplitView.preferredHeight = Math.min(root.height * 0.5, chosen.mixer || Math.min(Theme.size(220), Theme.size(48 + 40 * Math.max(2, Backend.mixer.length))));
+        mixer.SplitView.preferredHeight = Math.min(root.height * 0.5, chosen.mixer || Math.min(Theme.size(220), Theme.size(48 + 40 * Math.max(2, Backend.mixer.length + (Backend.mixer.some(sound => sound.sameAs !== null) ? 1 : 0)))));
     }
 
     function keepSizes(isResizing: bool): void {

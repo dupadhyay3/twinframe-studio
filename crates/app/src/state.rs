@@ -319,13 +319,19 @@ impl App {
                 }
             }
         }
-        ids.into_iter()
-            .filter(|&id| self.engine.source(id).is_some_and(obs::Source::has_audio))
-            .map(|id| {
+        ids.retain(|&id| self.engine.source(id).is_some_and(obs::Source::has_audio));
+        ids.iter()
+            .enumerate()
+            .map(|(index, &id)| {
                 let source = &model.sources()[&id];
+                let twin = ids[..index].iter().map(|id| &model.sources()[id]).find(|other| {
+                    !source.muted && !other.muted && source.is_same_input(other)
+                });
                 json!({
                     "source": id,
                     "name": source.name,
+                    "kind": source.kind,
+                    "sameAs": twin.map(|other| &other.name),
                     "volume": source.volume,
                     "muted": source.muted,
                     "talkKey": source.hotkeys.get(&SoundAction::PushToTalk).map(ToString::to_string),

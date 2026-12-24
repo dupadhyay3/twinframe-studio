@@ -4,7 +4,7 @@ The next things to build after the first version, in the order of the list from 
 
 | # | Improvement | IDs | Status |
 |---|---|---|---|
-| 1 | One audio setup | AUD-10 | Open |
+| 1 | One audio setup | AUD-10 | Done |
 | 2 | Sign in to platforms | ACC-01 to ACC-04 | Open |
 | 3 | Scheduled live streams | ACC-05 | Open |
 | 4 | One form for all platforms | ACC-06, ACC-07 | Open |
@@ -14,6 +14,11 @@ The next things to build after the first version, in the order of the list from 
 ## 1. One audio setup
 
 The same sounds, set up once, whether the stream is horizontal, vertical or both.
+
+- The first setup asks for the microphone and the sound of the computer. Later they are under **Audio**.
+- A test records in all three modes and compares the sound.
+- The app warns when a scene has the same microphone a second time, and offers to mute one.
+- A camera that gets separate settings in the two layouts keeps its sound only once.
 
 ## 2. Sign in to platforms
 

@@ -485,7 +485,16 @@ impl App {
             },
             Command::Link { item } => self.edit(None, |model| model.link(scene, item).map(|_| ())),
             Command::Unlink { item } => {
-                self.edit(None, |model| model.unlink(scene, item).map(|_| ()))?;
+                let id = self.model.item(scene, item).map_err(text)?.1.source;
+                let has_audio = self.engine.source(id).is_some_and(obs::Source::has_audio);
+                self.edit(None, |model| {
+                    let copy = model.unlink(scene, item)?;
+                    // Both layouts share the sound, so it would be heard twice.
+                    if has_audio {
+                        model.set_muted(copy, true)?;
+                    }
+                    Ok(())
+                })?;
                 self.select(Some(item));
                 Ok(())
             }

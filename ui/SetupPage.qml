@@ -76,8 +76,14 @@ Sheet {
         Caption {
             visible: root.step === 2
             Layout.fillWidth: true
-            text: "In the main window, press + next to Sources to add your screen or camera, and + next to Audio to add your microphone.\n\nDrag a source in the preview to move it, or drag a corner to resize it."
+            text: "In the main window, press + next to Sources to add your screen or camera. Drag a source in the preview to move it, or drag a corner to resize it."
             wrapMode: Text.WordWrap
+        }
+
+        SetupSound {
+            active: root.step === 2
+            visible: active
+            Layout.fillWidth: true
         }
 
         TextButton {
