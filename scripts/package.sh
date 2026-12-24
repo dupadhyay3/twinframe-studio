@@ -68,6 +68,8 @@ package_for_ubuntu() {
     qtquick-shapes qtquick-templates qtquick-window; do
     depends+=", qml6-module-$file"
   done
+  # To check the other end of secure connections.
+  depends+=", ca-certificates"
   cat > "$stage/DEBIAN/control" << CONTROL
 Package: twinframe-studio
 Version: $version

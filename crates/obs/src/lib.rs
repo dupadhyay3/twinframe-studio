@@ -18,7 +18,7 @@ mod stats;
 mod video;
 
 pub use canvas::{Canvas, Show};
-pub use computer::{KeepAwake, free_disk_space};
+pub use computer::{KeepAwake, free_disk_space, has_graphics_card};
 pub use context::{Obs, StartupError, Version};
 pub use data::Data;
 pub use display::{Display, NativeWindow, Outline, Viewport, Zoom, fit};
