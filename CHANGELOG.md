@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+
+- Request the Restream profile, stream-key and channel permissions during sign-in (ACC-01).
+
 ## [0.1.0] - 2026-12-24
 
 The first version. It is an early one: few people have used it on their own computers.

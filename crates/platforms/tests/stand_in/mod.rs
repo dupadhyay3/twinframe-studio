@@ -229,6 +229,12 @@ impl State {
             | "id.kick.com/oauth/authorize"
             | "api.restream.io/login" => {
                 assert_eq!(query["response_type"], "code");
+                if path == "api.restream.io/login" {
+                    assert_eq!(
+                        query["scope"],
+                        "profile.read stream.read channel.read channel.write"
+                    );
+                }
                 let text = |name: &str| query[name].as_str().unwrap().to_owned();
                 return (
                     302,

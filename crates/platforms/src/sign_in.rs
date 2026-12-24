@@ -29,6 +29,7 @@ pub const REDIRECT: &str = "http://localhost:47813/callback";
 const PORT: u16 = 47813;
 const LONGEST: Duration = Duration::from_secs(10 * 60);
 const TWITCH_SCOPES: &str = "channel:read:stream_key channel:manage:broadcast";
+const RESTREAM_SCOPES: &str = "profile.read stream.read channel.read channel.write";
 
 /// Signs in. `show` gets what the user has to open, and `keep` saves the account
 /// now and each time its token changes.
@@ -184,8 +185,7 @@ fn with_page(
             "user:read channel:read channel:write streamkey:read",
             "",
         ),
-        // The scopes are those of the registered app.
-        Platform::Restream => ("https://api.restream.io/login", "", ""),
+        Platform::Restream => ("https://api.restream.io/login", RESTREAM_SCOPES, ""),
         Platform::Twitch => unreachable!("Twitch uses a code"),
     };
     let mut address = format!(
