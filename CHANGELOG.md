@@ -6,18 +6,6 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-### Changed
-
-- "Copy from horizontal" and "Start again from horizontal" now fill the whole vertical layout: large pictures lose their sides instead of leaving empty bars, and small ones such as a title stay whole. Change the cut under "Cut off" (ORI-06).
-- A new source with the shape of the horizontal layout, such as a camera, also fills the vertical layout (ORI-06).
-
-### Fixed
-
-- Buttons that ask first now do what they say. "End stream", "Replace" and "Delete" closed the question, but nothing happened (UI-05, EDT-08).
-- "End stream" ends a stream at once that is still connecting. Before, the button stayed, and the stream could go live after you ended it (ORI-10, ORI-11).
-- A stream also ends when its connection does not take the last pictures, and when you remove its channel in Settings (ORI-10).
-- Closing the app while a stream connects no longer crashes it.
-
 ## [0.1.0] - 2026-12-24
 
 The first version. It is an early one: few people have used it on their own computers.
@@ -114,6 +102,8 @@ The first version. It is an early one: few people have used it on their own comp
 ### Changed
 
 - Planned priorities now agree across the documents: scripting is P1 (UX-09, PLG-12), and WebSocket control (UX-08, PLG-11), multiple canvases (SRC-13) and streaming to several services (OUT-08) are P0.
+- "Copy from horizontal" and "Start again from horizontal" now fill the whole vertical layout: large pictures lose their sides instead of leaving empty bars, and small ones such as a title stay whole. Change the cut under "Cut off" (ORI-06).
+- A new source with the shape of the horizontal layout, such as a camera, also fills the vertical layout (ORI-06).
 - Development: scripts fetch the pinned OBS Studio 33.0.3 source and build `libobs` and its modules (TEC-02, PLG-08).
 - Development: Rust can start and stop `libobs` through generated bindings and a safe wrapper (TEC-01, TEC-02, TEC-04).
 - Development: Windows and macOS builds, lint and tests run automatically on every push (PLT-01, PLT-02).
@@ -152,6 +142,10 @@ The first version. It is an early one: few people have used it on their own comp
 
 ### Fixed
 
+- Buttons that ask first now do what they say. "End stream", "Replace" and "Delete" closed the question, but nothing happened (UI-05, EDT-08).
+- "End stream" ends a stream at once that is still connecting. Before, the button stayed, and the stream could go live after you ended it (ORI-10, ORI-11).
+- A stream also ends when its connection does not take the last pictures, and when you remove its channel in Settings (ORI-10).
+- Closing the app while a stream connects no longer crashes it.
 - Choosing another change between scenes no longer turns the picture black for viewers until the next scene change (VID-03).
 - The settings button beside the change between scenes only appears when there are settings (UI-01).
 - The window is no longer blank on Windows computers where Direct3D fails (UI-01).
