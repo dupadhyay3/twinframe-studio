@@ -64,6 +64,12 @@ cat > "$folder/preferences.json" << 'JSON'
     "address": "data:text/html,<body style='background:rgb(0,200,0)'>"}]}}
 JSON
 
+# A build for Linux can be without Chromium.
+has_pages=yes
+if [[ $(uname -s) == Linux && ! -f $(dirname "$app")/../lib/obs-modules/core/obs-browser.so ]]; then
+  has_pages=
+fi
+
 ffmpeg=${FFMPEG:-ffmpeg}
 picture=$folder/window.png
 take_picture() {
@@ -99,7 +105,7 @@ watch_window() {
   for _ in {1..5}; do
     take_picture
     if (($(count 255 0 0) >= 3000)) &&
-      [[ $(uname -s) == Linux || $(count 0 200 0) -ge 1000 ]]; then
+      [[ -z $has_pages || $(count 0 200 0) -ge 1000 ]]; then
       return
     fi
     sleep 2
@@ -162,7 +168,7 @@ if ((buttons < 300 || preview < 3000)); then
   exit 1
 fi
 
-if [[ $(uname -s) != Linux ]] && ((page < 1000)); then
+if [[ -n $has_pages ]] && ((page < 1000)); then
   echo "error: the web page in the dock is not drawn" >&2
   exit 1
 fi

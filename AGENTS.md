@@ -19,7 +19,7 @@ If they disagree, `requirements.md` wins. Report the conflict.
 
 ## Current state
 
-The app runs on Linux: main window, both layouts, recording and streaming. GitHub Actions builds, installs and starts it on Windows and macOS, and checks the window and a recording of both layouts, but those computers have no graphics card, and no person has tried it there. So no milestone in `plan.md` is complete: their exit tests need real computers. The phase table in `plan.md` shows the order of work. Update this section when a phase or milestone is completed.
+The app runs on Linux: main window, both layouts, recording and streaming. GitHub Actions builds, installs and starts it on Windows, macOS and Ubuntu, and checks the window and a recording of both layouts, but those computers have no graphics card, and no person has tried it there. So no milestone in `plan.md` is complete: their exit tests need real computers. The phase table in `plan.md` shows the order of work. Update this section when a phase or milestone is completed.
 
 ## Code layout (planned)
 
@@ -41,7 +41,7 @@ The app runs on Linux: main window, both layouts, recording and streaming. GitHu
 - Use the Qt version that matches the pinned OBS release.
 - Pick one task from the current milestone in `plan.md`. Say what you will change before you change it.
 - Write tests along with the code.
-- Make every feature work on both Windows and macOS, or state which one is missing.
+- Make every feature work on Windows, macOS and Ubuntu, or state which one is missing.
 
 ## Build instructions
 
@@ -53,18 +53,18 @@ The app runs on Linux: main window, both layouts, recording and streaming. GitHu
 Working steps, from the repository root (Git Bash on Windows):
 
 1. `scripts/fetch-obs.sh`: fetches OBS Studio 33.0.3 into `vendor/obs-studio` and checks the commit. It is not a submodule because this repository uses SHA-256 objects and OBS uses SHA-1.
-2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window. `obs-browser` downloads Chromium on Windows and macOS and is left out on Linux. Scripts need Python 3.8 to 3.10 on Windows (to 3.11 on macOS) with its headers; if CMake does not find it, set `Python_ROOT_DIR`.
+2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window. `obs-browser` downloads Chromium; on Linux, `WITHOUT_BROWSER=1` leaves it out. Scripts need Python 3.8 to 3.10 on Windows (to 3.11 on macOS) with its headers; if CMake does not find it, set `Python_ROOT_DIR`.
 3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. The engine test needs the FFmpeg command line tools and runs on Linux only. On Linux without a display, use `xvfb-run -a cargo test`.
 4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`).
-5. `scripts/package.sh`: makes the installer and ZIP on Windows (needs NSIS and 7-Zip) and the disk image on macOS, in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. To release, set the version in `Cargo.toml`, date the changelog and push a tag such as `v0.2.0`: this makes a draft release on GitHub, which the owner checks and publishes.
+5. `scripts/package.sh`: makes the installer and ZIP on Windows (needs NSIS and 7-Zip) the disk image on macOS, and the `.deb` on Ubuntu (needs `patchelf`), in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. To release, set the version in `Cargo.toml`, date the changelog and push a tag such as `v0.2.0`: this makes a draft release on GitHub, which the owner checks and publishes.
 6. `clang-format -i` for `bridge/`, `qmlformat -i` and `qmllint` for `ui/`.
 
-The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Linux is only for quick development checks. It needs the Ubuntu 26.04 packages listed in `vendor/obs-studio/.github/scripts/utils.zsh/setup_ubuntu`.
+The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Ubuntu 26.04 needs the packages listed in `.github/workflows/build.yml`, and uses its own Qt, so leave `QT_DIR` out there.
 
 ## Run instructions
 
 - `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, `--safe-mode` to load no installed plugins, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
-- `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, that a Lua script runs, the picture and the scene switch in the files, and that the app notices a crash. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows and macOS.
+- `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, that a Lua script runs, the picture and the scene switch in the files, and that the app notices a crash. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows, macOS and a clean Ubuntu.
 - `ui/Backend.qml`, `crates/app/src/command.rs` and `crates/app/src/state.rs` describe the same messages between QML and Rust. Change them together.
 - Qt draws the interface in software (decision 35). With Direct3D the window stayed blank, and with OpenGL Qt crashes, because `libobs` changes its context.
 - Run the app after every change that affects behaviour, and check the log for errors.
@@ -156,6 +156,6 @@ Measure before and after any change to capture, rendering, encoding or startup. 
 ## Definition of done
 
 - The requirement is met and tested.
-- Lint, build, tests and a run check pass on Windows and macOS, or the gap is stated.
+- Lint, build, tests and a run check pass on Windows, macOS and Ubuntu, or the gap is stated.
 - `CHANGELOG.md` is updated and the work is committed.
 - Documents are updated if behaviour or commands changed.

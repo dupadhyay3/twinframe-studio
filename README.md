@@ -4,9 +4,9 @@
 
 > **Made by a streamer, for streamers.**
 
-An open-source streaming and recording app for Windows and macOS. One scene, two layouts: stream horizontal, vertical or both at once.
+An open-source streaming and recording app for Windows, macOS and Ubuntu. One scene, two layouts: stream horizontal, vertical or both at once.
 
-**Status: early development.** Automatic builds for Windows and macOS start and record, but nobody has tried them on a real computer yet, so there is no release. To try one, sign in to GitHub, open the newest successful run under [Actions](https://github.com/dupadhyay3/twinframe-studio/actions) and download the package at the bottom of the page. The files are not signed, so Windows and macOS warn before the first start. The [user guide](docs/guide.md) shows how to start, and [CHANGELOG.md](CHANGELOG.md) lists what exists.
+**Status: early development.** Automatic builds for Windows, macOS and Ubuntu start and record, but nobody has tried them on a real computer yet, so there is no release. To try one, sign in to GitHub, open the newest successful run under [Actions](https://github.com/dupadhyay3/twinframe-studio/actions) and download the package at the bottom of the page. The files are not signed, so Windows and macOS warn before the first start. The [user guide](docs/guide.md) shows how to start, and [CHANGELOG.md](CHANGELOG.md) lists what exists.
 
 ![The main window with both layouts of a scene](docs/window.png)
 
@@ -25,6 +25,7 @@ An open-source streaming and recording app for Windows and macOS. One scene, two
 |---|---|
 | Windows | 10 (22H2) and 11, x64 |
 | macOS | 26 and later, Apple Silicon |
+| Ubuntu | 26.04 and later, x64 |
 
 ## Built with
 

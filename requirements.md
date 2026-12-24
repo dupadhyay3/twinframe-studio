@@ -36,6 +36,7 @@ A pure-Rust engine is not planned: OBS plugins are compiled against `libobs`, so
 | PLT-03 | macOS 26 on the Intel Macs it supports | P2 |
 | PLT-04 | Windows on ARM64 | P2 |
 | PLT-05 | Signed installers; macOS notarisation and permission prompts | P0 |
+| PLT-06 | Ubuntu 26.04 and later, x64, as a `.deb` package | P1 |
 
 Notes: Microsoft ended standard Windows 10 support in October 2025, so keep it in the test matrix deliberately. macOS 26 still runs on some Intel Macs; decide whether PLT-03 is wanted.
 
@@ -307,7 +308,7 @@ Two 1080p60 streams are not a requirement on this machine.
 
 ## 11. Out of scope for now
 
-Linux, mobile apps and cloud services.
+Mobile apps and cloud services. Linux systems other than PLT-06.
 
 ## 12. Open decisions
 

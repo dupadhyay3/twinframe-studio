@@ -19,4 +19,5 @@ This app contains:
   See CHROMIUM-LICENSE.txt and CHROMIUM-CREDITS.html, if they are here.
 - FFmpeg, x264 and the other libraries of OBS Studio, under their own licences.
   https://github.com/obsproject/obs-deps
+  The package for Ubuntu uses the Qt, FFmpeg and x264 of the system instead.
 - Rust packages, listed in RUST-PACKAGES.txt.

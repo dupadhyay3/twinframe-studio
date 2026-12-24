@@ -10,6 +10,7 @@ Use the installer of the plugin, or unpack it into the plugin folder. **Settings
 |---|---|
 | Windows | `C:\ProgramData\obs-studio\plugins`, and the plugins inside an installed OBS Studio |
 | macOS | `~/Library/Application Support/obs-studio/plugins` |
+| Ubuntu | `~/.config/obs-studio/plugins` |
 
 Restart the app afterwards. A plugin that makes the app close is turned off at the next start.
 
