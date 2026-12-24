@@ -112,11 +112,13 @@ count() { # FILE
       NR % 3 == 0 { buttons += is(108, 99, 255); red += is(255, 0, 0); page += is(0, 200, 0) }
       END { print buttons + 0, red + 0, page + 0 }'
 }
-# Several pictures, because a computer without a graphics card draws the window
-# late, above all a web page. They are looked at later: that takes longer.
+# Pictures until the app has closed, because a computer without a graphics card
+# draws the window late, above all a web page. They are looked at later: that
+# takes longer.
 watch_window() {
   sleep 7
-  for number in {1..6}; do
+  for number in {01..20}; do
+    [[ ! -e $folder/closed ]] || break
     take_picture "$folder/window-$number.png"
     sleep 1
   done
@@ -141,6 +143,8 @@ wakers=$!
   fi
   exit 1
 }
+
+touch "$folder/closed"
 
 # OBS has no scripts on Windows on ARM.
 if [[ $(uname -s) != MINGW* || -e $(dirname "$app")/obs-scripting.dll ]]; then
@@ -178,12 +182,16 @@ if [[ $(uname -s) != Linux ]] && ! grep -qi twinframe "$folder/wakers.txt"; then
   exit 1
 fi
 
-buttons=0 preview=0 page=0
+buttons=0 preview=0 page=0 best=0
 for picture in "$folder"/window-*.png; do
   read -r some_buttons some_preview some_page < <(count "$picture")
   buttons=$((some_buttons > buttons ? some_buttons : buttons))
   preview=$((some_preview > preview ? some_preview : preview))
   page=$((some_page > page ? some_page : page))
+  if ((some_preview + some_page >= best)); then
+    best=$((some_preview + some_page))
+    cp "$picture" "$folder/window.png"
+  fi
 done
 echo "The window: $buttons points of buttons, $preview points of the red source, $page points of the web page"
 if ((buttons < 300 || preview < 3000)); then
