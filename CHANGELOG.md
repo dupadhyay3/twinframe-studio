@@ -111,7 +111,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: a test uses every filter and transition of OBS and the slideshow, and checks the picture or the sound (SRC-08, VID-08, VID-09, AUD-07).
 - Development: `plan.md` shows what GitHub Actions has tested up to phase Z.
 - Development: the test of the built app gives its web page and the change of scenes more time on slow computers.
-- Development: the test of the built app closes it several times soon after the start, and GitHub Actions shows the crash reports of macOS.
+- Development: the test of the built app closes it several times soon after the start, as often as a run of GitHub Actions asks, and GitHub Actions shows the crash reports of macOS.
 
 ### Fixed
 

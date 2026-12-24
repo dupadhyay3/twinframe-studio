@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      closings:
+        description: How often to close the app soon after its start, to find rare crashes
+        default: "4"
 
 permissions:
   contents: read
@@ -175,6 +179,8 @@ jobs:
           echo "app=$app" >> "$GITHUB_ENV"
 
       - name: Start the app with a test plugin, and record
+        env:
+          CLOSINGS: ${{ inputs.closings || '4' }}
         run: |
           "$bin/python" -m pip install imageio-ffmpeg==0.6.0
           export FFMPEG

@@ -4,7 +4,8 @@
 # in a dock. Nothing may cover the window. A Lua script has to see each scene.
 #
 # Usage: scripts/test-app.sh APP [PLUGIN]
-# FFMPEG is the FFmpeg program to use. The app's files stay in build/test-app.
+# FFMPEG is the FFmpeg program to use. CLOSINGS is how often to close the app soon
+# after its start. The app's files stay in build/test-app.
 set -euo pipefail
 
 app=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -216,10 +217,12 @@ if [[ $# -gt 1 ]]; then
     grep -q test-dock "$folder"/logs/*_crash.txt
   fi
   # Closing must also work while web pages and plugins still start.
-  for time in 3000 500 1500 3000; do
+  times=(3000 500 1500 3000 1000 2000)
+  for ((number = 0; number < ${CLOSINGS:-4}; number++)); do
+    time=${times[number % ${#times[@]}]}
     "$app" --settings-folder "$folder" --smoke-test "$time" --record \
       "${arguments[@]}" || {
-      echo "error: closing after $time ms ended with code $?" >&2
+      echo "error: closing $number, after $time ms, ended with code $?" >&2
       exit 1
     }
   done
