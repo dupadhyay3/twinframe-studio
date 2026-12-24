@@ -89,6 +89,7 @@ impl<'w> Session<'w> {
 
     /// Plugins do not say when their data changes, so this asks them.
     fn ask_plugins(&self, app: &mut App) {
+        app.complete_settings();
         if let Some(data) = self.window.save_plugin_data(&app.model.plugin_data) {
             app.set_plugin_data(data);
         }

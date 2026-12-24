@@ -145,6 +145,13 @@ impl Source {
         unsafe { obs_sys::obs_source_reset_settings(self.as_ptr(), settings.as_ptr()) }
     }
 
+    /// Lets the source put into its settings what it knows only itself, such as
+    /// the screen that the user chose in a window of the desktop.
+    pub fn save(&self) {
+        // SAFETY: the source is alive.
+        unsafe { obs_sys::obs_source_save(self.as_ptr()) }
+    }
+
     pub fn settings(&self) -> Data {
         // SAFETY: the source is alive and the call returns a new reference.
         unsafe { Data::from_raw(obs_sys::obs_source_get_settings(self.as_ptr())) }

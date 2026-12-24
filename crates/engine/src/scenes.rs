@@ -289,6 +289,14 @@ impl Scenes {
         changes
     }
 
+    /// Lets sources and filters complete their settings.
+    pub(crate) fn complete_settings(&self) {
+        for live in self.sources.values() {
+            live.source.save();
+            live.filters.iter().for_each(|filter| filter.source.save());
+        }
+    }
+
     /// Settings that plugins changed. Reading them all takes longer than
     /// [`Self::take_outside_changes`], so call this less often.
     pub(crate) fn take_outside_settings(&mut self) -> Vec<OutsideSettings> {

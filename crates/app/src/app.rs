@@ -1836,6 +1836,25 @@ impl App {
         }
     }
 
+    /// Keeps the settings that sources tell only when asked. This is not a step
+    /// to undo, because the user did not change anything here.
+    pub fn complete_settings(&mut self) {
+        // What plugins changed before is one.
+        self.keep_outside_settings();
+        self.engine.complete_settings();
+        let mut changed = self.model.clone();
+        for change in self.engine.take_outside_settings() {
+            let _ = match change.filter {
+                Some(filter) => changed.set_filter_settings(change.source, filter, change.settings),
+                None => changed.set_source_settings(change.source, change.settings),
+            };
+        }
+        if self.model != changed {
+            self.model = changed;
+            self.unsaved_since.get_or_insert_with(Instant::now);
+        }
+    }
+
     pub fn save_model(&mut self) {
         if self.unsaved_since.take().is_some()
             && let Ok(path) = file(&self.folder, COLLECTIONS, &self.preferences.collection)
@@ -2229,7 +2248,10 @@ impl App {
             self.place_imported();
         }
         self.keep_outside_changes();
-        self.keep_outside_settings();
+        if self.settings_checked.elapsed() >= SETTINGS_CHECK {
+            self.settings_checked = Instant::now();
+            self.keep_outside_settings();
+        }
         self.update_outlines();
     }
 
@@ -2325,10 +2347,6 @@ impl App {
     }
 
     fn keep_outside_settings(&mut self) {
-        if self.settings_checked.elapsed() < SETTINGS_CHECK {
-            return;
-        }
-        self.settings_checked = Instant::now();
         self.adopt_outside_objects();
         let changes = self.engine.take_outside_settings();
         if changes.is_empty() {

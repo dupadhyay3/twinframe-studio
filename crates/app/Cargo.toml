@@ -26,5 +26,7 @@ keyring = { version = "3.6", default-features = false, features = ["windows-nati
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["apple-native"] }
 
+# The kernel forgets its keys at a restart, so the password store of the desktop
+# keeps them too.
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3.6", default-features = false, features = ["linux-native"] }
+keyring = { version = "3.6", default-features = false, features = ["linux-native-sync-persistent", "crypto-rust"] }

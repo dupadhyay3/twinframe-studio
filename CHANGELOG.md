@@ -140,3 +140,5 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Remote controls and plugins can change the recording folder, the size of the horizontal output and the frame rate, and find the current ones where OBS has them (UX-08, PLG-02).
 - Remote controls such as Stream Deck and phone apps can start actions by the hotkey names of OBS, such as `OBSBasic.StartRecording`, and by those of sources and plugins. Before, the app said yes and did nothing. The hotkeys of plugins now also run where plugins expect it (UX-08, UX-02, PLG-02).
 - Plugins can add their own canvases beside the horizontal and the vertical one. Before, they got nothing back, which can crash a plugin. The app does not save these canvases (PLG-02).
+- Settings that sources and filters tell only when the app saves are kept, such as those made in the window of a VST effect. Before, they were lost when the app closed (SRC-01, AUD-06).
+- On Linux, stream keys are still there after the computer restarts, if the desktop has a password store (OUT-04).
