@@ -720,8 +720,7 @@ impl App {
             }
             Command::StartStream { destination } => self.start_stream(destination),
             Command::StopStream { destination } => {
-                self.accounts.stop_preparing(Some(destination));
-                self.engine.stop(OutputId::Stream(destination));
+                self.stop_stream(destination);
                 Ok(())
             }
             Command::StartRecording => self.start_recording(),
@@ -1764,6 +1763,11 @@ impl App {
     fn start_replay(&mut self) -> Outcome {
         self.require_no_test()?;
         if self.settings.replay_seconds == 0 {
+    fn stop_stream(&mut self, destination: u64) {
+        self.accounts.stop_preparing(Some(destination));
+        self.engine.stop(OutputId::Stream(destination));
+    }
+
             return Err("Choose a replay length in Settings first.".into());
         }
         self.start_layouts(OutputId::Replay, |app, layout| {
@@ -1860,13 +1864,17 @@ impl App {
             destination.custom_server = destination.custom_server.trim().into();
         }
         settings.validate().map_err(text)?;
-        let removed = self
+        let removed: Vec<_> = self
             .settings
             .destinations
             .iter()
-            .filter(|old| settings.destinations.iter().all(|new| new.id != old.id));
+            .map(|old| old.id)
+            .filter(|&old| settings.destinations.iter().all(|new| new.id != old))
+            .collect();
         for destination in removed {
-            keys::save(destination.id, "")?;
+            keys::save(destination, "")?;
+            // Nothing on the screen would belong to its stream any more.
+            self.stop_stream(destination);
         }
         for (id, key) in keys {
             if settings.destinations.iter().any(|d| d.id == *id) {
@@ -2273,9 +2281,11 @@ impl App {
         }
         let changed = self.engine.poll();
         self.state_changed |= !changed.is_empty();
-        let stopped = changed
-            .iter()
-            .any(|status| matches!(status.state, OutputState::Stopped(_)));
+        // A stream that never had a connection can leave later than it stopped.
+        let stopped = was_running && !self.engine.any_running()
+            || changed
+                .iter()
+                .any(|status| matches!(status.state, OutputState::Stopped(_)));
         for status in changed {
             let name = self.output_name(status.id);
             if let (OutputId::Stream(id), OutputState::Stopped(None)) = (status.id, &status.state) {
@@ -2322,6 +2332,7 @@ impl App {
         self.keep_outside_changes();
         if self.settings_checked.elapsed() >= SETTINGS_CHECK {
             self.settings_checked = Instant::now();
+        let was_running = self.engine.any_running();
             self.keep_outside_settings();
         }
         self.update_outlines();

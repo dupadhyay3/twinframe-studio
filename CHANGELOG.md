@@ -6,6 +6,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+
+- Buttons that ask first now do what they say. "End stream", "Replace" and "Delete" closed the question, but nothing happened (UI-05, EDT-08).
+- "End stream" ends a stream at once that is still connecting. Before, the button stayed, and the stream could go live after you ended it (ORI-10, ORI-11).
+- A stream also ends when its connection does not take the last pictures, and when you remove its channel in Settings (ORI-10).
+- Closing the app while a stream connects no longer crashes it.
+
 ## [0.1.0] - 2026-12-24
 
 The first version. It is an early one: few people have used it on their own computers.
