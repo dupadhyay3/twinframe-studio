@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Makes the file that people download: an installer and a ZIP on Windows, a disk
-# image on macOS. Run scripts/build-app.sh first. The result is in build/package.
+# image on macOS, a .deb package for Ubuntu 26.04 on Linux. Run
+# scripts/build-app.sh first. The result is in build/package.
 #
 # The files are not signed with a paid certificate, so Windows and macOS warn
 # before the first start.
@@ -27,6 +28,68 @@ add_licences() {
   cargo tree --locked -p twinframe-studio --edges normal --prefix none \
     --no-dedupe --format '{p}: {l}' | sed 's/^\([^ ]* [^ ]*\) ([^)]*):/\1:/' |
     sort -u > "$1/RUST-PACKAGES.txt"
+}
+
+# Everything is in a folder of its own, so OBS Studio can be installed as well.
+package_for_ubuntu() {
+  local id=io.github.dupadhyay3.twinframe-studio
+  local stage=$out/stage home=usr/lib/twinframe-studio file depends
+  mkdir -p "$stage"/{DEBIAN,usr/bin,usr/share/applications,usr/share/icons/hicolor/256x256/apps} \
+    "$stage/$(dirname "$home")"
+  cp -R build/obs/rundir/RelWithDebInfo "$stage/$home"
+  find "$stage/$home" -name __pycache__ -prune -exec rm -r {} +
+  ln -s "../lib/twinframe-studio/bin/twinframe-studio" "$stage/usr/bin/twinframe-studio"
+  cp "packaging/$id.desktop" "$stage/usr/share/applications/"
+  cp packaging/icon.png "$stage/usr/share/icons/hicolor/256x256/apps/$id.png"
+  add_licences "$stage/usr/share/doc/twinframe-studio"
+  mv "$stage/usr/share/doc/twinframe-studio/NOTICE.txt" \
+    "$stage/usr/share/doc/twinframe-studio/copyright"
+
+  # The files look for libraries in the build folder until now.
+  local programs=()
+  while IFS= read -r file; do
+    if patchelf --print-rpath "$file" > /dev/null 2>&1; then
+      programs+=("${file#"$stage/"}")
+      strip --strip-debug "$file"
+      patchelf --set-rpath \
+        "\$ORIGIN:\$ORIGIN/$(realpath --relative-to="$(dirname "$file")" "$stage/$home/lib")" "$file"
+    fi
+  done < <(find "$stage/$home" -type f)
+
+  mkdir -p "$stage/debian"
+  echo "Source: twinframe-studio" > "$stage/debian/control"
+  depends=$(cd "$stage" && dpkg-shlibdeps --ignore-missing-info -l"$home/lib" \
+    -l"$home/lib/obs-modules/core" -O "${programs[@]}" 2> ../shlibdeps.log |
+    sed -n 's/^shlibs:Depends=//p')
+  rm -r "$stage/debian" "$out/shlibdeps.log"
+  test -n "$depends"
+  # QML files name these, so that search does not find them.
+  for file in qtqml qtqml-models qtqml-workerscript qtquick qtquick-controls qtquick-layouts \
+    qtquick-shapes qtquick-templates qtquick-window; do
+    depends+=", qml6-module-$file"
+  done
+  # To check the other end of secure connections.
+  depends+=", ca-certificates"
+  cat > "$stage/DEBIAN/control" << CONTROL
+Package: twinframe-studio
+Version: $version
+Architecture: $(dpkg --print-architecture)
+Maintainer: TwinFrame Studio contributors <https://github.com/dupadhyay3/twinframe-studio>
+Installed-Size: $(du -sk "$stage/usr" | cut -f1)
+Depends: $depends
+Recommends: gnome-keyring | kwalletmanager, pipewire, xdg-desktop-portal, xwayland
+Suggests: v4l2loopback-dkms
+Section: video
+Priority: optional
+Homepage: https://github.com/dupadhyay3/twinframe-studio
+Description: stream and record in horizontal and vertical at once
+ One scene has a horizontal and a vertical layout. Both can be streamed and
+ recorded at the same time. TwinFrame Studio is built on libobs and can use
+ plugins of OBS Studio.
+CONTROL
+  dpkg-deb --root-owner-group --build "$stage" \
+    "$out/TwinFrame-Studio-$version-ubuntu-26.04-$(dpkg --print-architecture).deb"
+  rm -r "$stage"
 }
 
 case "$(uname -s)" in
@@ -57,8 +120,9 @@ case "$(uname -s)" in
       -format UDZO "$out/$name.dmg"
     rm -rf "$stage"
     ;;
+  Linux) package_for_ubuntu ;;
   *)
-    echo "error: packages are only made on Windows and macOS" >&2
+    echo "error: unsupported system $(uname -s)" >&2
     exit 1
     ;;
 esac

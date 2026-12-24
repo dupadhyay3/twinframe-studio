@@ -10,6 +10,7 @@ Use the installer of the plugin, or unpack it into the plugin folder. **Settings
 |---|---|
 | Windows | `C:\ProgramData\obs-studio\plugins`, and the plugins inside an installed OBS Studio |
 | macOS | `~/Library/Application Support/obs-studio/plugins` |
+| Ubuntu | `~/.config/obs-studio/plugins` |
 
 Restart the app afterwards. A plugin that makes the app close is turned off at the next start.
 
@@ -28,7 +29,7 @@ Restart the app afterwards. A plugin that makes the app close is turned off at t
 | Plugin | Version | Windows | macOS | Linux | How |
 |---|---|---|---|---|---|
 | Remote control (`obs-websocket`), included | OBS 33.0.3 | Loads | Loads | Works | By hand on Linux, with requests that read, switch, add, change and delete |
-| Web pages (`obs-browser`), included | OBS 33.0.3 | Works | Loads | Not included | Automatic: a page is drawn, clicked and recorded |
+| Web pages (`obs-browser`), included | OBS 33.0.3 | Works | Works | Works | Automatic: a page is drawn, clicked and recorded |
 | Scripts (`frontend-tools`), included | OBS 33.0.3 | Works with Lua | Works with Lua | Works with Lua | Automatic. Python was tried on Linux only |
 | VST 2 filters (`obs-vst`), included | OBS 33.0.3 | Not tested | Not tested | Works | By hand on Linux with a small effect made for the test: its sound, and its window. VST 3 is not supported, as in OBS 33 |
 | Test dock (`bridge/tests/test-dock`) | This repository | Works | Works | Works | Automatic: a dock, events, screenshots, saving, background work |

@@ -83,6 +83,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Copy a source into another scene or layout, shared or as a separate copy, and copy filters from one source to another (EDT-01, EDT-03).
 - Duplicate scenes, and change their order (SRC-01).
 - Recordings can keep the sound without any loss, for editing. Turn it on in the advanced settings (OUT-03, AUD-05).
+- A package for Ubuntu 26.04, tested automatically like those for Windows and macOS (PLT-06).
+- Screens and windows on Wayland desktops, the standard on Ubuntu, with **Screen or window** (SRC-02, PLT-06).
 
 ### Changed
 
@@ -111,6 +113,12 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: a test uses every filter and transition of OBS and the slideshow, and checks the picture or the sound (SRC-08, VID-08, VID-09, AUD-07).
 - Development: `plan.md` shows what GitHub Actions has tested up to phase Z.
 - Development: the test of the built app gives its web page and the change of scenes more time on slow computers.
+- Development: the test of the built app closes it several times soon after the start, as often as a run of GitHub Actions asks, and GitHub Actions shows the crash reports of macOS.
+- Development: the automatic test on Macs records at 480p, because some of the Macs of GitHub Actions draw less than one frame a second at full size, and the test plugin takes its screenshot after the first scene has appeared (TEC-05).
+- Development: the build for Ubuntu uses only its own version of Clang (TEC-05, PLT-06).
+- Development: the test of the built app also records at 480p on Linux (TEC-05).
+- Development: the test of the built app can close it more often than the app keeps logs (TEC-05).
+- Development: `plan.md` and `docs/plugins.md` show what GitHub Actions has tested on Ubuntu (PLT-06, PLG-06).
 
 ### Fixed
 
@@ -139,3 +147,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Remote controls and plugins can change the recording folder, the size of the horizontal output and the frame rate, and find the current ones where OBS has them (UX-08, PLG-02).
 - Remote controls such as Stream Deck and phone apps can start actions by the hotkey names of OBS, such as `OBSBasic.StartRecording`, and by those of sources and plugins. Before, the app said yes and did nothing. The hotkeys of plugins now also run where plugins expect it (UX-08, UX-02, PLG-02).
 - Plugins can add their own canvases beside the horizontal and the vertical one. Before, they got nothing back, which can crash a plugin. The app does not save these canvases (PLG-02).
+- Settings that sources and filters tell only when the app saves are kept, such as those made in the window of a VST effect. Before, they were lost when the app closed (SRC-01, AUD-06).
+- On Linux, stream keys are still there after the computer restarts, if the desktop has a password store (OUT-04).
+- The app no longer risks a crash when it closes, or a dock with a web page closes, while the page still starts. This was seen once on a Mac (PLG-10, UX-11).
+- The sound no longer falls further and further behind on a computer that is too slow to draw every frame, and recordings stop there without a long wait (ORI-08, LOW-02).
+- Web page sources also appear on Linux computers without a graphics card, such as virtual machines (SRC-05, PLT-06).

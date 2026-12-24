@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TwinFrame Studio
+GenericName=Streaming and Recording
+Comment=Stream and record in horizontal and vertical at once
+Exec=twinframe-studio
+Icon=io.github.dupadhyay3.twinframe-studio
+Categories=AudioVideo;Recorder;
+Keywords=stream;record;video;vertical;live;
+StartupNotify=true
+StartupWMClass=twinframe-studio

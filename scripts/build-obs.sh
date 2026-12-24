@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds libobs and the OBS modules into build/obs, without the OBS window.
 #
-# Uses the configure presets of the pinned OBS release. The obs-browser module
-# downloads Chromium on Windows and macOS; the Linux checks go without it.
+# Uses the configure presets of the pinned OBS release. All systems download
+# Chromium for the obs-browser module. On Linux, WITHOUT_BROWSER=1 leaves it out.
 # On Windows, run this from Git Bash.
 set -euo pipefail
 
@@ -15,12 +15,37 @@ case "$(uname -s)" in
     # Ad-hoc signature, as in the OBS build script.
     export CODESIGN_IDENT="${CODESIGN_IDENT:--}"
     ;;
-  Linux) preset=ubuntu ;; # development checks only; Linux is not supported
+  Linux) preset=ubuntu ;;
   *)
     echo "error: unsupported system $(uname -s)" >&2
     exit 1
     ;;
 esac
+
+# The build files of OBS do this on Windows and macOS only.
+fetch_chromium() {
+  local url hash
+  read -r url hash chromium < <(python3 - << 'PYTHON'
+import json
+presets = json.load(open("vendor/obs-studio/CMakePresets.json"))["configurePresets"]
+preset = next(preset for preset in presets if preset["name"] == "dependencies")
+cef = preset["vendor"]["obsproject.com/obs-studio"]["dependencies"]["cef"]
+name = f"cef_binary_{cef['version']}_linux_x86_64"
+file = f"{name}_v{cef['revision']['ubuntu-x86_64']}.tar.xz"
+print(f"{cef['baseUrl']}/{file}", cef["hashes"]["ubuntu-x86_64"], name)
+PYTHON
+  )
+  chromium=$PWD/vendor/obs-studio/.deps/$chromium
+  if [[ -d $chromium ]]; then
+    return
+  fi
+  mkdir -p "$chromium.part"
+  curl --fail --silent --show-error --location --retry 3 --output "$chromium.tar.xz" "$url"
+  sha256sum --check <<< "$hash  $chromium.tar.xz"
+  tar --extract --strip-components 1 --file "$chromium.tar.xz" --directory "$chromium.part"
+  rm "$chromium.tar.xz"
+  mv "$chromium.part" "$chromium"
+}
 
 args=(
   --preset "$preset"
@@ -36,7 +61,12 @@ elif [[ $preset == ubuntu ]]; then
 fi
 
 if [[ $preset == ubuntu ]]; then
-  args+=(-DENABLE_BROWSER=OFF)
+  if [[ -n ${WITHOUT_BROWSER:-} ]]; then
+    args+=(-DENABLE_BROWSER=OFF)
+  else
+    fetch_chromium
+    args+=(-DENABLE_BROWSER=ON -DCEF_ROOT_DIR="$chromium")
+  fi
   # FFmpeg uses this copy of the library. With another one in the same program,
   # both corrupt the memory of the other.
   srt="$(ldconfig -p | awk '/libsrt-gnutls\.so/ { print $NF; exit }')"
@@ -54,8 +84,11 @@ cmake --build build/obs --config RelWithDebInfo --parallel
 case $preset in
   windows-x64) helpers=obs-browser-helper ;;
   macos) helpers="browser-helper browser-helper_gpu browser-helper_plugin browser-helper_renderer" ;;
-  *) helpers="" ;;
+  *) helpers=browser-helper ;;
 esac
+if [[ -n ${WITHOUT_BROWSER:-} ]]; then
+  helpers=""
+fi
 for helper in $helpers; do
   cmake --build build/obs --config RelWithDebInfo --parallel --target "$helper"
 done

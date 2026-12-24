@@ -117,7 +117,9 @@ fn start(
         env!("CARGO_PKG_VERSION"),
         core.version()
     ));
-    core.allow_browser_gpu();
+    if obs::has_graphics_card() {
+        core.allow_browser_gpu();
+    }
     #[cfg(target_os = "macos")]
     core.set_program_name(c"twinframe-studio");
     let mut saved = Saved::load(&user_folder);

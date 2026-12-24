@@ -40,7 +40,13 @@ const CHOICES: &[(&str, Category, &str)] = &[
     ("Capture card", Capture, "macos-avcapture-fast"),
     ("Microphone", Audio, "coreaudio_input_capture"),
     ("Desktop audio", Audio, "sck_audio_capture"),
-    // Linux
+    // Linux: the desktop asks what to show. The others only work with X11, so
+    // they miss the windows of a Wayland desktop.
+    (
+        "Screen or window",
+        Capture,
+        "pipewire-screen-capture-source",
+    ),
     ("Display", Capture, "xshm_input_v2"),
     ("Window", Capture, "xcomposite_input"),
     ("Camera", Capture, "v4l2_input"),

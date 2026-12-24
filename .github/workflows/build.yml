@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      closings:
+        description: How often to close the app soon after its start, to find rare crashes
+        default: "4"
 
 permissions:
   contents: read
@@ -29,6 +33,8 @@ jobs:
             os: windows-2025-vs2026
           - name: macOS arm64
             os: macos-26
+          - name: Ubuntu 26.04 x64
+            os: ubuntu-26.04
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -63,12 +69,43 @@ jobs:
             throw "ATL was not installed (exit code $($process.ExitCode))"
           }
 
+      # From `.github/scripts/utils.zsh/setup_ubuntu` of OBS, and what the app,
+      # its tests and its package need.
+      - name: Install the libraries of Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            build-essential cmake ninja-build pkg-config extra-cmake-modules \
+            libasio-dev libasound2-dev libavcodec-dev libavdevice-dev libavfilter-dev \
+            libavformat-dev libavutil-dev libcurl4-openssl-dev libdrm-dev libfdk-aac-dev \
+            libffmpeg-nvenc-dev libfontconfig-dev libfreetype-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libglib2.0-dev libglvnd-dev libjack-jackd2-dev libjansson-dev \
+            libluajit-5.1-dev libmbedtls-dev libpci-dev libpipewire-0.3-dev libpulse-dev \
+            libqrcodegencpp-dev librist-dev libsimde-dev libsndio-dev libspeexdsp-dev \
+            libsrt-openssl-dev libswresample-dev libswscale-dev libudev-dev libv4l-dev \
+            libva-dev libvpl-dev libwayland-dev libwebsocketpp-dev libx11-dev \
+            libx11-xcb-dev libx264-dev libxcb-composite0-dev libxcb-randr0-dev \
+            libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb1-dev \
+            libxcomposite-dev libxdamage-dev libxinerama-dev libxkbcommon-dev libxss-dev \
+            nlohmann-json3-dev python3-dev swig uthash-dev uuid-dev \
+            libatk-bridge2.0-dev libatk1.0-dev libcups2-dev libnss3-dev \
+            qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-svg-dev \
+            clang libclang-dev libdbus-1-dev \
+            desktop-file-utils ffmpeg patchelf xvfb
+          # The runner has other versions of Clang, whose headers do not fit.
+          llvm=$(dirname "$(dirname "$(readlink -f /usr/bin/clang)")")
+          ls "$llvm"/lib/libclang*.so*
+          echo "LIBCLANG_PATH=$llvm/lib" >> "$GITHUB_ENV"
+
       - name: Fetch OBS Studio
         run: scripts/fetch-obs.sh
 
       # OBS needs a version from 3.8 to 3.10 on Windows, and to 3.11 on macOS, to
       # build its support for scripts. The user's version can be newer.
+      # The package for Ubuntu uses the Python of the system.
       - name: Install Python 3.10
+        if: runner.os != 'Linux'
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
@@ -107,10 +144,16 @@ jobs:
           if [[ $RUNNER_OS == Windows ]]; then
             export PATH="$PWD/build/obs/rundir/RelWithDebInfo/bin/64bit:$PATH"
           fi
-          cargo test --locked
+          if [[ $RUNNER_OS == Linux ]]; then
+            xvfb-run -a cargo test --locked
+          else
+            cargo test --locked
+          fi
 
-      # The Qt of OBS has no Qt Quick.
+      # The Qt of OBS has no Qt Quick. The package for Ubuntu uses the Qt of the
+      # system.
       - name: Install Qt 6.11.1
+        if: runner.os != 'Linux'
         run: |
           if [[ $RUNNER_OS == Windows ]]; then
             qt=$(cygpath -m "$RUNNER_TEMP")/Qt
@@ -152,8 +195,27 @@ jobs:
           path: build/package/*
           if-no-files-found: error
 
+      # In a system without the tools of this job, which could hide that the
+      # package forgets to ask for a library.
+      - name: Install the package in a new Ubuntu, start the app and record
+        if: runner.os == 'Linux'
+        env:
+          CLOSINGS: ${{ inputs.closings || '4' }}
+        run: |
+          desktop-file-validate packaging/*.desktop
+          docker run --rm --shm-size 1g --env CLOSINGS --volume "$PWD:/src" --workdir /src \
+            ubuntu:26.04 bash -ec '
+              export DEBIAN_FRONTEND=noninteractive LIBGL_ALWAYS_SOFTWARE=1
+              apt-get update -q
+              apt-get install -y -q --no-install-recommends ./build/package/*.deb xvfb ffmpeg
+              test -x "$(command -v twinframe-studio)"
+              trap "chmod -R a+rX build/test-app" EXIT
+              xvfb-run -a -s "-screen 0 1280x800x24" scripts/test-app.sh \
+                /usr/lib/twinframe-studio/bin/twinframe-studio build/bridge/test-dock.so'
+
       # After the upload, because the runners have no graphics card.
       - name: Install the package
+        if: runner.os != 'Linux'
         run: |
           if [[ $RUNNER_OS == Windows ]]; then
             MSYS2_ARG_CONV_EXCL='*' build/package/*-setup.exe /S
@@ -175,6 +237,9 @@ jobs:
           echo "app=$app" >> "$GITHUB_ENV"
 
       - name: Start the app with a test plugin, and record
+        if: runner.os != 'Linux'
+        env:
+          CLOSINGS: ${{ inputs.closings || '4' }}
         run: |
           "$bin/python" -m pip install imageio-ffmpeg==0.6.0
           export FFMPEG
@@ -206,11 +271,38 @@ jobs:
             fi
           done
 
+      # The first one is of the crash that the test wants.
+      - name: Show the crash reports
+        if: failure() && runner.os == 'macOS'
+        run: |
+          sleep 20 # macOS writes them later.
+          python3 - << 'PYTHON'
+          import glob, json, os
+          folder = os.path.expanduser("~/Library/Logs/DiagnosticReports")
+          for path in sorted(glob.glob(folder + "/*twinframe*.ips"), key=os.path.getmtime):
+              with open(path) as file:
+                  file.readline()
+                  report = json.load(file)
+              print("CRASH", os.path.basename(path), report.get("exception"))
+              images = report["usedImages"]
+              for number, thread in enumerate(report["threads"]):
+                  if not thread.get("triggered") and number != 0:
+                      continue
+                  print("thread", number, thread.get("name", ""), "crashed" if thread.get("triggered") else "")
+                  for frame in thread["frames"][:60]:
+                      image = images[frame["imageIndex"]].get("name", "?")
+                      print("  ", image, frame.get("symbol", hex(frame["imageOffset"])), frame.get("symbolLocation", ""))
+          PYTHON
+
       # As text, so that it can be seen without a download.
       - name: Show the picture of the window
         if: ${{ !cancelled() }}
         run: |
-          ffmpeg=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+          if [[ $RUNNER_OS == Linux ]]; then
+            ffmpeg=ffmpeg
+          else
+            ffmpeg=$("$bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+          fi
           "$ffmpeg" -v error -i build/test-app/window.png -vf scale=960:-1 -q:v 6 build/window.jpg
           echo "PICTURE window $(base64 < build/window.jpg | tr -d '\r\n')"
 

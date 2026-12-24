@@ -272,6 +272,13 @@ impl Engine {
         self.scenes.adopt(&self.core, &self.canvases, model)
     }
 
+    /// Lets sources and filters put into their settings what they tell only when
+    /// asked, such as the state of a VST plugin. Call it before saving;
+    /// [`Self::take_outside_settings`] then has the changes.
+    pub fn complete_settings(&self) {
+        self.scenes.complete_settings();
+    }
+
     /// Settings of sources and filters that plugins changed, each once. Slower than
     /// [`Self::take_outside_changes`], so call it about once a second.
     pub fn take_outside_settings(&mut self) -> Vec<OutsideSettings> {

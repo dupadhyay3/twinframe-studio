@@ -1,4 +1,4 @@
-use std::{ffi::CString, fmt, marker::PhantomData, path::Path, ptr, rc::Rc};
+use std::{ffi::CString, fmt, marker::PhantomData, path::Path, ptr, rc::Rc, time::Duration};
 
 use crate::Data;
 
@@ -32,6 +32,9 @@ impl Obs {
             obs_sys::obs_startup(locale.as_ptr(), module_config.as_ptr(), ptr::null_mut())
         };
         if started {
+            // SAFETY: the core is running. It drops the callback when it ends, and
+            // the callback does not use its parameter.
+            unsafe { obs_sys::obs_add_tick_callback(Some(let_sound_through), ptr::null_mut()) }
             Ok(Self {
                 _core: Rc::new(Core {
                     _not_send: PhantomData,
@@ -83,6 +86,24 @@ impl Drop for Core {
             obs_sys::obs_shutdown();
         }
     }
+}
+
+/// `libobs` holds a lock while it draws, and the audio thread needs it for each
+/// 21 ms of sound. If drawing takes so long that there is no time between two
+/// frames, the sound gets only one turn for each frame and falls behind without
+/// end. This runs on the graphics thread before each frame, without that lock.
+extern "C" fn let_sound_through(_: *mut std::ffi::c_void, seconds: f32) {
+    // SAFETY: the core is running.
+    let interval = unsafe { obs_sys::obs_get_frame_interval_ns() };
+    if is_late(seconds, interval) {
+        // Enough for several turns, and little for a frame that is late anyway.
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// Whether frames were left out since the last one.
+fn is_late(seconds: f32, interval_ns: u64) -> bool {
+    f64::from(seconds) * 1e9 > interval_ns as f64 * 1.5
 }
 
 extern "C" fn no_task(_: *mut std::ffi::c_void) {}
@@ -145,5 +166,12 @@ mod tests {
         let version = Version::from_packed(0x2101_0203);
         assert_eq!((version.major, version.minor, version.patch), (33, 1, 515));
         assert_eq!(version.to_string(), "33.1.515");
+    }
+
+    #[test]
+    fn knows_late_frames() {
+        assert!(!is_late(1.0 / 60.0, 16_666_666));
+        assert!(is_late(2.0 / 60.0, 16_666_666));
+        assert!(!is_late(1.0 / 30.0, 33_333_333));
     }
 }

@@ -4,7 +4,8 @@
 # in a dock. Nothing may cover the window. A Lua script has to see each scene.
 #
 # Usage: scripts/test-app.sh APP [PLUGIN]
-# FFMPEG is the FFmpeg program to use. The app's files stay in build/test-app.
+# FFMPEG is the FFmpeg program to use. CLOSINGS is how often to close the app soon
+# after its start. The app's files stay in build/test-app.
 set -euo pipefail
 
 app=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -63,6 +64,22 @@ cat > "$folder/preferences.json" << 'JSON'
     "address": "data:text/html,<body style='background:rgb(0,200,0)'>"}]}}
 JSON
 
+# GitHub Actions has no graphics card for Mac and Linux, and some Macs draw less than
+# one frame a second at full size.
+if [[ $(uname -s) != MINGW* ]]; then
+  mkdir "$folder/profiles"
+  cat > "$folder/profiles/Default.json" << 'JSON'
+{"format": 1, "data": {"fps": 30,
+  "horizontal": {"quality": 480}, "vertical": {"quality": 480}}}
+JSON
+fi
+
+# A build for Linux can be without Chromium.
+has_pages=yes
+if [[ $(uname -s) == Linux && ! -f $(dirname "$app")/../lib/obs-modules/core/obs-browser.so ]]; then
+  has_pages=
+fi
+
 ffmpeg=${FFMPEG:-ffmpeg}
 picture=$folder/window.png
 take_picture() {
@@ -98,7 +115,7 @@ watch_window() {
   for _ in {1..5}; do
     take_picture
     if (($(count 255 0 0) >= 3000)) &&
-      [[ $(uname -s) == Linux || $(count 0 200 0) -ge 1000 ]]; then
+      [[ -z $has_pages || $(count 0 200 0) -ge 1000 ]]; then
       return
     fi
     sleep 2
@@ -161,7 +178,7 @@ if ((buttons < 300 || preview < 3000)); then
   exit 1
 fi
 
-if [[ $(uname -s) != Linux ]] && ((page < 1000)); then
+if [[ -n $has_pages ]] && ((page < 1000)); then
   echo "error: the web page in the dock is not drawn" >&2
   exit 1
 fi
@@ -215,10 +232,20 @@ if [[ $# -gt 1 ]]; then
   if [[ $(uname -s) == MINGW* ]]; then
     grep -q test-dock "$folder"/logs/*_crash.txt
   fi
-  "$app" --settings-folder "$folder" --smoke-test 3000 --record "${arguments[@]}"
-  grep -q "did not close properly" "$folder"/logs/* || {
-    echo "error: the app did not notice the crash" >&2
-    exit 1
-  }
+  # Closing must also work while web pages and plugins still start.
+  times=(3000 500 1500 3000 1000 2000)
+  for ((number = 0; number < ${CLOSINGS:-4}; number++)); do
+    time=${times[number % ${#times[@]}]}
+    "$app" --settings-folder "$folder" --smoke-test "$time" --record \
+      "${arguments[@]}" || {
+      echo "error: closing $number, after $time ms, ended with code $?" >&2
+      exit 1
+    }
+    # The app only keeps its newest logs.
+    if ((number == 0)) && ! grep -q "did not close properly" "$folder"/logs/*; then
+      echo "error: the app did not notice the crash" >&2
+      exit 1
+    fi
+  done
   echo "The app noticed the crash."
 fi

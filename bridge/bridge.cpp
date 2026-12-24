@@ -93,6 +93,10 @@ void tf_app_create(void)
 	// A web page needs a window of the system. The interface beside it does not.
 	QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 	app = new QApplication(argc, argv);
+#if defined(__linux__)
+	// The desktop finds the icon with it.
+	QGuiApplication::setDesktopFileName(QStringLiteral("io.github.dupadhyay3.twinframe-studio"));
+#endif
 	QApplication::setStyle(new PluginStyle);
 	QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, app, setColours);
 	setColours();

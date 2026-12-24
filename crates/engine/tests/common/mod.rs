@@ -58,14 +58,18 @@ fn build_folder() -> PathBuf {
 }
 
 fn load_modules(core: &Obs) {
-    let root = build_folder();
     for module in MODULES {
-        let binary = root.join(format!("lib/obs-modules/core/{module}.so"));
-        let data = root.join(format!("share/obs/obs-modules/core/{module}"));
-        core.load_plugin(&binary, &data)
-            .unwrap_or_else(|error| panic!("{module}: {error}"));
+        load_module(core, module);
     }
     core.post_load_modules();
+}
+
+pub fn load_module(core: &Obs, module: &str) {
+    let root = build_folder();
+    let binary = root.join(format!("lib/obs-modules/core/{module}.so"));
+    let data = root.join(format!("share/obs/obs-modules/core/{module}"));
+    core.load_plugin(&binary, &data)
+        .unwrap_or_else(|error| panic!("{module}: {error}"));
 }
 
 pub fn wait(engine: &mut Engine, time: Duration) -> Vec<(OutputId, OutputState)> {

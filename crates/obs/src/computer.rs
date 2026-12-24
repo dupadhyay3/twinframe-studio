@@ -2,6 +2,28 @@ use std::{path::Path, ptr::NonNull};
 
 use crate::c_text;
 
+/// Whether a graphics card draws, as far as the system tells before `libobs`
+/// starts drawing. On Linux without one, web page sources stay empty if Chromium
+/// shares its pictures: the drawing library says that it can take them, but
+/// Chromium cannot make them.
+pub fn has_graphics_card() -> bool {
+    #[cfg(target_os = "linux")]
+    return std::fs::read_dir("/dev/dri").is_ok_and(|devices| {
+        devices.flatten().any(|device| {
+            let is_card = device.file_name().to_string_lossy().starts_with("renderD");
+            // The user may not be allowed to use it.
+            is_card
+                && std::fs::File::options()
+                    .read(true)
+                    .write(true)
+                    .open(device.path())
+                    .is_ok()
+        })
+    });
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
 /// Keeps the computer awake while it is on.
 #[derive(Debug)]
 pub struct KeepAwake {
