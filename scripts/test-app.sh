@@ -190,8 +190,9 @@ vertical=("$folder"/recordings/*Vertical.mp4)
 check "${horizontal[0]}" 11 "iw*0.25:ih:0:0" 255 0 0
 check "${horizontal[0]}" 11 "iw*0.25:ih:iw*0.75:0" 0 0 255
 check "${vertical[0]}" 11 "iw:ih:0:0" 255 0 0
+# Late, because at two frames a second the change reaches the file seconds later.
 for file in "${horizontal[0]}" "${vertical[0]}"; do
-  check "$file" 18 "iw:ih:0:0" 0 0 0
+  check "$file" 22 "iw:ih:0:0" 0 0 0
 done
 echo "The recordings are right."
 
