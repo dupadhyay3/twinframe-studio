@@ -123,6 +123,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: `plan.md` and `docs/plugins.md` show what GitHub Actions has tested on Ubuntu (PLT-06, PLG-06).
 - Development: `docs/improvements.md` lists the next improvements, with their requirement IDs.
 - Downloads are installers for each system, without a ZIP file around them. The ZIP for Windows is gone (PLT-07).
+- Development: the Windows ARM build leaves out C11 atomics when it reads the OBS headers, because the Visual C++ headers for ARM hide their names (PLT-04).
 
 ### Fixed
 
