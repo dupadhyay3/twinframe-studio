@@ -93,6 +93,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A list of your scheduled streams on YouTube and Restream, with title, picture and time: pick one and go live to it (ACC-05).
 - One form for title, description, category, tags, language, picture and who can watch. Each platform gets only what it knows (ACC-06).
 - Your Twitch schedule: picking an entry fills in the title and category (ACC-07).
+- A website with the features, downloads and install steps, ready in `docs/index.html`. It is not online yet (PLT-07).
 
 ### Changed
 
