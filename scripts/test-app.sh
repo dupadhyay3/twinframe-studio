@@ -215,7 +215,14 @@ if [[ $# -gt 1 ]]; then
   if [[ $(uname -s) == MINGW* ]]; then
     grep -q test-dock "$folder"/logs/*_crash.txt
   fi
-  "$app" --settings-folder "$folder" --smoke-test 3000 --record "${arguments[@]}"
+  # Closing must also work while web pages and plugins still start.
+  for time in 3000 500 1500 3000; do
+    "$app" --settings-folder "$folder" --smoke-test "$time" --record \
+      "${arguments[@]}" || {
+      echo "error: closing after $time ms ended with code $?" >&2
+      exit 1
+    }
+  done
   grep -q "did not close properly" "$folder"/logs/* || {
     echo "error: the app did not notice the crash" >&2
     exit 1

@@ -206,6 +206,29 @@ jobs:
             fi
           done
 
+      # The first one is of the crash that the test wants.
+      - name: Show the crash reports
+        if: failure() && runner.os == 'macOS'
+        run: |
+          sleep 20 # macOS writes them later.
+          python3 - << 'PYTHON'
+          import glob, json, os
+          folder = os.path.expanduser("~/Library/Logs/DiagnosticReports")
+          for path in sorted(glob.glob(folder + "/*twinframe*.ips"), key=os.path.getmtime):
+              with open(path) as file:
+                  file.readline()
+                  report = json.load(file)
+              print("CRASH", os.path.basename(path), report.get("exception"))
+              images = report["usedImages"]
+              for number, thread in enumerate(report["threads"]):
+                  if not thread.get("triggered") and number != 0:
+                      continue
+                  print("thread", number, thread.get("name", ""), "crashed" if thread.get("triggered") else "")
+                  for frame in thread["frames"][:60]:
+                      image = images[frame["imageIndex"]].get("name", "?")
+                      print("  ", image, frame.get("symbol", hex(frame["imageOffset"])), frame.get("symbolLocation", ""))
+          PYTHON
+
       # As text, so that it can be seen without a download.
       - name: Show the picture of the window
         if: ${{ !cancelled() }}
