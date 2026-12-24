@@ -16,9 +16,9 @@ mod version;
 
 pub use collection::{
     Bundle, Collection, CopiedItem, Crop, Filter, FilterId, Flip, Group, Item, ItemId, Layout,
-    ModelError, Move, Place, Rect, Scene, SceneId, Source, SourceId, Transition,
+    ModelError, Move, Place, Rect, Role, Scene, SceneId, Seen, Source, SourceId, Transition,
 };
-pub use edit::{Grab, ItemBox, Point, picture_rect};
+pub use edit::{Grab, ItemBox, Point, crop_to_fill, fills, picture_rect};
 pub use history::History;
 pub use import::{Import, ImportError, Unplaced, aligned, flipped_align, import_obs};
 pub use import_profile::{ProfileImport, import_obs_profile};

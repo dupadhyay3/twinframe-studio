@@ -177,6 +177,35 @@ pub fn picture_rect(rect: Rect, size: (u32, u32), crop: Crop) -> Rect {
     }
 }
 
+/// Whether a picture of this size covers a whole layout, or almost.
+pub fn fills(layout: Layout, size: (u32, u32)) -> bool {
+    let full = Rect::full(layout);
+    covers(layout, picture_rect(full, size, Crop::default()))
+}
+
+pub(crate) fn covers(layout: Layout, picture: Rect) -> bool {
+    let full = Rect::full(layout);
+    picture.width >= full.width * 0.95 && picture.height >= full.height * 0.95
+}
+
+/// Cuts more from two opposite sides, so that the picture fills `rect`.
+pub fn crop_to_fill(size: (u32, u32), crop: Crop, rect: Rect) -> Crop {
+    let width = size.0.saturating_sub(crop.left.saturating_add(crop.right));
+    let height = size.1.saturating_sub(crop.top.saturating_add(crop.bottom));
+    if width == 0 || height == 0 {
+        return crop;
+    }
+    let shape = rect.width / rect.height;
+    let across = width.saturating_sub((height as f32 * shape).round().max(1.0) as u32);
+    let down = height.saturating_sub((width as f32 / shape).round().max(1.0) as u32);
+    Crop {
+        left: crop.left + across / 2,
+        right: crop.right + across.div_ceil(2),
+        top: crop.top + down / 2,
+        bottom: crop.bottom + down.div_ceil(2),
+    }
+}
+
 fn middle(rect: Rect) -> Point {
     (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)
 }

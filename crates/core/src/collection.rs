@@ -9,7 +9,10 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{Shortcut, SoundAction};
+use crate::{
+    Shortcut, SoundAction,
+    edit::{covers, crop_to_fill, picture_rect},
+};
 
 /// One of the two layouts of a scene.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -94,6 +97,53 @@ impl Rect {
             .all(|value| value.is_finite())
             && self.width >= Self::MIN_SIDE
             && self.height >= Self::MIN_SIDE
+    }
+}
+
+/// What [`Collection::create_vertical`] must know about an item.
+#[derive(Debug, Clone, Copy)]
+pub struct Seen {
+    /// The size of its picture in each layout, or zero while it has none.
+    pub sizes: [(u32, u32); 2],
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Still,
+    Camera,
+    /// A web page, which is often transparent.
+    Page,
+    Other,
+}
+
+/// What becomes of an item in the vertical layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Behind,
+    Stacked,
+    Over,
+    Small,
+}
+
+/// The largest part of the canvas that counts as a small picture.
+const SMALL: f32 = 0.2;
+
+/// The place of a small horizontal picture in the vertical layout: around the same
+/// point, and never outside.
+fn small_rect(picture: Rect) -> Rect {
+    let from = Rect::full(Layout::Horizontal);
+    let to = Rect::full(Layout::Vertical);
+    let scale = (to.width * 0.9 / picture.width).min(1.0);
+    let (width, height) = (picture.width * scale, picture.height * scale);
+    let place = |start: f32, size: f32, from: f32, to: f32, new: f32| {
+        ((start + size / 2.0) / from * to - new / 2.0).clamp(0.0, (to - new).max(0.0))
+    };
+    Rect {
+        x: place(picture.x, picture.width, from.width, to.width, width),
+        y: place(picture.y, picture.height, from.height, to.height, height),
+        width,
+        height,
     }
 }
 
@@ -960,47 +1010,87 @@ impl Collection {
     }
 
     /// Fills the vertical layout with the sources of the horizontal one, linked
-    /// and stacked from top to bottom (ORI-06). `is_background` tells which
-    /// sources fill the canvas, and `goes_first` which ones go to the top.
+    /// (ORI-06). Large pictures are stacked from top to bottom, the cameras first,
+    /// and lose their sides or edges where they would not fill their part. Small
+    /// ones, such as a title, stay whole and in about the same place.
     ///
     /// Unless `replace` is set, a vertical layout with items stays (EDT-08).
     pub fn create_vertical(
         &mut self,
         scene: SceneId,
         replace: bool,
-        is_background: impl Fn(&Item, &Source) -> bool,
-        goes_first: impl Fn(&Source) -> bool,
+        look: impl Fn(&Item, &Source) -> Seen,
     ) -> Result<(), ModelError> {
         let current = self.scene(scene)?;
         if !replace && !current.vertical.items.is_empty() {
             return Err(ModelError::NotEmpty);
         }
-        // Everything gets a new place, so groups would make no sense.
-        let mut items: Vec<Item> = current.horizontal.items.clone();
-        for item in &mut items {
-            item.visible = current.horizontal.is_shown(item);
-            item.bundle = None;
-        }
-        let stacks =
-            |item: &Item| item.visible && !is_background(item, &self.sources[&item.source]);
-        let mut stacked: Vec<ItemId> = items.iter().filter(|i| stacks(i)).map(|i| i.id).collect();
-        let source_of = |id: ItemId| {
-            let item = items.iter().find(|item| item.id == id);
-            &self.sources[&item.expect("taken from this list").source]
-        };
-        stacked.sort_by_key(|&id| !goes_first(source_of(id)));
+        let shown = &current.horizontal;
+        let looks: Vec<_> = shown
+            .items
+            .iter()
+            .map(|item| look(item, &self.sources[&item.source]))
+            .collect();
+        let pictures: Vec<_> = shown
+            .items
+            .iter()
+            .zip(&looks)
+            .map(|(item, look)| picture_rect(item.rect, look.sizes[0], item.crop))
+            .collect();
+        let parts: Vec<_> = (0..looks.len())
+            .map(|index| {
+                let role = looks[index].role;
+                let is_full = covers(Layout::Horizontal, pictures[index]);
+                let canvas = Rect::full(Layout::Horizontal);
+                let is_small = pictures[index].width * pictures[index].height
+                    < canvas.width * canvas.height * SMALL;
+                match role {
+                    _ if !shown.is_shown(&shown.items[index]) => Part::Behind,
+                    Role::Still if is_full => Part::Behind,
+                    Role::Page if is_full => Part::Over,
+                    Role::Camera => Part::Stacked,
+                    _ if is_small => Part::Small,
+                    _ => Part::Stacked,
+                }
+            })
+            .collect();
+        // A page above other pictures has alerts at its edges, so it stays whole.
+        // Alone it is the picture.
+        let is_alone = !(0..parts.len()).any(|index| {
+            shown.is_shown(&shown.items[index])
+                && matches!(parts[index], Part::Behind | Part::Stacked)
+        });
+        let mut stacked: Vec<_> = (0..parts.len())
+            .filter(|&index| parts[index] == Part::Stacked)
+            .collect();
+        stacked.sort_by_key(|&index| looks[index].role != Role::Camera);
 
         let full = Rect::full(Layout::Vertical);
         let height = full.height / stacked.len().max(1) as f32;
-        for item in &mut items {
-            let slot = stacked.iter().position(|&id| id == item.id);
-            item.rect = slot.map_or(full, |slot| Rect {
-                y: slot as f32 * height,
-                height,
-                ..full
-            });
+        // Everything gets a new place, so groups would make no sense.
+        let mut items = shown.items.clone();
+        for (index, item) in items.iter_mut().enumerate() {
+            item.visible = shown.is_shown(item);
+            item.bundle = None;
             item.rotation = 0.0;
             item.locked = false;
+            let [size, tall_size] = looks[index].sizes;
+            if size != tall_size {
+                // A scene shows its own vertical layout here.
+                item.crop = Crop::default();
+            }
+            item.rect = match stacked.iter().position(|&one| one == index) {
+                Some(slot) => Rect {
+                    y: slot as f32 * height,
+                    height,
+                    ..full
+                },
+                None if parts[index] == Part::Small => small_rect(pictures[index]),
+                None => full,
+            };
+            if parts[index] != Part::Small && (parts[index] != Part::Over || is_alone) {
+                item.crop = crop_to_fill(tall_size, item.crop, item.rect);
+            }
         }
         for item in &mut items {
             item.id = ItemId(self.new_id());
@@ -1962,22 +2052,84 @@ mod tests {
                 .unwrap();
         }
         let make = |collection: &mut Collection, replace| {
-            collection.create_vertical(
-                scene,
-                replace,
-                |_, source| source.name == "Background",
-                |source| source.name == "Game",
-            )
+            collection.create_vertical(scene, replace, |_, source| Seen {
+                sizes: [(1920, 1080); 2],
+                role: match &source.name[..] {
+                    "Background" => Role::Still,
+                    "Game" => Role::Other,
+                    _ => Role::Camera,
+                },
+            })
         };
         make(&mut collection, false).unwrap();
         let vertical = &collection.current().vertical.items;
         let rects: Vec<_> = vertical.iter().map(|i| (i.rect.y, i.rect.height)).collect();
-        assert_eq!(rects, [(960.0, 960.0), (0.0, 960.0), (0.0, 1920.0)]);
+        assert_eq!(rects, [(0.0, 960.0), (960.0, 960.0), (0.0, 1920.0)]);
+        // Nothing stays empty, so the sides are cut.
+        for item in vertical {
+            let picture = picture_rect(item.rect, (1920, 1080), item.crop);
+            assert!((picture.width - item.rect.width).abs() < 2.0, "{picture:?}");
+            assert!(
+                (picture.height - item.rect.height).abs() < 2.0,
+                "{picture:?}"
+            );
+            assert_eq!((item.crop.top, item.crop.bottom), (0, 0));
+        }
         assert!(collection.current().is_linked(vertical[0].source));
 
         assert_eq!(make(&mut collection, false), Err(ModelError::NotEmpty));
         make(&mut collection, true).unwrap();
         assert_eq!(collection.current().vertical.items.len(), 3);
+    }
+
+    #[test]
+    fn small_pictures_stay_whole_in_a_vertical_layout() {
+        let mut collection = Collection::default();
+        let scene = collection.current().id;
+        for name in ["Video", "Page", "Title"] {
+            collection
+                .add_source(scene, Horizontal, name, "any", Map::new())
+                .unwrap();
+        }
+        let title = collection.current().horizontal.items[2].id;
+        let rect = Rect {
+            x: 360.0,
+            y: 440.0,
+            width: 1200.0,
+            height: 200.0,
+        };
+        collection.set_rect(scene, title, rect).unwrap();
+        let look = |_: &Item, source: &Source| match &source.name[..] {
+            "Title" => Seen {
+                sizes: [(600, 100); 2],
+                role: Role::Other,
+            },
+            "Page" => Seen {
+                sizes: [(1920, 1080); 2],
+                role: Role::Page,
+            },
+            _ => Seen {
+                sizes: [(1920, 1080); 2],
+                role: Role::Other,
+            },
+        };
+        collection.create_vertical(scene, false, look).unwrap();
+        let [video, page, title] = &collection.current().vertical.items[..] else {
+            panic!("three items");
+        };
+        assert_eq!(video.rect, Rect::full(Vertical));
+        assert!(video.crop.left > 600 && video.crop.right > 600);
+        assert_eq!(page.crop, Crop::default());
+        assert_eq!(title.crop, Crop::default());
+        assert_eq!((title.rect.x, title.rect.width), (54.0, 972.0));
+        let middle = title.rect.y + title.rect.height / 2.0;
+        assert!((middle - 960.0).abs() < 1.0);
+
+        // Without the video, the page is the picture.
+        let video = collection.current().horizontal.items[0].id;
+        collection.set_visible(scene, video, false).unwrap();
+        collection.create_vertical(scene, true, look).unwrap();
+        assert_ne!(collection.current().vertical.items[1].crop, Crop::default());
     }
 
     #[test]

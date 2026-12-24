@@ -6,6 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+
+- "Copy from horizontal" and "Start again from horizontal" now fill the whole vertical layout: large pictures lose their sides instead of leaving empty bars, and small ones such as a title stay whole. Change the cut under "Cut off" (ORI-06).
+- A new source with the shape of the horizontal layout, such as a camera, also fills the vertical layout (ORI-06).
+
 ### Fixed
 
 - Buttons that ask first now do what they say. "End stream", "Replace" and "Delete" closed the question, but nothing happened (UI-05, EDT-08).
