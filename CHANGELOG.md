@@ -145,3 +145,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Plugins can add their own canvases beside the horizontal and the vertical one. Before, they got nothing back, which can crash a plugin. The app does not save these canvases (PLG-02).
 - Settings that sources and filters tell only when the app saves are kept, such as those made in the window of a VST effect. Before, they were lost when the app closed (SRC-01, AUD-06).
 - On Linux, stream keys are still there after the computer restarts, if the desktop has a password store (OUT-04).
+- The app no longer risks a crash when it closes, or a dock with a web page closes, while the page still starts. This was seen once on a Mac (PLG-10, UX-11).

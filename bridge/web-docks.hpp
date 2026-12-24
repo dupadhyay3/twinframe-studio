@@ -21,9 +21,15 @@ public:
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
+	bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
+	bool waitForPage();
+	void closePage();
+
 	QCefWidget *view = nullptr;
+	// Chromium starts the page, or has started it.
+	bool isStarted = false;
 };
 
 // The docks with web pages. They use the Chromium of the obs-browser module.
