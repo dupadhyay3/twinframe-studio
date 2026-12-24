@@ -100,6 +100,8 @@ QtObject {
 
     // The platforms that the app can sign in to.
     property var accounts: []
+    // A build without registered apps has no use for the title and the schedule.
+    readonly property bool canSignIn: accounts.some(account => account.isReady || account.account !== null)
     // By platform: whether it is loading, the last problem and the entries.
     property var schedules: ({})
     // By destination: the scheduled stream that Go Live uses.

@@ -26,13 +26,9 @@ ColumnLayout {
 
     function signIn(): void {
         chosen(true);
-        if (account.isReady) {
-            Backend.run("signIn", {
-                platform: platform
-            });
-        } else {
-            showApp = true;
-        }
+        Backend.run("signIn", {
+            platform: platform
+        });
     }
 
     spacing: 8
@@ -45,6 +41,9 @@ ColumnLayout {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: {
+                if (!root.usesAccount && !root.account.isReady && !root.isSignedIn) {
+                    return "This version cannot sign in to " + root.account.label + " yet.";
+                }
                 if (!root.usesAccount) {
                     return "This channel uses a stream key.";
                 }
@@ -69,7 +68,7 @@ ColumnLayout {
         }
 
         TextButton {
-            visible: !root.account.isSigningIn && !(root.usesAccount && root.isSignedIn)
+            visible: root.account.isReady && !root.account.isSigningIn && !(root.usesAccount && root.isSignedIn) || !root.usesAccount && root.isSignedIn
             text: root.isSignedIn ? "Use " + root.account.account : "Sign in to " + root.account.label
             colour: Theme.accent
             onClicked: {

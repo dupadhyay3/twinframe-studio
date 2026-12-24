@@ -1,6 +1,8 @@
 # Register TwinFrame Studio at the platforms
 
-Signing in with the browser needs an app that is registered at each platform. The owner of a build does this once and puts the values into the build. Without them, everyone can still use a stream key, or enter an app of their own under **Settings, Where to stream**.
+**Not needed now.** The app works fully with stream keys and with the WHIP address of Restream. These steps are for later, when signing in should work too.
+
+Signing in with the browser needs an app that is registered at each platform. The owner of a build does this once and puts the values into the build. Without them the app hides the sign-in buttons, and everyone can use a stream key, or enter an app of their own under **Settings, Where to stream**.
 
 Nothing here has been tried with real accounts yet. The sign-in is tested against a stand-in for the platforms. The names of buttons may differ a little from what the websites show today.
 

@@ -126,7 +126,7 @@ Rectangle {
         }
 
         TextButton {
-            visible: !Backend.compact
+            visible: !Backend.compact && Backend.canSignIn
             iconName: "edit"
             text: root.isNarrow ? "" : "Title and schedule"
             help: "Set what your stream is about, and pick a scheduled stream"

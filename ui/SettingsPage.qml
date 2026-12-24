@@ -46,8 +46,24 @@ Sheet {
             value: "custom"
         }
     ]
-    // Where the services without an account here show what they need.
+    // Where the services show the stream key.
     readonly property var websites: ({
+            youtube: {
+                text: "Copy the stream key from YouTube Studio. Set the title there too.",
+                address: "https://www.youtube.com/live_dashboard"
+            },
+            twitch: {
+                text: "Copy the stream key from the settings of your channel at Twitch. Set the title there too.",
+                address: "https://dashboard.twitch.tv/settings/stream"
+            },
+            kick: {
+                text: "Copy the server address and the stream key from your dashboard at Kick. Set the title there too.",
+                address: "https://dashboard.kick.com/"
+            },
+            restream: {
+                text: "Copy the stream key from Restream. Set the title there too.",
+                address: "https://app.restream.io/"
+            },
             facebook: {
                 text: "Copy the stream key from Facebook. Set the title and the description there too.",
                 address: "https://www.facebook.com/live/producer"
@@ -338,7 +354,7 @@ Sheet {
                             }
 
                             RowLayout {
-                                visible: root.websites[card.entry.service] !== undefined
+                                visible: card.usesKey && root.websites[card.entry.service] !== undefined
                                 spacing: 8
 
                                 Caption {
@@ -380,6 +396,8 @@ Sheet {
                                 }
 
                                 placeholderText: Backend.savedKeys.includes(card.entry.id) ? "Saved. Type here to replace it." : keyName
+                                // The cards are made again when a channel is added.
+                                text: root.keys[card.entry.id] ?? ""
                                 Accessible.name: keyName
                                 onTextEdited: root.keys[card.entry.id] = text
                             }
