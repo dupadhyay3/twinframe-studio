@@ -6,7 +6,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AppAction, Layout, Shortcut, WebPage};
+use crate::{AppAction, Layout, Platform, Shortcut, StreamDetails, WebPage};
 
 /// Which layouts go out (ORI-01).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,7 +73,12 @@ pub enum Service {
     #[default]
     YouTube,
     Twitch,
+    Kick,
+    Restream,
+    /// The secret WHIP address is kept in place of a stream key (ACC-04).
+    RestreamWhip,
     Facebook,
+    Instagram,
     Custom,
 }
 
@@ -84,7 +89,9 @@ impl Service {
             Self::YouTube => Some("rtmps://a.rtmps.youtube.com:443/live2"),
             Self::Twitch => Some("rtmp://live.twitch.tv/app"),
             Self::Facebook => Some("rtmps://live-api-s.facebook.com:443/rtmp/"),
-            Self::Custom => None,
+            Self::Restream => Some("rtmp://live.restream.io/live"),
+            // Kick and Instagram show it beside the key.
+            Self::Kick | Self::Instagram | Self::RestreamWhip | Self::Custom => None,
         }
     }
 }
@@ -130,11 +137,15 @@ pub struct Destination {
     pub name: String,
     pub layout: Layout,
     pub service: Service,
-    /// Used when `service` is `Custom`.
+    /// Used when `service` has none.
     #[serde(default)]
     pub custom_server: String,
     /// Whether Go Live starts it.
     pub enabled: bool,
+    /// Whether the account gives the server and the key, instead of the user
+    /// (ACC-01).
+    #[serde(default)]
+    pub account: bool,
 }
 
 impl Destination {
@@ -142,7 +153,19 @@ impl Destination {
         self.service.server().unwrap_or(&self.custom_server)
     }
 
+    /// The platform whose account gives the server and the key.
+    pub fn platform(&self) -> Option<Platform> {
+        Platform::of_service(self.service).filter(|_| self.account)
+    }
+
+    /// `None` when the server address is missing or not right.
     pub fn protocol(&self) -> Option<Protocol> {
+        if self.service == Service::RestreamWhip {
+            return Some(Protocol::Whip);
+        }
+        if self.platform().is_some() {
+            return Some(Protocol::Rtmp);
+        }
         Protocol::of_server(self.server())
     }
 }
@@ -321,6 +344,16 @@ pub struct Preferences {
     /// Chats and other web pages in docks.
     pub pages: Vec<WebPage>,
     pub last_page_id: u32,
+    /// The names of the accounts that are signed in. Their tokens are in the
+    /// credential store.
+    pub accounts: BTreeMap<Platform, String>,
+    /// The apps that the user registered at the platforms. Their secrets are in the
+    /// credential store too.
+    pub client_ids: BTreeMap<Platform, String>,
+    /// What the next streams are about.
+    pub details: StreamDetails,
+    /// The platforms that do not have the last changes of it yet.
+    pub unsent: BTreeSet<Platform>,
 }
 
 /// The sizes of the panels that the user chose, or 0 for the usual ones (UI-08).
@@ -391,6 +424,10 @@ impl Default for Preferences {
             window: String::new(),
             pages: Vec::new(),
             last_page_id: 0,
+            accounts: BTreeMap::new(),
+            client_ids: BTreeMap::new(),
+            details: StreamDetails::default(),
+            unsent: BTreeSet::new(),
         }
     }
 }
@@ -463,6 +500,7 @@ mod tests {
             service: Service::Custom,
             custom_server: "ftp://example.com".into(),
             enabled: true,
+            account: false,
         });
         assert_eq!(settings.validate(), Err(SettingsError::Server));
         for (server, protocol) in [

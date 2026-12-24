@@ -10,7 +10,7 @@ Sheet {
 
     property bool forEveryScene: false
     property bool alsoOther: false
-    readonly property var groups: forEveryScene ? [["Sound", "audio"]] : [["Screen and camera", "capture"], ["Pictures, video and text", "media"], ["Sound", "audio"], ["More, and from plugins", "other"]]
+    readonly property var groups: forEveryScene ? [["Sound", "audio"]] : [["Screen and camera", "capture"], ["Pictures, video and text", "media"], ["Sound, for this scene only. Both layouts play it. For every scene, use + next to Audio.", "audio"], ["More, and from plugins", "other"]]
 
     title: forEveryScene ? "Add a sound to every scene" : "Add to the " + Backend.layout + " layout"
 
@@ -44,8 +44,10 @@ Sheet {
                     spacing: 8
 
                     Caption {
+                        Layout.fillWidth: true
                         text: group.modelData[0]
                         quiet: true
+                        wrapMode: Text.WordWrap
                     }
 
                     Flow {

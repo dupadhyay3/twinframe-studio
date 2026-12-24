@@ -13,17 +13,18 @@ use std::{
 use obs::{CpuMeter, Display, Gpu, KeepAwake, Kind, Obs, Outline, Properties, Zoom};
 use serde_json::{Map, Value, json};
 use twinframe_core::{
-    AppAction, Collection, CopiedItem, Crop, Filter, FilterId, FrameWatch, Grab, History, Item,
-    ItemBox, ItemId, Layout, ModelError, Place, Point, Preferences, Rect, Scene, SceneId, Settings,
-    Shortcut, SoundAction, SourceId, StoreError, Stored, Transition, Unplaced, WebPage, backup,
-    import_obs, import_obs_profile, is_newer, load, load_and_back_up, load_backup, named_file,
-    picture_rect, save,
+    AppAction, Collection, CopiedItem, Crop, Destination, Filter, FilterId, FrameWatch, Grab,
+    History, Item, ItemBox, ItemId, Layout, ModelError, Place, Point, Preferences, Rect, Scene,
+    SceneId, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored, Transition, Unplaced,
+    WebPage, backup, import_obs, import_obs_profile, is_newer, load, load_and_back_up, load_backup,
+    named_file, picture_rect, save,
 };
 use twinframe_engine::{
     Engine, OutputError, OutputId, OutputState, OutsideChange, SourceChoice, source_choices,
 };
 
 use crate::{
+    accounts::Accounts,
     benchmark::Benchmark,
     bridge::save_picture,
     command::Command,
@@ -76,6 +77,7 @@ pub struct App {
     pub last_picture: PathBuf,
     /// The window for this source has yet to open.
     pub interacting: Option<SourceId>,
+    pub accounts: Accounts,
     pub engine: Engine,
 
     pub model: Collection,
@@ -273,7 +275,7 @@ pub enum Mouse {
     Release,
 }
 
-type Outcome = Result<(), String>;
+pub type Outcome = Result<(), String>;
 
 impl App {
     /// Loads what was saved. Call it after the video and modules are ready.
@@ -301,6 +303,7 @@ impl App {
             pictures: Vec::new(),
             last_picture: PathBuf::new(),
             interacting: None,
+            accounts: Accounts::default(),
             choices: source_choices(engine.core()),
             filter_kinds: engine.core().filter_kinds(),
             transition_kinds: engine.core().transition_kinds(),
@@ -485,7 +488,16 @@ impl App {
             },
             Command::Link { item } => self.edit(None, |model| model.link(scene, item).map(|_| ())),
             Command::Unlink { item } => {
-                self.edit(None, |model| model.unlink(scene, item).map(|_| ()))?;
+                let id = self.model.item(scene, item).map_err(text)?.1.source;
+                let has_audio = self.engine.source(id).is_some_and(obs::Source::has_audio);
+                self.edit(None, |model| {
+                    let copy = model.unlink(scene, item)?;
+                    // Both layouts share the sound, so it would be heard twice.
+                    if has_audio {
+                        model.set_muted(copy, true)?;
+                    }
+                    Ok(())
+                })?;
                 self.select(Some(item));
                 Ok(())
             }
@@ -702,11 +714,13 @@ impl App {
 
             Command::GoLive => self.go_live(),
             Command::EndLive => {
+                self.accounts.stop_preparing(None);
                 self.stop_all(|id| matches!(id, OutputId::Stream(_)));
                 Ok(())
             }
             Command::StartStream { destination } => self.start_stream(destination),
             Command::StopStream { destination } => {
+                self.accounts.stop_preparing(Some(destination));
                 self.engine.stop(OutputId::Stream(destination));
                 Ok(())
             }
@@ -749,6 +763,51 @@ impl App {
             Command::StartCamera { layout } => self.start_camera(layout.unwrap_or(self.editing)),
             Command::StopCamera => {
                 self.stop_all(|id| matches!(id, OutputId::Camera(_)));
+                Ok(())
+            }
+
+            Command::SignIn { platform } => self.sign_in(platform),
+            Command::CancelSignIn => {
+                self.cancel_sign_in();
+                Ok(())
+            }
+            Command::SignOut { platform } => {
+                self.sign_out(platform);
+                Ok(())
+            }
+            Command::SetClient {
+                platform,
+                id,
+                secret,
+            } => self.set_client(platform, &id, &secret),
+            Command::LoadUpcoming { platform } => {
+                self.load_upcoming(platform);
+                Ok(())
+            }
+            Command::PickUpcoming {
+                platform,
+                id,
+                destination,
+            } => self.pick_upcoming(platform, &id, destination),
+            Command::UnpickUpcoming { destination } => {
+                self.unpick_upcoming(destination);
+                Ok(())
+            }
+            Command::SaveDetails { details } => {
+                self.save_details(details);
+                Ok(())
+            }
+            Command::SendDetails => self.send_details(),
+            Command::ScheduleStream { time } => {
+                self.schedule_stream(time);
+                Ok(())
+            }
+            Command::FindCategories { platform, text } => {
+                self.find_categories(platform, text);
+                Ok(())
+            }
+            Command::LoadChannels => {
+                self.load_channels();
                 Ok(())
             }
 
@@ -1532,7 +1591,7 @@ impl App {
     }
 
     /// The test uses its own quality, and other outputs would disturb it.
-    fn require_no_test(&self) -> Outcome {
+    pub fn require_no_test(&self) -> Outcome {
         if self
             .hardware_test
             .as_ref()
@@ -1641,6 +1700,14 @@ impl App {
 
     fn start_stream(&mut self, destination: u64) -> Outcome {
         self.require_no_test()?;
+        let mut entries = self.settings.destinations.iter();
+        let entry = entries.find(|entry| entry.id == destination);
+        if let Some(platform) = entry.and_then(Destination::platform) {
+            if !self.accounts.is_preparing(destination) {
+                self.prepare_stream(destination, platform);
+            }
+            return Ok(());
+        }
         let key = keys::load(destination).unwrap_or_default();
         self.engine
             .start_stream(destination, &self.settings, &key)
@@ -1813,10 +1880,10 @@ impl App {
         self.engine.configure(&self.settings).map_err(text)
     }
 
-    fn save_preferences(&self) {
+    pub fn save_preferences(&self) {
         let path = self.folder.join(PREFERENCES);
         self.saver
-            .save(path, File::Preferences(self.preferences.clone()));
+            .save(path, File::Preferences(Box::new(self.preferences.clone())));
     }
 
     fn profile_file(&self) -> Result<PathBuf, String> {
@@ -2096,6 +2163,7 @@ impl App {
         if self.is_running(|_| true) {
             return Err(STILL_RUNNING.into());
         }
+        self.accounts.stop_preparing(None);
         let path = file(&self.folder, PROFILES, &name)?;
         self.write_open_files()?;
         if path.exists() {
@@ -2210,6 +2278,9 @@ impl App {
             .any(|status| matches!(status.state, OutputState::Stopped(_)));
         for status in changed {
             let name = self.output_name(status.id);
+            if let (OutputId::Stream(id), OutputState::Stopped(None)) = (status.id, &status.state) {
+                self.stream_ended(id);
+            }
             match status.state {
                 OutputState::Stopped(Some(problem)) => {
                     self.tell(format!("{name} stopped. {problem}"), true);
@@ -2240,6 +2311,7 @@ impl App {
             self.save_model();
         }
         self.keep_pictures();
+        self.state_changed |= self.keep_answers();
         self.watch_computer();
         if let Some(error) = self.saver.error() {
             self.tell(error.to_string(), true);
@@ -2398,6 +2470,7 @@ impl App {
 
     /// Ends every output and waits, so that recordings are complete.
     pub fn finish(&mut self) {
+        self.finish_accounts();
         self.save_model();
         // They use `libobs`.
         for picture in self.pictures.drain(..) {
@@ -2508,7 +2581,7 @@ fn default_video_folder() -> PathBuf {
     PathBuf::from(home.unwrap_or_default()).join(videos)
 }
 
-fn text(error: impl ToString) -> String {
+pub fn text(error: impl ToString) -> String {
     error.to_string()
 }
 

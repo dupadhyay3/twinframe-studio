@@ -98,6 +98,23 @@ QtObject {
     // The long test, or null.
     property var benchmark: null
 
+    // The platforms that the app can sign in to.
+    property var accounts: []
+    // A build without registered apps has no use for the title and the schedule.
+    readonly property bool canSignIn: accounts.some(account => account.isReady || account.account !== null)
+    // By platform: whether it is loading, the last problem and the entries.
+    property var schedules: ({})
+    // By destination: the scheduled stream that Go Live uses.
+    property var picked: ({})
+    // What the next streams are about.
+    property var details: ({})
+    // By platform: waiting, done or problem.
+    property var sentDetails: ({})
+    property bool isScheduling: false
+    property var foundCategories: ({})
+    property var restreamChannels: null
+    property string openedAddress
+
     property var levels: ({})
     property bool started: false
 
@@ -170,9 +187,24 @@ QtObject {
         menuRequested(described);
     }
 
+    // Signing in goes on in the browser.
+    onAccountsChanged: {
+        const address = accounts.find(account => account.isSigningIn)?.address ?? "";
+        if (address !== openedAddress) {
+            openedAddress = address;
+            if (address !== "") {
+                Qt.openUrlExternally(address);
+            }
+        }
+    }
+
     function openFolder(path: string): void {
+        Qt.openUrlExternally(fileUrl(path));
+    }
+
+    function fileUrl(path: string): string {
         // Windows paths start with a letter instead of a slash.
-        Qt.openUrlExternally("file://" + (path.startsWith("/") ? "" : "/") + encodeURI(path.replace(/\\/g, "/")));
+        return "file://" + (path.startsWith("/") ? "" : "/") + encodeURI(path.replace(/\\/g, "/"));
     }
 
     // Asks GitHub for the newest release (UX-12). Sends nothing about the user.

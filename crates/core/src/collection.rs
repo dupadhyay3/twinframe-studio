@@ -151,6 +151,20 @@ pub struct Source {
 }
 
 impl Source {
+    /// Whether both take the same sound, from the same microphone for example.
+    /// Then it is heard twice (AUD-10).
+    pub fn is_same_input(&self, other: &Self) -> bool {
+        let device = |source: &Self| {
+            let device = source.settings.get("device_id")?.as_str()?;
+            (device != "default").then(|| device.to_owned())
+        };
+        let has_device =
+            |source: &Self| source.settings.is_empty() || source.settings.contains_key("device_id");
+        self.kind == other.kind
+            && (self.settings == other.settings
+                || has_device(self) && has_device(other) && device(self) == device(other))
+    }
+
     pub const TRACKS: u32 = 6;
     /// The `kind` of a source that shows a scene.
     pub const SCENE: &'static str = "scene";
@@ -1829,6 +1843,22 @@ mod tests {
         let original = collection.item(scene, item).unwrap().1.source;
         assert!(!collection.sources()[&original].muted);
         assert_eq!(collection.sources()[&copy].name, "Camera (2)");
+    }
+
+    #[test]
+    fn finds_the_same_microphone() {
+        let mut collection = Collection::default();
+        let ids = [(); 3].map(|()| collection.add_global_audio("Mic", "microphone").unwrap());
+        let device = |name: &str| Map::from_iter([("device_id".to_owned(), name.into())]);
+        collection
+            .set_source_settings(ids[1], device("default"))
+            .unwrap();
+        collection
+            .set_source_settings(ids[2], device("usb"))
+            .unwrap();
+        let [first, second, third] = ids.map(|id| &collection.sources()[&id]);
+        assert!(first.is_same_input(second), "both take the default one");
+        assert!(!first.is_same_input(third));
     }
 
     #[test]

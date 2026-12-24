@@ -3,7 +3,7 @@
 # that the app can run. Run scripts/build-obs.sh first.
 #
 # Set QT_DIR to a Qt 6.11.1 folder that includes Qt Quick, for example
-# C:/Qt/6.11.1/msvc2022_64 or ~/Qt/6.11.1/macos. The Qt that OBS downloads
+# C:/Qt/6.11.1/msvc2022_64, C:/Qt/6.11.1/msvc2022_arm64 or ~/Qt/6.11.1/macos. The Qt that OBS downloads
 # cannot be used: it does not include Qt Quick.
 set -euo pipefail
 

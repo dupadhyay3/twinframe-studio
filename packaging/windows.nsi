@@ -1,5 +1,5 @@
 ; The Windows installer (PLT-05). Built by scripts/package.sh, which passes
-; VERSION, SOURCE (the folder to install) and OUTPUT.
+; VERSION, ARCH (x64 or arm64), SOURCE (the folder to install) and OUTPUT.
 Unicode true
 !include MUI2.nsh
 !include x64.nsh
@@ -32,11 +32,18 @@ VIAddVersionKey "LegalCopyright" "GPL-2.0-or-later"
 !insertmacro MUI_LANGUAGE "English"
 
 Function .onInit
+!if "${ARCH}" == "arm64"
+  ${IfNot} ${IsNativeARM64}
+    MessageBox MB_ICONSTOP "This installer is for computers with an ARM processor. Download the one for x64."
+    Abort
+  ${EndIf}
+!else
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
     MessageBox MB_ICONSTOP "${NAME} needs 64-bit Windows 10 or later."
     Abort
   ${EndIf}
+!endif
   SetRegView 64
 FunctionEnd
 
@@ -53,32 +60,37 @@ FunctionEnd
 ; installed OBS keeps its own, which works for both apps.
 !define CAMERA "CLSID\{A3FCE0F5-3493-419F-958A-ABA1250EC20B}\InprocServer32"
 !define CAMERA_FILE "$INSTDIR\core\win-dshow\data\obs-virtualcam-module"
+!if "${ARCH}" == "arm64"
+  !define NATIVE "-arm64"
+!else
+  !define NATIVE "64"
+!endif
 
-!macro RegisterCamera BITS TOOL
+!macro RegisterCamera BITS FILE TOOL
   SetRegView ${BITS}
   ReadRegStr $0 HKCR "${CAMERA}" ""
   ${If} $0 == ""
   ${OrIfNot} ${FileExists} "$0"
-    ExecWait '"$WINDIR\${TOOL}\regsvr32.exe" /s "${CAMERA_FILE}${BITS}.dll"'
+    ExecWait '"$WINDIR\${TOOL}\regsvr32.exe" /s "${CAMERA_FILE}${FILE}.dll"'
   ${EndIf}
   SetRegView 64
 !macroend
 
-!macro UnregisterCamera BITS TOOL
+!macro UnregisterCamera BITS FILE TOOL
   SetRegView ${BITS}
   ReadRegStr $0 HKCR "${CAMERA}" ""
-  ${If} $0 == "${CAMERA_FILE}${BITS}.dll"
+  ${If} $0 == "${CAMERA_FILE}${FILE}.dll"
     ExecWait '"$WINDIR\${TOOL}\regsvr32.exe" /s /u "$0"'
   ${EndIf}
   SetRegView 64
 !macroend
 
 ; A program that shows the camera keeps its file open.
-!macro RemoveCamera BITS
+!macro RemoveCamera FILE
   ${Do}
     ClearErrors
-    ${If} ${FileExists} "${CAMERA_FILE}${BITS}.dll"
-      Delete "${CAMERA_FILE}${BITS}.dll"
+    ${If} ${FileExists} "${CAMERA_FILE}${FILE}.dll"
+      Delete "${CAMERA_FILE}${FILE}.dll"
     ${EndIf}
     ${IfNot} ${Errors}
       ${ExitDo}
@@ -109,19 +121,19 @@ Section
     ${EndIf}
   ${EndIf}
   !insertmacro RemoveCamera 32
-  !insertmacro RemoveCamera 64
+  !insertmacro RemoveCamera ${NATIVE}
   !insertmacro RemoveFiles
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}\*"
 
-  ${If} ${FileExists} "$INSTDIR\bin\64bit\vc_redist.x64.exe"
+  ${If} ${FileExists} "$INSTDIR\bin\64bit\vc_redist.${ARCH}.exe"
     DetailPrint "Installing the Microsoft Visual C++ runtime"
-    ExecWait '"$INSTDIR\bin\64bit\vc_redist.x64.exe" /install /quiet /norestart'
-    Delete "$INSTDIR\bin\64bit\vc_redist.x64.exe"
+    ExecWait '"$INSTDIR\bin\64bit\vc_redist.${ARCH}.exe" /install /quiet /norestart'
+    Delete "$INSTDIR\bin\64bit\vc_redist.${ARCH}.exe"
   ${EndIf}
 
-  !insertmacro RegisterCamera 32 SysWOW64
-  !insertmacro RegisterCamera 64 sysnative
+  !insertmacro RegisterCamera 32 32 SysWOW64
+  !insertmacro RegisterCamera 64 ${NATIVE} sysnative
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   SetOutPath "$INSTDIR\bin\64bit"
@@ -138,10 +150,10 @@ SectionEnd
 ; Scenes, settings and stream keys of the user stay.
 Section "Uninstall"
   SetShellVarContext all
-  !insertmacro UnregisterCamera 32 SysWOW64
-  !insertmacro UnregisterCamera 64 sysnative
+  !insertmacro UnregisterCamera 32 32 SysWOW64
+  !insertmacro UnregisterCamera 64 ${NATIVE} sysnative
   !insertmacro RemoveCamera 32
-  !insertmacro RemoveCamera 64
+  !insertmacro RemoveCamera ${NATIVE}
   !insertmacro RemoveFiles
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

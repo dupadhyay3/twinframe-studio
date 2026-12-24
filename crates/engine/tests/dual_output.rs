@@ -167,6 +167,7 @@ fn destination(id: u64, layout: Layout, port: u16) -> Destination {
         service: Service::Custom,
         custom_server: format!("rtmp://127.0.0.1:{port}/live"),
         enabled: true,
+        account: false,
     }
 }
 

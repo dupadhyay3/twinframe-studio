@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::Value;
 use twinframe_core::{
-    Crop, FilterId, Flip, ItemId, Layout, Look, Move, Panels, Rect, SceneId, Settings, SourceId,
+    Crop, FilterId, Flip, ItemId, Layout, Look, Move, Panels, Platform, Rect, SceneId, Settings,
+    SourceId, StreamDetails,
 };
 
 use crate::hotkeys::Action;
@@ -309,6 +310,50 @@ pub enum Command {
         layout: Option<Layout>,
     },
     StopCamera,
+
+    /// Opens the browser to sign in to a platform (ACC-01).
+    SignIn {
+        platform: Platform,
+    },
+    CancelSignIn,
+    SignOut {
+        platform: Platform,
+    },
+    /// Uses an app that the user registered at the platform. An empty ID goes back
+    /// to the one of this build.
+    SetClient {
+        platform: Platform,
+        id: String,
+        secret: String,
+    },
+    /// Asks for the upcoming streams (ACC-05, ACC-07).
+    LoadUpcoming {
+        platform: Platform,
+    },
+    /// Goes live to an upcoming stream next time. Without a destination, it only
+    /// fills in the form.
+    PickUpcoming {
+        platform: Platform,
+        id: String,
+        destination: Option<u64>,
+    },
+    UnpickUpcoming {
+        destination: u64,
+    },
+    /// What the next streams are about (ACC-06).
+    SaveDetails {
+        details: StreamDetails,
+    },
+    SendDetails,
+    /// On YouTube. The time is like `2026-12-24T18:00:00Z`.
+    ScheduleStream {
+        time: String,
+    },
+    FindCategories {
+        platform: Platform,
+        text: String,
+    },
+    LoadChannels,
 
     SaveSettings {
         settings: Settings,

@@ -85,6 +85,9 @@ fn generate(source: &Path, config_dir: &Path) {
         // An inline function in `util_uint64.h` uses `_udiv128`, which only the
         // Microsoft compiler knows. The bindings do not include it.
         builder = builder.clang_arg("-Wno-error=implicit-function-declaration");
+        // The same for `MemoryBarrier` in SIMDe on ARM. Without this, SIMDe uses
+        // C11 atomics there, but does not include their header.
+        builder = builder.clang_arg("-D__STDC_NO_ATOMICS__=1");
     }
     // Headers such as SIMDe.
     for dir in prebuilt(source, "include") {

@@ -31,6 +31,8 @@ jobs:
         include:
           - name: Windows x64
             os: windows-2025-vs2026
+          - name: Windows ARM64
+            os: windows-11-vs2026-arm
           - name: macOS arm64
             os: macos-26
           - name: Ubuntu 26.04 x64
@@ -58,7 +60,7 @@ jobs:
       # The pinned OBS release uses this toolset, whose ATL is not on the runner.
       # From `.github/actions/build-obs` of OBS.
       - name: Install MSVC 14.44 ATL
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && runner.arch == 'X64'
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
@@ -83,7 +85,7 @@ jobs:
             libgles2-mesa-dev libglib2.0-dev libglvnd-dev libjack-jackd2-dev libjansson-dev \
             libluajit-5.1-dev libmbedtls-dev libpci-dev libpipewire-0.3-dev libpulse-dev \
             libqrcodegencpp-dev librist-dev libsimde-dev libsndio-dev libspeexdsp-dev \
-            libsrt-openssl-dev libswresample-dev libswscale-dev libudev-dev libv4l-dev \
+            libsrt-openssl-dev libssl-dev libswresample-dev libswscale-dev libudev-dev libv4l-dev \
             libva-dev libvpl-dev libwayland-dev libwebsocketpp-dev libx11-dev \
             libx11-xcb-dev libx264-dev libxcb-composite0-dev libxcb-randr0-dev \
             libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb1-dev \
@@ -103,12 +105,14 @@ jobs:
 
       # OBS needs a version from 3.8 to 3.10 on Windows, and to 3.11 on macOS, to
       # build its support for scripts. The user's version can be newer.
-      # The package for Ubuntu uses the Python of the system.
+      # The package for Ubuntu uses the Python of the system. OBS has no scripts on
+      # Windows on ARM, where the tools below need the x64 one.
       - name: Install Python 3.10
         if: runner.os != 'Linux'
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
+          architecture: ${{ runner.os == 'Windows' && 'x64' || '' }}
 
       # OBS only changes with these scripts, and takes most of the time.
       - name: Look for an earlier build of OBS
@@ -120,7 +124,7 @@ jobs:
             vendor/obs-studio/.deps
             !build/obs/**/*.obj
             !build/obs/**/*.o
-          key: obs-${{ runner.os }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh', 'scripts/obs-scripting.cmake') }}
+          key: obs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-obs.sh', 'scripts/build-obs.sh', 'scripts/windows-arch.sh', 'scripts/obs-scripting.cmake') }}
 
       - name: Build libobs and modules
         if: steps.obs.outputs.cache-hit != 'true'
@@ -157,8 +161,13 @@ jobs:
         run: |
           if [[ $RUNNER_OS == Windows ]]; then
             qt=$(cygpath -m "$RUNNER_TEMP")/Qt
-            system=(windows desktop 6.11.1 win64_msvc2022_64)
-            folder=msvc2022_64
+            if [[ $RUNNER_ARCH == ARM64 ]]; then
+              system=(windows_arm64 desktop 6.11.1 win64_msvc2022_arm64)
+              folder=msvc2022_arm64
+            else
+              system=(windows desktop 6.11.1 win64_msvc2022_64)
+              folder=msvc2022_64
+            fi
           else
             qt=$RUNNER_TEMP/Qt
             system=(mac desktop 6.11.1 clang_64)
@@ -173,7 +182,17 @@ jobs:
           echo "QT_DIR=$qt/6.11.1/$folder" >> "$GITHUB_ENV"
           echo "bin=$bin" >> "$GITHUB_ENV"
 
+      # The apps registered at the platforms (docs/platforms.md). Without them,
+      # users enter their own.
       - name: Build the app
+        env:
+          TWINFRAME_GOOGLE_CLIENT_ID: ${{ secrets.TWINFRAME_GOOGLE_CLIENT_ID }}
+          TWINFRAME_GOOGLE_CLIENT_SECRET: ${{ secrets.TWINFRAME_GOOGLE_CLIENT_SECRET }}
+          TWINFRAME_TWITCH_CLIENT_ID: ${{ secrets.TWINFRAME_TWITCH_CLIENT_ID }}
+          TWINFRAME_KICK_CLIENT_ID: ${{ secrets.TWINFRAME_KICK_CLIENT_ID }}
+          TWINFRAME_KICK_CLIENT_SECRET: ${{ secrets.TWINFRAME_KICK_CLIENT_SECRET }}
+          TWINFRAME_RESTREAM_CLIENT_ID: ${{ secrets.TWINFRAME_RESTREAM_CLIENT_ID }}
+          TWINFRAME_RESTREAM_CLIENT_SECRET: ${{ secrets.TWINFRAME_RESTREAM_CLIENT_SECRET }}
         run: scripts/build-app.sh
 
       - name: Lint the app
@@ -182,17 +201,19 @@ jobs:
       - name: Install the installer builder
         if: runner.os == 'Windows'
         run: |
-          choco install nsis --yes --no-progress
+          command -v makensis || [[ -d '/c/Program Files (x86)/NSIS' ]] ||
+            choco install nsis --yes --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
 
       - name: Package
         run: scripts/package.sh
 
-      - name: Upload the packages
-        uses: actions/upload-artifact@v4
+      # As it is, not in a ZIP file (PLT-07). It keeps its own name.
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
         with:
-          name: TwinFrame Studio, ${{ matrix.name }}
-          path: build/package/*
+          path: build/package/TwinFrame-Studio-*
+          archive: false
           if-no-files-found: error
 
       # In a system without the tools of this job, which could hide that the
@@ -212,6 +233,27 @@ jobs:
               trap "chmod -R a+rX build/test-app" EXIT
               xvfb-run -a -s "-screen 0 1280x800x24" scripts/test-app.sh \
                 /usr/lib/twinframe-studio/bin/twinframe-studio build/bridge/test-dock.so'
+
+      # The runner with ARM shows the privacy questions of a new Windows, and then the
+      # start menu, on top of every window. A user has answered them before installing an app.
+      - name: Close the first questions of Windows
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: powershell
+        run: |
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE"
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name DisablePrivacyExperience -Value 1 -Type DWord
+          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost* `
+            -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          # Windows opens the start menu after them. Its process comes back closed.
+          Start-Sleep 10
+          Get-Process StartMenuExperienceHost, SearchHost -ErrorAction SilentlyContinue |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+          (New-Object -ComObject WScript.Shell).SendKeys("{ESC}")
+          Start-Sleep 3
+          Get-Process | Where-Object MainWindowHandle -ne 0 |
+            Format-Table Id, ProcessName, MainWindowTitle -AutoSize
+          exit 0
 
       # After the upload, because the runners have no graphics card.
       - name: Install the package
@@ -331,9 +373,9 @@ jobs:
       contents: write
     steps:
       - name: Download the packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          pattern: TwinFrame Studio, *
+          pattern: TwinFrame-Studio-*
           path: packages
           merge-multiple: true
 

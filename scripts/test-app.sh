@@ -64,9 +64,13 @@ cat > "$folder/preferences.json" << 'JSON'
     "address": "data:text/html,<body style='background:rgb(0,200,0)'>"}]}}
 JSON
 
-# GitHub Actions has no graphics card for Mac and Linux, and some Macs draw less than
-# one frame a second at full size.
-if [[ $(uname -s) != MINGW* ]]; then
+# GitHub Actions has no graphics card. Some Macs draw less than one frame a second at
+# full size, and Windows on ARM loses most frames. Windows on x64 can do it.
+if [[ $(uname -s) == MINGW* ]]; then
+  # shellcheck source=scripts/windows-arch.sh
+  source scripts/windows-arch.sh
+fi
+if [[ ${arch:-} != x64 ]]; then
   mkdir "$folder/profiles"
   cat > "$folder/profiles/Default.json" << 'JSON'
 {"format": 1, "data": {"fps": 30,
@@ -84,9 +88,9 @@ ffmpeg=${FFMPEG:-ffmpeg}
 picture=$folder/window.png
 take_picture() {
   case $(uname -s) in
-    Linux) "$ffmpeg" -v error -f x11grab -i "$DISPLAY" -frames:v 1 "$picture" ;;
+    Linux) "$ffmpeg" -y -v error -f x11grab -i "$DISPLAY" -frames:v 1 "$picture" ;;
     Darwin) screencapture -x "$picture" ;;
-    *) "$ffmpeg" -v error -f gdigrab -i desktop -frames:v 1 "$picture" ;;
+    *) "$ffmpeg" -y -v error -f gdigrab -i desktop -frames:v 1 "$picture" ;;
   esac
 }
 # What keeps the computer from sleeping now.
@@ -111,7 +115,6 @@ count() { # RED GREEN BLUE
 # needs longer, above all with a web page.
 watch_window() {
   sleep 9
-  list_wakers
   for _ in {1..5}; do
     take_picture
     if (($(count 255 0 0) >= 3000)) &&
@@ -121,8 +124,14 @@ watch_window() {
     sleep 2
   done
 }
+# The first use of FFmpeg takes many seconds on Windows on ARM, which translates it.
+take_picture
+count 0 0 0 > /dev/null
+rm "$picture"
 watch_window &
 camera=$!
+(sleep 9 && list_wakers) &
+wakers=$!
 
 # Adds an empty scene after half of the time, and shows it.
 "$app" --settings-folder "$folder" --smoke-test 24000 --record \
@@ -136,13 +145,16 @@ camera=$!
   exit 1
 }
 
-for scene in "Scene 1" Test; do
-  grep -q "test.lua\] scene: $scene" "$folder"/logs/* || {
-    echo "error: the script did not see the scene $scene" >&2
-    exit 1
-  }
-done
-echo "The script runs."
+# OBS has no scripts on Windows on ARM.
+if [[ $(uname -s) != MINGW* || -e $(dirname "$app")/obs-scripting.dll ]]; then
+  for scene in "Scene 1" Test; do
+    grep -q "test.lua\] scene: $scene" "$folder"/logs/* || {
+      echo "error: the script did not see the scene $scene" >&2
+      exit 1
+    }
+  done
+  echo "The script runs."
+fi
 
 if [[ $# -gt 1 ]]; then
   grep -q "canvases of plugins: yes" "$folder"/logs/* || {
@@ -162,7 +174,7 @@ if [[ $# -gt 1 && $(uname -s) != Darwin ]]; then
   echo "The virtual camera started and stopped."
 fi
 
-wait "$camera"
+wait "$camera" "$wakers"
 if [[ $(uname -s) != Linux ]] && ! grep -qi twinframe "$folder/wakers.txt"; then
   echo "error: the computer can sleep during a recording" >&2
   cat "$folder/wakers.txt" >&2

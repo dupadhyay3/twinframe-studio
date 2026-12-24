@@ -29,6 +29,7 @@ The app runs on Linux: main window, both layouts, recording and streaming. GitHu
 | `crates/obs` | Safe Rust wrapper |
 | `crates/core` | Scene model, layouts, settings and saving; no `libobs` |
 | `crates/engine` | Applies the scene model to `libobs`: canvases, sources, outputs |
+| `crates/platforms` | Accounts at Twitch, YouTube, Kick and Restream; no Qt and no `libobs` |
 | `crates/frontend-api` | OBS frontend API for plugins |
 | `crates/app` | Application and UI logic |
 | `ui/` | QML screens and components |
@@ -56,7 +57,7 @@ Working steps, from the repository root (Git Bash on Windows):
 2. `scripts/build-obs.sh`: builds `libobs` and the modules into `build/obs`, without the OBS window. `obs-browser` downloads Chromium; on Linux, `WITHOUT_BROWSER=1` leaves it out. Scripts need Python 3.8 to 3.10 on Windows (to 3.11 on macOS) with its headers; if CMake does not find it, set `Python_ROOT_DIR`.
 3. `cargo clippy --all-targets -- -D warnings` and `cargo test`. Add `--workspace` to include the app, after step 4. The bindings need `libclang` (LLVM on Windows). On Windows, add `build/obs/rundir/RelWithDebInfo/bin/64bit` to `PATH` before testing. The engine test needs the FFmpeg command line tools and runs on Linux only. On Linux without a display, use `xvfb-run -a cargo test`.
 4. `scripts/build-app.sh`: builds the Qt bridge and the app, and prints the command that runs them. Set `QT_DIR` to Qt 6.11.1 with Qt Quick, installed with the Qt installer. The Qt that OBS downloads is the same version but has no Qt Quick (`qtdeclarative`).
-5. `scripts/package.sh`: makes the installer and ZIP on Windows (needs NSIS and 7-Zip) the disk image on macOS, and the `.deb` on Ubuntu (needs `patchelf`), in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. To release, set the version in `Cargo.toml`, date the changelog and push a tag such as `v0.2.0`: this makes a draft release on GitHub, which the owner checks and publishes.
+5. `scripts/package.sh`: makes the installer on Windows (needs NSIS), the disk image on macOS, and the `.deb` on Ubuntu (needs `patchelf`), in `build/package`. GitHub Actions does all these steps on every push and keeps the packages. To release, set the version in `Cargo.toml`, date the changelog and push a tag such as `v0.2.0`: this makes a draft release on GitHub, which the owner checks and publishes.
 6. `clang-format -i` for `bridge/`, `qmlformat -i` and `qmllint` for `ui/`.
 
 The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xcode 26.5 on macOS. Ubuntu 26.04 needs the packages listed in `.github/workflows/build.yml`, and uses its own Qt, so leave `QT_DIR` out there.
@@ -65,6 +66,7 @@ The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xc
 
 - `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, `--safe-mode` to load no installed plugins, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
 - `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, that a Lua script runs, the picture and the scene switch in the files, and that the app notices a crash. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows, macOS and a clean Ubuntu.
+- Accounts without the real platforms: `cargo run -p twinframe-platforms --example stand-in` serves a copy of them, and `twinframe-studio --platform-server http://127.0.0.1:47900` uses it. Set the `TWINFRAME_..._CLIENT_ID` variables of `docs/platforms.md` to any text when building. Never test with a real account.
 - `ui/Backend.qml`, `crates/app/src/command.rs` and `crates/app/src/state.rs` describe the same messages between QML and Rust. Change them together.
 - Qt draws the interface in software (decision 35). With Direct3D the window stayed blank, and with OpenGL Qt crashes, because `libobs` changes its context.
 - Run the app after every change that affects behaviour, and check the log for errors.

@@ -6,7 +6,7 @@
 
 An open-source streaming and recording app for Windows, macOS and Ubuntu. One scene, two layouts: stream horizontal, vertical or both at once.
 
-**Status: early development.** Automatic builds for Windows, macOS and Ubuntu start and record, but nobody has tried them on a real computer yet, so there is no release. To try one, sign in to GitHub, open the newest successful run under [Actions](https://github.com/dupadhyay3/twinframe-studio/actions) and download the package at the bottom of the page. The files are not signed, so Windows and macOS warn before the first start. The [user guide](docs/guide.md) shows how to start, and [CHANGELOG.md](CHANGELOG.md) lists what exists.
+**Status: early version.** Download it from the [releases page](https://github.com/dupadhyay3/twinframe-studio/releases). Automatic builds for Windows, macOS and Ubuntu install it, start it and record with it, but few people have used it on their own computers yet. Try a recording and a private stream first, and [report problems](https://github.com/dupadhyay3/twinframe-studio/issues). The files are not signed, so Windows and macOS warn before the first start. The [user guide](docs/guide.md) shows how to start, and [CHANGELOG.md](CHANGELOG.md) lists what exists.
 
 ![The main window with both layouts of a scene](docs/window.png)
 
@@ -24,6 +24,7 @@ An open-source streaming and recording app for Windows, macOS and Ubuntu. One sc
 | OS | Version |
 |---|---|
 | Windows | 10 (22H2) and 11, x64 |
+| Windows on ARM | 11, ARM64 |
 | macOS | 26 and later, Apple Silicon |
 | Ubuntu | 26.04 and later, x64 |
 
@@ -37,6 +38,7 @@ Rust, [`libobs`](https://github.com/obsproject/obs-studio) and Qt Quick (QML).
 |---|---|
 | [docs/guide.md](docs/guide.md) | How to install and use the app |
 | [docs/plugins.md](docs/plugins.md) | Plugins for OBS Studio: how to install them, and which were tested |
+| [docs/improvements.md](docs/improvements.md) | What comes next |
 | [requirements.md](requirements.md) | What the app must do |
 | [plan.md](plan.md) | Phases and milestones |
 | [product-features.md](product-features.md) | Feature reference |

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Makes the file that people download: an installer and a ZIP on Windows, a disk
-# image on macOS, a .deb package for Ubuntu 26.04 on Linux. Run
-# scripts/build-app.sh first. The result is in build/package.
+# Makes the file that people download: an installer on Windows, a disk image on
+# macOS, a .deb package for Ubuntu 26.04 on Linux. Run scripts/build-app.sh first.
+# The result is in build/package.
 #
 # The files are not signed with a paid certificate, so Windows and macOS warn
 # before the first start.
@@ -94,14 +94,15 @@ CONTROL
 
 case "$(uname -s)" in
   MINGW* | MSYS*)
-    name=TwinFrame-Studio-$version-windows-x64
+    # shellcheck source=scripts/windows-arch.sh
+    source scripts/windows-arch.sh
+    name=TwinFrame-Studio-$version-windows-$arch
     stage=$out/$name
     cp -R build/obs/rundir/RelWithDebInfo "$stage"
     find "$stage" -name '*.pdb' -delete
     add_licences "$stage/licences"
-    (cd "$out" && 7z a -tzip "$name.zip" "$name" > /dev/null)
     # Without this, Git Bash changes the options into paths.
-    MSYS2_ARG_CONV_EXCL='*' makensis -V2 "-DVERSION=$version" \
+    MSYS2_ARG_CONV_EXCL='*' makensis -V2 "-DVERSION=$version" "-DARCH=$arch" \
       "-DSOURCE=$(cygpath -w "$PWD/$stage")" \
       "-DOUTPUT=$(cygpath -w "$PWD/$out/$name-setup.exe")" packaging/windows.nsi
     rm -rf "$stage"

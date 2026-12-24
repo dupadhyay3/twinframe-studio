@@ -9,7 +9,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 case "$(uname -s)" in
-  MINGW* | MSYS*) preset=windows-x64 ;;
+  MINGW* | MSYS*)
+    # shellcheck source=scripts/windows-arch.sh
+    source scripts/windows-arch.sh
+    preset=windows-$arch
+    ;;
   Darwin)
     preset=macos
     # Ad-hoc signature, as in the OBS build script.
@@ -47,13 +51,44 @@ PYTHON
   mv "$chromium.part" "$chromium"
 }
 
+# Ubuntu has no package of the library that obs-webrtc uses for WHIP. This is the
+# version of the OBS downloads for the other systems.
+build_webrtc() {
+  local commit=4e4f4892dccb2a57fe3a490d0c9d958de4244e74 source
+  source=$PWD/vendor/obs-studio/.deps/libdatachannel-source
+  webrtc=$PWD/vendor/obs-studio/.deps/libdatachannel-$commit
+  if [[ -d $webrtc ]]; then
+    return
+  fi
+  rm -rf "$source"
+  git init -q --object-format=sha1 "$source"
+  git -C "$source" fetch -q --depth 1 \
+    https://github.com/paullouisageneau/libdatachannel.git "$commit"
+  git -C "$source" checkout -q --detach FETCH_HEAD
+  git -C "$source" submodule update -q --init --recursive --depth 1
+  cmake -S "$source" -B "$source/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DNO_WEBSOCKET=ON \
+    -DNO_TESTS=ON -DNO_EXAMPLES=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DCMAKE_INSTALL_PREFIX="$webrtc.part" -DCMAKE_INSTALL_LIBDIR=lib
+  cmake --build "$source/build" --parallel
+  cmake --install "$source/build"
+  # A static library needs these, but the installed files do not look for them.
+  sed -i '1i find_package(Threads REQUIRED)\nfind_package(OpenSSL REQUIRED)' \
+    "$webrtc.part/lib/cmake/LibDataChannel/LibDataChannelConfig.cmake"
+  mv "$webrtc.part" "$webrtc"
+  rm -rf "$source"
+}
+
 args=(
   --preset "$preset"
   -B "$PWD/build/obs"
   -DENABLE_FRONTEND=OFF
-  -DENABLE_SCRIPTING=ON
   -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/scripts/obs-scripting.cmake"
 )
+# OBS has no Lua and no matching Python for Windows on ARM.
+if [[ $preset != windows-arm64 ]]; then
+  args+=(-DENABLE_SCRIPTING=ON)
+fi
 if [[ $preset == macos ]]; then
   args+=(-DCMAKE_OSX_ARCHITECTURES="$(uname -m)")
 elif [[ $preset == ubuntu ]]; then
@@ -61,6 +96,8 @@ elif [[ $preset == ubuntu ]]; then
 fi
 
 if [[ $preset == ubuntu ]]; then
+  build_webrtc
+  args+=(-DENABLE_WEBRTC=ON -DLibDataChannel_ROOT="$webrtc")
   if [[ -n ${WITHOUT_BROWSER:-} ]]; then
     args+=(-DENABLE_BROWSER=OFF)
   else
@@ -82,7 +119,7 @@ cmake --build build/obs --config RelWithDebInfo --parallel
 
 # The programs that show the pages are normally built with the OBS window.
 case $preset in
-  windows-x64) helpers=obs-browser-helper ;;
+  windows-*) helpers=obs-browser-helper ;;
   macos) helpers="browser-helper browser-helper_gpu browser-helper_plugin browser-helper_renderer" ;;
   *) helpers=browser-helper ;;
 esac
@@ -95,7 +132,7 @@ done
 
 # OBS copies these when it builds its window. `obs.dll` does not load without
 # them. The digit leaves out the Qt of OBS, which would replace that of the app.
-if [[ $preset == windows-x64 ]]; then
-  cp vendor/obs-studio/.deps/obs-deps-[0-9]*-x64/bin/*.dll \
+if [[ $preset == windows-* ]]; then
+  cp vendor/obs-studio/.deps/obs-deps-[0-9]*-"$arch"/bin/*.dll \
     build/obs/rundir/RelWithDebInfo/bin/64bit/
 fi

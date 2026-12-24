@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
+The first version. It is an early one: few people have used it on their own computers.
+
 ### Added
 
 - Project planning documents: product features, requirements, development plan and agent instructions.
@@ -85,6 +89,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Recordings can keep the sound without any loss, for editing. Turn it on in the advanced settings (OUT-03, AUD-05).
 - A package for Ubuntu 26.04, tested automatically like those for Windows and macOS (PLT-06).
 - Screens and windows on Wayland desktops, the standard on Ubuntu, with **Screen or window** (SRC-02, PLT-06).
+- An installer for Windows 11 on ARM. It has no scripts and no VST effects, because OBS has none there (PLT-04).
+- One audio setup: choose the microphone and the sound of the computer once, in the first setup or under **Audio**. Horizontal, vertical and both use it, and the app warns when viewers would hear the same sound twice (AUD-10).
+- Sign in with the browser to Twitch, YouTube, Kick and Restream, and go live without copying a stream key. Accounts stay in the system's password store, and signing out removes them. The builds cannot do this yet, because the app is not registered at the platforms: until then they hide it and use stream keys (ACC-01, ACC-02).
+- Each platform has its icon in the settings, and a button that opens the website with your stream key (ACC-03).
+- Stream to Restream over WebRTC by pasting its WHIP address. Not tried with Restream itself yet (ACC-04).
+- A list of your scheduled streams on YouTube and Restream, with title, picture and time: pick one and go live to it (ACC-05).
+- One form for title, description, category, tags, language, picture and who can watch. Each platform gets only what it knows (ACC-06).
+- Your Twitch schedule: picking an entry fills in the title and category (ACC-07).
+- A website with the features, downloads and install steps, in `docs/index.html` (PLT-07).
 
 ### Changed
 
@@ -119,6 +132,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Development: the test of the built app also records at 480p on Linux (TEC-05).
 - Development: the test of the built app can close it more often than the app keeps logs (TEC-05).
 - Development: `plan.md` and `docs/plugins.md` show what GitHub Actions has tested on Ubuntu (PLT-06, PLG-06).
+- Development: `docs/improvements.md` lists the next improvements, with their requirement IDs.
+- Downloads are installers for each system, without a ZIP file around them. The ZIP for Windows is gone (PLT-07).
+- Development: the Windows ARM build reads the OBS headers without C11 atomics, which one of them uses there without including their header (PLT-04).
+- Development: `docs/platforms.md` explains how to register the app at the platforms, and a stand-in for them makes it possible to test without accounts (ACC-01).
+- Development: the test on Windows for ARM closes the first questions and the start menu of Windows, which covered the app, and takes its picture in time (PLT-04).
 
 ### Fixed
 
@@ -152,3 +170,6 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The app no longer risks a crash when it closes, or a dock with a web page closes, while the page still starts. This was seen once on a Mac (PLG-10, UX-11).
 - The sound no longer falls further and further behind on a computer that is too slow to draw every frame, and recordings stop there without a long wait (ORI-08, LOW-02).
 - Web page sources also appear on Linux computers without a graphics card, such as virtual machines (SRC-05, PLT-06).
+- Streaming over WebRTC (WHIP) works on Ubuntu. Before, that part was missing in the package (OUT-07, PLT-06).
+- Icons that are scrolled out of view no longer appear over other parts of the window (UI-01).
+- A stream key that you typed stays visible as dots in the settings when you add another channel. Before, the field looked empty, although the key was kept (OUT-04).
