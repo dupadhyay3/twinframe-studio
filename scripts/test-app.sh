@@ -127,6 +127,13 @@ for scene in "Scene 1" Test; do
 done
 echo "The script runs."
 
+if [[ $# -gt 1 ]]; then
+  grep -q "canvases of plugins: yes" "$folder"/logs/* || {
+    echo "error: a plugin cannot have its own canvas" >&2
+    exit 1
+  }
+fi
+
 # The plugin starts the virtual camera. There is none on macOS.
 if [[ $# -gt 1 && $(uname -s) != Darwin ]]; then
   for event in started stopped; do

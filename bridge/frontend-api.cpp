@@ -233,6 +233,7 @@ void FrontendApi::loadPluginData(const char *json)
 	if (!collection.empty()) {
 		on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING);
 		on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
+		removePluginCanvases();
 	}
 	pluginData = obs_data_create_from_json(json);
 	on_preload(pluginData);
@@ -581,7 +582,9 @@ void FrontendApi::close()
 	hotkeys.clear();
 	on_event(OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN);
 	on_event(OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP);
+	removePluginCanvases();
 	on_event(OBS_FRONTEND_EVENT_EXIT);
+	canvasRemoved.Disconnect();
 	setIdle(mutex, replay, false, nullptr);
 	setIdle(mutex, camera, false, nullptr);
 	std::vector<OBSSource> oldScenes;
@@ -850,6 +853,57 @@ void FrontendApi::obs_frontend_get_canvases(obs_frontend_canvas_list *list)
 		if (obs_canvas_t *canvas = obs_canvas_get_ref(this->canvas(layout))) {
 			da_push_back(list->canvases, &canvas);
 		}
+	}
+	const std::lock_guard lock(mutex);
+	for (const OBSCanvasAutoRelease &one : pluginCanvases) {
+		if (obs_canvas_t *canvas = obs_canvas_get_ref(one)) {
+			da_push_back(list->canvases, &canvas);
+		}
+	}
+}
+
+obs_canvas_t *FrontendApi::obs_frontend_add_canvas(const char *name, obs_video_info *video, int flags)
+{
+	obs_canvas_t *canvas = obs_canvas_create(name, video, flags);
+	if (!canvas) {
+		return nullptr;
+	}
+	const auto removed = [](void *data, calldata_t *params) {
+		const OBSCanvas canvas = static_cast<obs_canvas_t *>(calldata_ptr(params, "canvas"));
+		auto *api = static_cast<FrontendApi *>(data);
+		QMetaObject::invokeMethod(api->window, [api, canvas] { api->obs_frontend_remove_canvas(canvas); });
+	};
+	canvasRemoved.Connect(obs_get_signal_handler(), "canvas_remove", removed, this);
+	{
+		const std::lock_guard lock(mutex);
+		pluginCanvases.emplace_back(obs_canvas_get_ref(canvas));
+	}
+	on_event(OBS_FRONTEND_EVENT_CANVAS_ADDED);
+	return canvas;
+}
+
+bool FrontendApi::obs_frontend_remove_canvas(obs_canvas_t *canvas)
+{
+	// Removed after it has left the list, because that calls this again.
+	OBSCanvasAutoRelease removed;
+	{
+		const std::lock_guard lock(mutex);
+		const auto found = std::find(pluginCanvases.begin(), pluginCanvases.end(), canvas);
+		if (!canvas || found == pluginCanvases.end()) {
+			return false;
+		}
+		removed = std::move(*found);
+		pluginCanvases.erase(found);
+	}
+	obs_canvas_remove(removed);
+	on_event(OBS_FRONTEND_EVENT_CANVAS_REMOVED);
+	return true;
+}
+
+void FrontendApi::removePluginCanvases()
+{
+	while (!pluginCanvases.empty()) {
+		obs_frontend_remove_canvas(pluginCanvases.back());
 	}
 }
 

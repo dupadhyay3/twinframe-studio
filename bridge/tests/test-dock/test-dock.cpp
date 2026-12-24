@@ -232,6 +232,31 @@ void test()
 
 namespace {
 
+size_t countCanvases()
+{
+	obs_frontend_canvas_list canvases = {};
+	obs_frontend_get_canvases(&canvases);
+	const size_t count = canvases.canvases.num;
+	obs_frontend_canvas_list_free(&canvases);
+	return count;
+}
+
+// Adds two canvases with a scene, and removes one. The other one stays until the
+// app closes.
+void addCanvases()
+{
+	const size_t before = countCanvases();
+	obs_video_info video = {};
+	obs_get_video_info(&video);
+	const OBSCanvasAutoRelease removed = obs_frontend_add_canvas("Test canvas", &video, PROGRAM);
+	const OBSCanvasAutoRelease kept = obs_frontend_add_canvas("Test canvas 2", &video, PROGRAM);
+	const OBSSceneAutoRelease scene = obs_canvas_scene_create(kept, "Scene of the plugin");
+	const size_t during = countCanvases();
+	obs_canvas_remove(removed);
+	const bool works = kept && scene && during == before + 2 && countCanvases() == before + 1;
+	blog(works ? LOG_INFO : LOG_ERROR, "[test-dock] canvases of plugins: %s", works ? "yes" : "no");
+}
+
 // The camera runs until the first change of scenes.
 void onEvent(obs_frontend_event event, void *)
 {
@@ -242,6 +267,7 @@ void onEvent(obs_frontend_event event, void *)
 		config_set_string(obs_frontend_get_profile_config(), "TestDock", "MadeFor", "the start");
 		obs_frontend_start_virtualcam();
 		obs_frontend_take_screenshot();
+		addCanvases();
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED) {
 		blog(LOG_INFO, "[test-dock] camera started");
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED) {

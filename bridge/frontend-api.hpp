@@ -206,8 +206,10 @@ public:
 	{
 	}
 
-	obs_canvas_t *obs_frontend_add_canvas(const char *, obs_video_info *, int) override { return nullptr; }
-	bool obs_frontend_remove_canvas(obs_canvas_t *) override { return false; }
+	// Those of plugins last until another scene collection opens. The app does not
+	// save them.
+	obs_canvas_t *obs_frontend_add_canvas(const char *name, obs_video_info *video, int flags) override;
+	bool obs_frontend_remove_canvas(obs_canvas_t *canvas) override;
 	void obs_frontend_get_canvases(obs_frontend_canvas_list *) override;
 
 	void obs_frontend_copy_sceneitem(obs_sceneitem_t *) override {}
@@ -250,6 +252,7 @@ private:
 	// On the thread that wrote the replay.
 	static void replaySaved(void *data, calldata_t *);
 
+	void removePluginCanvases();
 	bool reserveDockId(const QString &id);
 	// Returns whether the output started or stopped.
 	static bool change(Running &running, obs_output_t *output);
@@ -292,6 +295,9 @@ private:
 	std::string lastReplay;
 	std::string lastScreenshot;
 	OBSCanvas canvases[2];
+	std::vector<OBSCanvasAutoRelease> pluginCanvases;
+	// A plugin can also remove its canvas without the frontend API.
+	OBSSignal canvasRemoved;
 	OBSDataAutoRelease pluginData;
 	PluginTranslator translator;
 	size_t currentScene = 0;
