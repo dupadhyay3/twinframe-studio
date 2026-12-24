@@ -4,6 +4,7 @@
 // No console window for the installed app.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod accounts;
 mod app;
 mod args;
 mod benchmark;
@@ -31,6 +32,7 @@ use std::{
 use obs::{Display, Obs};
 use twinframe_core::Layout;
 use twinframe_engine::Engine;
+use twinframe_platforms::Servers;
 
 use crate::{
     app::{App, Saved, config_folder},
@@ -171,6 +173,10 @@ fn start(
     window.load_plugin_data(&saved.model.plugin_data);
     let mut app = App::new(engine, user_folder, log_file, saved, plugins);
     app.has_browser = window.has_browser();
+    if let Some(address) = &args.platform_server {
+        let servers = Servers::stand_in(address);
+        app.accounts.servers = servers.ok_or("--platform-server needs http://127.0.0.1:PORT")?;
+    }
     let display = |layout| {
         let (width, height) = window.preview_size(layout);
         let canvas = app.engine.canvas(layout);

@@ -67,6 +67,7 @@ impl App {
     pub fn changes(&mut self) -> Option<String> {
         let mut values = self.scene_values();
         values.extend(self.form_state());
+        values.extend(self.account_values());
         values.extend(self.settings_values());
         values.push(("outputs", self.outputs()));
         let benchmark = self.benchmark.as_ref().map(Benchmark::state);
@@ -583,12 +584,22 @@ impl App {
                 entry.bytes = status.total_bytes;
             }
         }
-        json!(
-            running
-                .iter()
-                .map(|status| self.output(status))
-                .collect::<Vec<_>>()
-        )
+        let running = running.iter().map(|status| self.output(status));
+        // These wait for their account.
+        let preparing = self.accounts.preparing().map(|id| {
+            json!({
+                "kind": "stream",
+                "destination": id,
+                "layout": null,
+                "name": self.output_name(OutputId::Stream(id)),
+                "state": "starting",
+                "seconds": 0,
+                "kbps": 0,
+                "dropped": 0,
+                "frames": 0,
+            })
+        });
+        json!(running.chain(preparing).collect::<Vec<_>>())
     }
 
     fn output(&self, status: &OutputStatus) -> Value {

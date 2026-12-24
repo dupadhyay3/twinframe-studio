@@ -95,7 +95,7 @@ Sheet {
         Caption {
             visible: root.step === 3
             Layout.fillWidth: true
-            text: "Add your channel and its stream key now, or later in Settings. You can record without one."
+            text: "Add your channel now, or later in Settings. You can record without one."
             wrapMode: Text.WordWrap
         }
 

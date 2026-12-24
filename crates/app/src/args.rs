@@ -11,7 +11,9 @@ Usage: twinframe-studio [options]
   --smoke-test MS     Add a scene, close after MS milliseconds and fail if the
                       plugin added no dock
   --record            Record both layouts from the start, into the folder
-                      `recordings` in the settings folder";
+                      `recordings` in the settings folder
+  --platform-server URL
+                      Use a stand-in on this computer for the streaming platforms";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Args {
@@ -20,6 +22,7 @@ pub struct Args {
     pub settings_folder: Option<PathBuf>,
     pub smoke_test_ms: Option<u16>,
     pub record: bool,
+    pub platform_server: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -37,6 +40,7 @@ impl Args {
         let mut settings_folder = None;
         let mut smoke_test_ms = None;
         let mut record = false;
+        let mut platform_server = None;
         while let Some(arg) = args.next() {
             let mut value = || {
                 args.next()
@@ -48,6 +52,7 @@ impl Args {
                 Some("--safe-mode") => safe_mode = true,
                 Some("--record") => record = true,
                 Some("--settings-folder") => settings_folder = Some(value()?.into()),
+                Some("--platform-server") => platform_server = value()?.into_string().ok(),
                 Some("--smoke-test") => {
                     let ms = value()?;
                     let ms = ms.to_str().and_then(|ms| ms.parse().ok());
@@ -70,6 +75,7 @@ impl Args {
             settings_folder,
             smoke_test_ms,
             record,
+            platform_server,
         })
     }
 }
@@ -103,6 +109,7 @@ mod tests {
                 settings_folder: None,
                 smoke_test_ms: Some(500),
                 record: true,
+                platform_server: None,
             })
         );
     }

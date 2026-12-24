@@ -85,7 +85,7 @@ jobs:
             libgles2-mesa-dev libglib2.0-dev libglvnd-dev libjack-jackd2-dev libjansson-dev \
             libluajit-5.1-dev libmbedtls-dev libpci-dev libpipewire-0.3-dev libpulse-dev \
             libqrcodegencpp-dev librist-dev libsimde-dev libsndio-dev libspeexdsp-dev \
-            libsrt-openssl-dev libswresample-dev libswscale-dev libudev-dev libv4l-dev \
+            libsrt-openssl-dev libssl-dev libswresample-dev libswscale-dev libudev-dev libv4l-dev \
             libva-dev libvpl-dev libwayland-dev libwebsocketpp-dev libx11-dev \
             libx11-xcb-dev libx264-dev libxcb-composite0-dev libxcb-randr0-dev \
             libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb1-dev \
@@ -182,7 +182,17 @@ jobs:
           echo "QT_DIR=$qt/6.11.1/$folder" >> "$GITHUB_ENV"
           echo "bin=$bin" >> "$GITHUB_ENV"
 
+      # The apps registered at the platforms (docs/platforms.md). Without them,
+      # users enter their own.
       - name: Build the app
+        env:
+          TWINFRAME_GOOGLE_CLIENT_ID: ${{ secrets.TWINFRAME_GOOGLE_CLIENT_ID }}
+          TWINFRAME_GOOGLE_CLIENT_SECRET: ${{ secrets.TWINFRAME_GOOGLE_CLIENT_SECRET }}
+          TWINFRAME_TWITCH_CLIENT_ID: ${{ secrets.TWINFRAME_TWITCH_CLIENT_ID }}
+          TWINFRAME_KICK_CLIENT_ID: ${{ secrets.TWINFRAME_KICK_CLIENT_ID }}
+          TWINFRAME_KICK_CLIENT_SECRET: ${{ secrets.TWINFRAME_KICK_CLIENT_SECRET }}
+          TWINFRAME_RESTREAM_CLIENT_ID: ${{ secrets.TWINFRAME_RESTREAM_CLIENT_ID }}
+          TWINFRAME_RESTREAM_CLIENT_SECRET: ${{ secrets.TWINFRAME_RESTREAM_CLIENT_SECRET }}
         run: scripts/build-app.sh
 
       - name: Lint the app
@@ -223,6 +233,22 @@ jobs:
               trap "chmod -R a+rX build/test-app" EXIT
               xvfb-run -a -s "-screen 0 1280x800x24" scripts/test-app.sh \
                 /usr/lib/twinframe-studio/bin/twinframe-studio build/bridge/test-dock.so'
+
+      # The runner with ARM shows the privacy questions of a new Windows on top of
+      # every window. A user has answered them before installing an app.
+      - name: Close the first questions of Windows
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: powershell
+        run: |
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE"
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name DisablePrivacyExperience -Value 1 -Type DWord
+          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost* `
+            -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          Get-Process | Where-Object MainWindowHandle -ne 0 |
+            Format-Table Id, ProcessName, MainWindowTitle -AutoSize
+          exit 0
 
       # After the upload, because the runners have no graphics card.
       - name: Install the package

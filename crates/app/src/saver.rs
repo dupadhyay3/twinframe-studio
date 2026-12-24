@@ -13,7 +13,7 @@ use twinframe_core::{Collection, Preferences, Settings, StoreError, save};
 pub enum File {
     Collection(Collection),
     Settings(Settings),
-    Preferences(Preferences),
+    Preferences(Box<Preferences>),
 }
 
 enum Job {
@@ -49,7 +49,7 @@ impl Saver {
                     let result = match &file {
                         File::Collection(value) => save(&path, value),
                         File::Settings(value) => save(&path, value),
-                        File::Preferences(value) => save(&path, value),
+                        File::Preferences(value) => save(&path, value.as_ref()),
                     };
                     if let Err(error) = result {
                         // Nobody listens any more while the app closes.

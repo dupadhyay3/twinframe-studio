@@ -22,14 +22,45 @@ Sheet {
             value: "twitch"
         },
         {
+            label: "Kick",
+            value: "kick"
+        },
+        {
+            label: "Restream",
+            value: "restream"
+        },
+        {
+            label: "Restream WHIP",
+            value: "restreamwhip"
+        },
+        {
             label: "Facebook",
             value: "facebook"
+        },
+        {
+            label: "Instagram",
+            value: "instagram"
         },
         {
             label: "Other server",
             value: "custom"
         }
     ]
+    // Where the services without an account here show what they need.
+    readonly property var websites: ({
+            facebook: {
+                text: "Copy the stream key from Facebook. Set the title and the description there too.",
+                address: "https://www.facebook.com/live/producer"
+            },
+            instagram: {
+                text: "Instagram shows a new server address and stream key for each stream. Set the title there too.",
+                address: "https://www.instagram.com/"
+            },
+            restreamwhip: {
+                text: "Copy the WHIP stream address from the page of your stream at Restream. It needs no key.",
+                address: "https://app.restream.io/"
+            }
+        })
     readonly property var layouts: [
         {
             label: "Horizontal",
@@ -77,16 +108,22 @@ Sheet {
         Backend.run("setLook", Object.assign({}, Backend.look, values));
     }
 
-    function addDestination(): void {
+    // Whether the app can sign in to a service, or already has.
+    function hasAccount(service: string): bool {
+        return Backend.accounts.some(account => account.platform === service && (account.isReady || account.account !== null));
+    }
+
+    function addDestination(service: var): void {
         change({
             destinations: draft.destinations.concat([
                 {
                     id: Date.now(),
-                    name: "YouTube",
+                    name: service.label,
                     layout: draft.mode === "vertical" ? "vertical" : "horizontal",
-                    service: "youtube",
+                    service: service.value,
                     custom_server: "",
-                    enabled: true
+                    enabled: true,
+                    account: hasAccount(service.value)
                 }
             ])
         });
@@ -193,7 +230,7 @@ Sheet {
 
                 Caption {
                     visible: root.draft.destinations.length === 0 && root.searched.length === 0
-                    text: "Add a channel. You find its stream key in the live settings of the service."
+                    text: "Add a channel, then sign in or paste its stream key."
                     quiet: true
                 }
 
@@ -210,10 +247,14 @@ Sheet {
                             layout: "horizontal",
                             service: "youtube",
                             custom_server: "",
-                            enabled: false
+                            enabled: false,
+                            account: false
                         }
 
-                        visible: root.shows("Where to stream: channel, stream key, server, service, layout " + entry.name)
+                        readonly property bool hasPlatform: Backend.accounts.some(account => account.platform === entry.service)
+                        readonly property bool usesKey: !(hasPlatform && entry.account)
+
+                        visible: root.shows("Where to stream: channel, account, sign in, stream key, server, service, layout " + entry.name)
                         Layout.fillWidth: true
                         implicitHeight: form.implicitHeight + 20
                         radius: Theme.radius
@@ -237,6 +278,10 @@ Sheet {
                                     })
                                 }
 
+                                ServiceIcon {
+                                    service: card.entry.service
+                                }
+
                                 Field {
                                     Layout.fillWidth: true
                                     text: card.entry.name
@@ -247,18 +292,20 @@ Sheet {
                                 }
 
                                 Choice {
+                                    // For "Restream WHIP".
+                                    Layout.preferredWidth: implicitWidth + 14
                                     options: root.services
                                     value: card.entry.service
                                     Accessible.name: "Service"
                                     onChosen: value => {
                                         const known = root.services.some(service => service.label === card.entry.name);
                                         const label = root.services.find(service => service.value === value).label;
-                                        root.changeDestination(card.index, known ? {
+                                        root.changeDestination(card.index, Object.assign({
                                             service: value,
+                                            account: root.hasAccount(value)
+                                        }, known ? {
                                             name: label
-                                        } : {
-                                            service: value
-                                        });
+                                        } : {}));
                                     }
                                 }
 
@@ -280,11 +327,39 @@ Sheet {
                                 }
                             }
 
+                            AccountRow {
+                                Layout.fillWidth: true
+                                visible: card.hasPlatform
+                                platform: card.entry.service
+                                usesAccount: card.entry.account
+                                onChosen: usesAccount => root.changeDestination(card.index, {
+                                        account: usesAccount
+                                    })
+                            }
+
+                            RowLayout {
+                                visible: root.websites[card.entry.service] !== undefined
+                                spacing: 8
+
+                                Caption {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    quiet: true
+                                    text: root.websites[card.entry.service]?.text ?? ""
+                                }
+
+                                TextButton {
+                                    text: "Open the website"
+                                    onClicked: Qt.openUrlExternally(root.websites[card.entry.service].address)
+                                }
+                            }
+
                             Field {
                                 Layout.fillWidth: true
-                                visible: card.entry.service === "custom"
+                                visible: card.usesKey && ["custom", "kick", "instagram"].includes(card.entry.service)
                                 text: card.entry.custom_server
-                                placeholderText: "Server, such as rtmp://example.com/live, srt://example.com:9000 or a WHIP address"
+                                placeholderText: card.entry.service === "custom" ? "Server, such as rtmp://example.com/live, srt://example.com:9000 or a WHIP address" : "Server address, which is beside the stream key"
+                                Accessible.name: "Server"
                                 onEditingFinished: root.changeDestination(card.index, {
                                     custom_server: text
                                 })
@@ -292,8 +367,12 @@ Sheet {
 
                             Field {
                                 Layout.fillWidth: true
+                                visible: card.usesKey
                                 echoMode: TextInput.Password
                                 readonly property string keyName: {
+                                    if (card.entry.service === "restreamwhip") {
+                                        return "WHIP stream address";
+                                    }
                                     if (card.entry.service !== "custom" || card.entry.custom_server.startsWith("rtmp")) {
                                         return "Stream key";
                                     }
@@ -308,11 +387,48 @@ Sheet {
                     }
                 }
 
-                TextButton {
-                    visible: root.shows("Where to stream: add a channel, stream key, server, service, YouTube, Twitch, Facebook")
-                    text: "Add a channel"
-                    iconName: "add"
-                    onClicked: root.addDestination()
+                Flow {
+                    visible: root.shows("Where to stream: add a channel, sign in, stream key, server, service, YouTube, Twitch, Kick, Restream, Facebook, Instagram")
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Repeater {
+                        model: root.services.filter(service => service.value !== "restreamwhip")
+
+                        AbstractButton {
+                            id: tile
+
+                            required property var modelData
+
+                            implicitWidth: Theme.size(96)
+                            implicitHeight: Theme.size(68)
+                            Accessible.name: "Add " + modelData.label
+                            Keys.onReturnPressed: clicked()
+                            Keys.onEnterPressed: clicked()
+                            onClicked: root.addDestination(modelData)
+
+                            contentItem: Item {
+                                ServiceIcon {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: Theme.size(10)
+                                    service: tile.modelData.value
+                                }
+
+                                Caption {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: Theme.size(41)
+                                    text: tile.modelData.label
+                                }
+                            }
+
+                            background: Rectangle {
+                                radius: Theme.radius
+                                color: tile.hovered || tile.down ? Theme.controlHover : Theme.control
+                                border.width: tile.visualFocus ? 2 : 0
+                                border.color: Theme.text
+                            }
+                        }
+                    }
                 }
 
                 Heading {

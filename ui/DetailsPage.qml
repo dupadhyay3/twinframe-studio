@@ -1,0 +1,691 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+// What the next stream is about, and the scheduled streams (ACC-05 to ACC-07).
+Sheet {
+    id: root
+
+    property var draft: copy()
+    property bool isChanged: false
+    readonly property var signedIn: Backend.accounts.filter(account => account.account !== null)
+    readonly property var websites: Backend.settings.destinations.filter(destination => ["facebook", "instagram"].includes(destination.service))
+    readonly property var languages: ["", "en", "hi", "es", "pt", "fr", "de", "it", "nl", "pl", "tr", "ru", "uk", "ar", "bn", "ta", "te", "mr", "id", "ms", "vi", "th", "ja", "ko", "zh"].map(code => ({
+                label: code === "" ? "As on Twitch" : Qt.locale(code).nativeLanguageName || code,
+                value: code
+            }))
+
+    signal settingsRequested
+
+    function copy(): var {
+        return JSON.parse(JSON.stringify(Backend.details));
+    }
+
+    function has(platform: string): bool {
+        return signedIn.some(account => account.platform === platform);
+    }
+
+    function names(platforms: var): string {
+        return signedIn.filter(account => platforms.includes(account.platform)).map(account => account.label).join(", ");
+    }
+
+    function change(values: var): void {
+        draft = Object.assign({}, draft, values);
+        isChanged = true;
+    }
+
+    function save(): void {
+        if (isChanged) {
+            isChanged = false;
+            Backend.run("saveDetails", {
+                details: draft
+            });
+        }
+    }
+
+    function pick(platform: string, id: string, destination: var): void {
+        save();
+        Backend.run("pickUpcoming", {
+            platform: platform,
+            id: id,
+            destination: destination
+        });
+        // The form now has its title.
+        draft = copy();
+    }
+
+    function time(text: var): string {
+        return text ? new Date(text).toLocaleString(Qt.locale(), Locale.ShortFormat) : "No time yet";
+    }
+
+    title: "Title and schedule"
+    bodyWidth: Theme.size(780)
+
+    Component.onCompleted: {
+        for (const account of signedIn) {
+            // Kick has no schedule that apps can read.
+            if (account.platform !== "kick") {
+                Backend.run("loadUpcoming", {
+                    platform: account.platform
+                });
+            }
+        }
+        if (has("restream")) {
+            Backend.run("loadChannels");
+        }
+    }
+    Component.onDestruction: save()
+
+    component Heading: Caption {
+        Layout.topMargin: 8
+        font.pixelSize: Theme.large
+        font.weight: Font.DemiBold
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
+    }
+
+    // A field, with the platforms that get it.
+    component Part: RowLayout {
+        id: part
+
+        required property string label
+        property var platforms: []
+        default property alias content: slot.data
+
+        visible: platforms.some(platform => root.has(platform))
+        Layout.fillWidth: true
+        spacing: 12
+
+        ColumnLayout {
+            Layout.fillWidth: false
+            Layout.preferredWidth: Theme.size(180)
+            Layout.alignment: Qt.AlignTop
+            spacing: 0
+
+            Caption {
+                Layout.preferredHeight: Theme.controlHeight
+                text: part.label
+            }
+
+            Caption {
+                Layout.fillWidth: true
+                visible: root.signedIn.length > 1
+                text: root.names(part.platforms)
+                quiet: true
+                wrapMode: Text.WordWrap
+                font.pixelSize: Theme.small
+            }
+        }
+
+        ColumnLayout {
+            id: slot
+
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            spacing: 6
+        }
+    }
+
+    component CategoryPart: Part {
+        id: category
+
+        required property string platform
+        required property string field
+        readonly property var found: Backend.foundCategories[platform]
+        readonly property var current: root.draft[field] ?? null
+        property bool isFinding: false
+
+        function find(): void {
+            if (words.text.trim() !== "") {
+                isFinding = true;
+                Backend.run("findCategories", {
+                    platform: platform,
+                    text: words.text.trim()
+                });
+            }
+        }
+
+        platforms: [platform]
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Caption {
+                Layout.fillWidth: true
+                text: category.current ? category.current.name : "As on the website"
+                quiet: !category.current
+            }
+
+            IconButton {
+                visible: category.current !== null
+                iconName: "close"
+                help: "Do not change the category"
+                onClicked: root.change({
+                    [category.field]: null
+                })
+            }
+
+            Field {
+                id: words
+
+                Layout.preferredWidth: Theme.size(200)
+                placeholderText: "Find a category"
+                Accessible.name: category.label + ": find"
+                onAccepted: category.find()
+            }
+
+            TextButton {
+                text: "Find"
+                onClicked: category.find()
+            }
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            visible: category.isFinding && category.found !== undefined
+            spacing: 6
+
+            Repeater {
+                model: (category.found?.found ?? []).slice(0, 12)
+
+                TextButton {
+                    required property var modelData
+
+                    text: modelData.name
+                    onClicked: {
+                        root.change({
+                            [category.field]: modelData
+                        });
+                        words.clear();
+                        category.isFinding = false;
+                    }
+                }
+            }
+
+            Caption {
+                visible: category.found?.found.length === 0
+                text: "No category has “" + (category.found?.words ?? "") + "” in its name."
+                quiet: true
+            }
+        }
+    }
+
+    ScrollView {
+        id: scroll
+
+        anchors.fill: parent
+        contentWidth: availableWidth
+        clip: true
+
+        ColumnLayout {
+            width: scroll.availableWidth - 14
+            spacing: 10
+
+            RowLayout {
+                visible: root.signedIn.length === 0
+                spacing: 12
+
+                Caption {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Sign in to YouTube, Twitch, Kick or Restream to set the title from here and to see your scheduled streams."
+                }
+
+                TextButton {
+                    text: "Open the settings"
+                    onClicked: root.settingsRequested()
+                }
+            }
+
+            Repeater {
+                model: ["youtube", "restream", "twitch"].filter(platform => root.has(platform))
+
+                ColumnLayout {
+                    id: schedule
+
+                    required property string modelData
+                    readonly property var account: Backend.accounts.find(account => account.platform === modelData)
+                    readonly property var state: Backend.schedules[modelData]
+                    readonly property var entries: state?.entries ?? []
+                    readonly property var destinations: Backend.settings.destinations.filter(destination => destination.service === modelData && destination.account)
+
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    RowLayout {
+                        spacing: 8
+
+                        ServiceIcon {
+                            service: schedule.modelData
+                        }
+
+                        Heading {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 0
+                            text: "Scheduled on " + schedule.account.label
+                        }
+
+                        TextButton {
+                            text: schedule.state?.isLoading ? "Looking" : "Refresh"
+                            enabled: !schedule.state?.isLoading
+                            Accessible.name: "Refresh the streams on " + schedule.account.label
+                            onClicked: Backend.run("loadUpcoming", {
+                                platform: schedule.modelData
+                            })
+                        }
+                    }
+
+                    Caption {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        visible: text !== ""
+                        quiet: !schedule.state?.problem
+                        color: schedule.state?.problem ? Theme.warning : Theme.quiet
+                        text: {
+                            if (schedule.state?.problem) {
+                                return schedule.state.problem;
+                            }
+                            if (schedule.state?.entries && schedule.entries.length === 0) {
+                                return "Nothing is scheduled on " + schedule.account.label + ".";
+                            }
+                            if (schedule.modelData === "twitch" && schedule.entries.length > 0) {
+                                return "Picking one fills in its title and category below.";
+                            }
+                            return schedule.entries.length > 0 && schedule.destinations.length === 0 ? "To go live to one of these, add " + schedule.account.label + " with your account in Settings." : "";
+                        }
+                    }
+
+                    Repeater {
+                        model: schedule.entries
+
+                        Rectangle {
+                            id: row
+
+                            required property var modelData
+                            readonly property var picked: schedule.destinations.find(destination => Backend.picked[destination.id]?.id === modelData.id)
+
+                            Layout.fillWidth: true
+                            implicitHeight: Theme.size(66)
+                            radius: Theme.radius
+                            color: Theme.panel
+                            border.width: picked ? 2 : 0
+                            border.color: Theme.accent
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 12
+
+                                Rectangle {
+                                    Layout.preferredWidth: Theme.size(88)
+                                    Layout.fillHeight: true
+                                    visible: schedule.modelData !== "twitch"
+                                    color: Theme.control
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: row.modelData.picture ?? ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Caption {
+                                        Layout.fillWidth: true
+                                        text: row.modelData.title || "Without a title"
+                                        font.weight: Font.Medium
+                                    }
+
+                                    Caption {
+                                        Layout.fillWidth: true
+                                        quiet: true
+                                        text: root.time(row.modelData.time) + (row.modelData.category ? ", " + row.modelData.category.name : "") + (row.picked ? ". Go Live starts it on " + row.picked.name + "." : "")
+                                    }
+                                }
+
+                                TextButton {
+                                    visible: schedule.modelData === "twitch" || schedule.destinations.length > 0
+                                    text: row.picked ? "Do not use" : schedule.modelData === "twitch" ? "Use its title" : "Pick"
+                                    Accessible.name: text + ": " + row.modelData.title
+                                    onClicked: {
+                                        if (row.picked) {
+                                            Backend.run("unpickUpcoming", {
+                                                destination: row.picked.id
+                                            });
+                                        } else if (schedule.modelData === "twitch") {
+                                            root.pick("twitch", row.modelData.id, null);
+                                        } else if (schedule.destinations.length === 1) {
+                                            root.pick(schedule.modelData, row.modelData.id, schedule.destinations[0].id);
+                                        } else {
+                                            Backend.openMenu(schedule.destinations.map(destination => ({
+                                                        text: destination.name + " (" + destination.layout + ")",
+                                                        run: () => root.pick(schedule.modelData, row.modelData.id, destination.id)
+                                                    })));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Heading {
+                visible: root.signedIn.length > 0
+                text: "About the stream"
+            }
+
+            Part {
+                label: "Title"
+                platforms: ["youtube", "twitch", "kick", "restream"]
+
+                Field {
+                    Layout.fillWidth: true
+                    text: root.draft.title
+                    maximumLength: 100
+                    placeholderText: "An empty field changes nothing there"
+                    Accessible.name: "Title"
+                    onTextEdited: root.change({
+                        title: text
+                    })
+                }
+            }
+
+            Repeater {
+                model: root.has("restream") ? Backend.restreamChannels ?? [] : []
+
+                Part {
+                    id: channelTitle
+
+                    required property var modelData
+
+                    label: "On " + modelData.name
+                    platforms: ["restream"]
+
+                    Field {
+                        Layout.fillWidth: true
+                        text: root.draft.restream_titles[channelTitle.modelData.id] ?? ""
+                        maximumLength: 100
+                        placeholderText: "The title above"
+                        Accessible.name: "Title " + channelTitle.label
+                        onTextEdited: root.change({
+                            restream_titles: Object.assign({}, root.draft.restream_titles, {
+                                [channelTitle.modelData.id]: text
+                            })
+                        })
+                    }
+                }
+            }
+
+            Part {
+                label: "Description"
+                platforms: ["youtube", "restream"]
+
+                TextArea {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: Theme.size(80)
+                    text: root.draft.description
+                    wrapMode: TextEdit.Wrap
+                    color: Theme.text
+                    font.pixelSize: Theme.normal
+                    selectByMouse: true
+                    KeyNavigation.priority: KeyNavigation.BeforeItem
+                    KeyNavigation.tab: tags
+                    Accessible.name: "Description"
+                    // It has no signal for only what the user types.
+                    onTextChanged: {
+                        if (activeFocus && text !== root.draft.description) {
+                            root.change({
+                                description: text
+                            });
+                        }
+                    }
+
+                    background: Rectangle {
+                        radius: Theme.radius
+                        color: Theme.window
+                        border.width: parent.activeFocus ? 2 : 1
+                        border.color: parent.activeFocus ? Theme.accent : Theme.line
+                    }
+                }
+            }
+
+            CategoryPart {
+                label: "Twitch category"
+                platform: "twitch"
+                field: "twitch_category"
+            }
+
+            CategoryPart {
+                label: "Kick category"
+                platform: "kick"
+                field: "kick_category"
+            }
+
+            Part {
+                label: "Tags"
+                platforms: ["twitch", "kick"]
+
+                Field {
+                    id: tags
+
+                    Layout.fillWidth: true
+                    text: root.draft.tags.join(", ")
+                    placeholderText: "Up to 10, with commas between them"
+                    Accessible.name: "Tags"
+                    // While typing, the last comma has to stay.
+                    onEditingFinished: root.change({
+                        tags: text.split(",").map(tag => tag.trim()).filter(tag => tag !== "")
+                    })
+                }
+            }
+
+            Part {
+                label: "Language"
+                platforms: ["twitch"]
+
+                Choice {
+                    options: root.languages
+                    value: root.draft.language
+                    Accessible.name: "Language"
+                    onChosen: value => root.change({
+                            language: value
+                        })
+                }
+            }
+
+            Part {
+                label: "Picture"
+                platforms: ["youtube"]
+
+                RowLayout {
+                    spacing: 8
+
+                    Image {
+                        Layout.preferredWidth: Theme.size(88)
+                        Layout.preferredHeight: Theme.size(50)
+                        visible: status === Image.Ready
+                        source: root.draft.picture ? Backend.fileUrl(root.draft.picture) : ""
+                        sourceSize.width: 176
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                    }
+
+                    TextButton {
+                        text: root.draft.picture ? "Change" : "Choose a picture"
+                        help: "JPEG or PNG, up to 2 MB. 1280x720 looks best."
+                        onClicked: Backend.pick("open", "Pictures (*.jpg *.jpeg *.png)", root.draft.picture ?? "", file => root.change({
+                                picture: file
+                            }))
+                    }
+
+                    TextButton {
+                        visible: root.draft.picture !== null
+                        text: "Remove"
+                        onClicked: root.change({
+                            picture: null
+                        })
+                    }
+                }
+            }
+
+            Part {
+                label: "Who can watch"
+                platforms: ["youtube"]
+
+                Segments {
+                    Layout.preferredWidth: Theme.size(320)
+                    options: [
+                        {
+                            label: "Everyone",
+                            value: "public"
+                        },
+                        {
+                            label: "With the link",
+                            value: "unlisted"
+                        },
+                        {
+                            label: "Only me",
+                            value: "private"
+                        }
+                    ]
+                    value: root.draft.privacy
+                    onChosen: value => root.change({
+                            privacy: value
+                        })
+                }
+
+                Check {
+                    text: "Made for children"
+                    checked: root.draft.made_for_children
+                    onToggled: root.change({
+                        made_for_children: checked
+                    })
+                }
+            }
+
+            RowLayout {
+                visible: root.signedIn.length > 0
+                spacing: 12
+
+                TextButton {
+                    text: "Send now"
+                    help: "Without this, Go Live sends it"
+                    colour: Theme.accent
+                    enabled: !Object.values(Backend.sentDetails).some(sent => sent.state === "waiting")
+                    onClicked: {
+                        tags.editingFinished();
+                        root.save();
+                        Backend.run("sendDetails");
+                    }
+                }
+
+                Caption {
+                    Layout.fillWidth: true
+                    quiet: true
+                    wrapMode: Text.WordWrap
+                    text: "Go Live sends your changes by itself." + (root.has("youtube") ? " A stream that is not scheduled gets them on YouTube when it starts." : "")
+                }
+            }
+
+            Repeater {
+                model: root.signedIn.filter(account => Backend.sentDetails[account.platform] !== undefined)
+
+                RowLayout {
+                    id: answer
+
+                    required property var modelData
+                    readonly property var sent: Backend.sentDetails[modelData.platform]
+
+                    spacing: 8
+
+                    ServiceIcon {
+                        service: answer.modelData.platform
+                    }
+
+                    Caption {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: answer.sent?.state === "problem" ? Theme.warning : Theme.text
+                        text: ({
+                                waiting: "Sending to " + answer.modelData.label,
+                                done: answer.modelData.label + " has it.",
+                                problem: answer.sent?.problem ?? ""
+                            })[answer.sent?.state] ?? ""
+                    }
+                }
+            }
+
+            Heading {
+                visible: root.has("youtube")
+                text: "Schedule this stream"
+            }
+
+            RowLayout {
+                visible: root.has("youtube")
+                spacing: 8
+
+                Caption {
+                    text: "Start on YouTube at"
+                }
+
+                Field {
+                    id: startTime
+
+                    readonly property var when: Date.fromLocaleString(Qt.locale("en_GB"), text.trim(), "yyyy-MM-dd HH:mm")
+                    readonly property bool isGood: !isNaN(when.getTime()) && when > new Date()
+
+                    Layout.preferredWidth: Theme.size(170)
+                    text: Qt.formatDateTime(new Date(Date.now() + 86400000), "yyyy-MM-dd HH:00")
+                    Accessible.name: "Start, as year-month-day hour:minute"
+                }
+
+                TextButton {
+                    text: Backend.isScheduling ? "Scheduling" : "Schedule"
+                    enabled: !Backend.isScheduling && startTime.isGood && root.draft.title.trim() !== ""
+                    help: "Needs a title and a time in the future"
+                    onClicked: {
+                        root.save();
+                        Backend.run("scheduleStream", {
+                            time: startTime.when.toISOString()
+                        });
+                    }
+                }
+            }
+
+            Repeater {
+                model: root.websites
+
+                RowLayout {
+                    id: website
+
+                    required property var modelData
+                    readonly property bool isFacebook: modelData.service === "facebook"
+
+                    spacing: 8
+
+                    ServiceIcon {
+                        service: website.modelData.service
+                    }
+
+                    Caption {
+                        Layout.fillWidth: true
+                        text: "Set the title and the description on the website of " + (website.isFacebook ? "Facebook." : "Instagram.")
+                    }
+
+                    TextButton {
+                        text: "Open the website"
+                        onClicked: Qt.openUrlExternally(website.isFacebook ? "https://www.facebook.com/live/producer" : "https://www.instagram.com/")
+                    }
+                }
+            }
+        }
+    }
+}

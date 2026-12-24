@@ -5,9 +5,9 @@ The next things to build after the first version, in the order of the list from 
 | # | Improvement | IDs | Status |
 |---|---|---|---|
 | 1 | One audio setup | AUD-10 | Done |
-| 2 | Sign in to platforms | ACC-01 to ACC-04 | Open |
-| 3 | Scheduled live streams | ACC-05 | Open |
-| 4 | One form for all platforms | ACC-06, ACC-07 | Open |
+| 2 | Sign in to platforms | ACC-01 to ACC-04 | Built, not tried with real accounts |
+| 3 | Scheduled live streams | ACC-05 | Built, not tried with real accounts |
+| 4 | One form for all platforms | ACC-06, ACC-07 | Built, not tried with real accounts |
 | 5 | Installers to download | PLT-07 | Open |
 | 6 | Systems | PLT-01, PLT-02, PLT-04, PLT-06 | Open |
 
@@ -23,6 +23,8 @@ The same sounds, set up once, whether the stream is horizontal, vertical or both
 ## 2. Sign in to platforms
 
 Sign in in the browser, as in OBS and Camo Studio. Each platform shows its icon: Twitch, YouTube, Kick, Restream, Facebook and Instagram.
+
+The apps that have to be registered are in [platforms.md](platforms.md).
 
 Restream also takes WebRTC: paste its WHIP address. It needs no bearer token, and gets H.264 video and Opus sound.
 

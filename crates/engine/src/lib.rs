@@ -12,7 +12,7 @@ use std::{
 
 use obs::{Canvas, Obs, VideoError, VideoSettings};
 use obs_sys::obs_output_t;
-use twinframe_core::{Collection, FilterId, Layout, Scene, SceneId, Settings, SourceId};
+use twinframe_core::{Collection, FilterId, Layout, Scene, SceneId, Service, Settings, SourceId};
 
 pub use kinds::{Category, SourceChoice, source_choices};
 pub use outputs::{OutputError, OutputId, OutputState, OutputStatus};
@@ -234,18 +234,31 @@ impl Engine {
         settings: &Settings,
         key: &str,
     ) -> Result<(), OutputError> {
+        let entry = settings.destinations.iter().find(|d| d.id == destination);
+        let entry = entry.ok_or(OutputError::NoDestination)?;
+        // The whole address is secret there, and there is no key.
+        let (server, key) = match entry.service {
+            Service::RestreamWhip if key.trim().is_empty() => return Err(OutputError::NoAddress),
+            Service::RestreamWhip => (key.trim(), ""),
+            _ => (entry.server(), key),
+        };
+        self.start_stream_to(destination, settings, server, key)
+    }
+
+    /// The same, to a server that an account gave (ACC-01).
+    pub fn start_stream_to(
+        &mut self,
+        destination: u64,
+        settings: &Settings,
+        server: &str,
+        key: &str,
+    ) -> Result<(), OutputError> {
         self.configure(settings).map_err(OutputError::Engine)?;
-        let destination = settings
-            .destinations
-            .iter()
-            .find(|entry| entry.id == destination)
-            .ok_or(OutputError::NoDestination)?;
-        self.outputs.start_stream(
-            &self.canvases[destination.layout as usize],
-            destination,
-            settings,
-            key,
-        )
+        let entry = settings.destinations.iter().find(|d| d.id == destination);
+        let entry = entry.ok_or(OutputError::NoDestination)?;
+        let canvas = &self.canvases[entry.layout as usize];
+        self.outputs
+            .start_stream(canvas, entry, settings, server, key)
     }
 
     /// Stops an output without touching the others (ORI-11).

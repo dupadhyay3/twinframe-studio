@@ -13,8 +13,18 @@
 
 1. The first setup asks what you want to stream and tests your computer to find a quality that it can keep up. If you use OBS Studio, it can bring your scenes, channel and quality along.
 2. Press **+** next to **Sources** to add your screen, game or camera, and **+** next to **Audio** to add your microphone, if you have not chosen it in the setup. You set up the sound once: horizontal, vertical and all scenes use it.
-3. Open **Settings**, add a channel and enter its stream key. The key is kept in the password store of your computer, never in a file.
+3. Open **Settings**, choose your platform and sign in with the browser. Or enter the stream key of your channel, as for Facebook and Instagram. Accounts and keys are kept in the password store of your computer, never in a file.
 4. Press **Go Live**. The bar at the top shows the time, the bitrate and lost frames. **Record** works with or without a stream.
+
+## Title and schedule
+
+Press **Title and schedule** at the top after signing in.
+
+- **Title, description, category, tags and picture** are in one form. Each platform gets only what it knows, when you go live or press **Send now**.
+- **Scheduled streams** of YouTube and Restream are in a list. Pick one, then press **Go Live**. **Refresh** looks for new ones. On Twitch, picking one fills in the title and category.
+- Facebook, Instagram and Restream channels without this keep the title that you set on their website.
+
+If signing in says that no app is registered, see [platforms.md](platforms.md).
 
 ## Horizontal and vertical
 

@@ -36,6 +36,7 @@ Rectangle {
             palette: palettePage,
             source: addSourcePage,
             sound: addSoundPage,
+            details: detailsPage,
             outputs: outputsPage,
             settings: settingsPage,
             hotkeys: hotkeysPage,
@@ -97,6 +98,7 @@ Rectangle {
             Layout.fillWidth: true
             onSettingsRequested: root.page = settingsPage
             onOutputsRequested: root.page = outputsPage
+            onDetailsRequested: root.page = detailsPage
             onConfirmEndRequested: root.confirmEnd()
         }
 
@@ -320,6 +322,15 @@ Rectangle {
             onLogRequested: root.page = logPage
             onHotkeysRequested: root.page = hotkeysPage
             onPluginsRequested: root.page = pluginsPage
+        }
+    }
+
+    Component {
+        id: detailsPage
+
+        DetailsPage {
+            onClosed: root.page = null
+            onSettingsRequested: root.page = settingsPage
         }
     }
 

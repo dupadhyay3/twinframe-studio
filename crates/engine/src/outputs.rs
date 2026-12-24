@@ -319,9 +319,10 @@ impl Outputs {
         canvas: &Canvas,
         destination: &Destination,
         settings: &Settings,
+        server: &str,
         key: &str,
     ) -> Result<(), OutputError> {
-        let protocol = destination.protocol().ok_or(OutputError::NoDestination)?;
+        let protocol = Protocol::of_server(server).ok_or(OutputError::NoAddress)?;
         if key.trim().is_empty() && protocol.needs_key() {
             return Err(OutputError::NoKey);
         }
@@ -340,7 +341,7 @@ impl Outputs {
             data: Data::new().flag("dyn_bitrate", alone),
             tracks: 1,
             stream: Some(Stream {
-                server: destination.server(),
+                server,
                 key: key.trim(),
                 protocol,
                 delay_seconds: settings.delay_seconds,
@@ -749,6 +750,8 @@ fn encoder_order(choice: Encoder, codec: Codec, available: &[String]) -> Vec<Str
 pub enum OutputError {
     AlreadyRunning,
     NoDestination,
+    /// The server address is missing or not right.
+    NoAddress,
     NoKey,
     Folder,
     Encoder,
@@ -770,6 +773,7 @@ impl fmt::Display for OutputError {
         f.write_str(match self {
             Self::AlreadyRunning => "This is already running.",
             Self::NoDestination => "This destination does not exist any more.",
+            Self::NoAddress => "Enter the server address in Settings first.",
             Self::NoKey => "Enter the stream key in Settings first.",
             Self::Folder => "The recording folder cannot be used. Choose another one in Settings.",
             Self::Encoder => "No video encoder works on this computer.",
