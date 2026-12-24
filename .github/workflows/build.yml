@@ -93,6 +93,10 @@ jobs:
             qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-svg-dev \
             clang libclang-dev libdbus-1-dev \
             desktop-file-utils ffmpeg patchelf xvfb
+          # The runner has other versions of Clang, whose headers do not fit.
+          llvm=$(dirname "$(dirname "$(readlink -f /usr/bin/clang)")")
+          ls "$llvm"/lib/libclang*.so*
+          echo "LIBCLANG_PATH=$llvm/lib" >> "$GITHUB_ENV"
 
       - name: Fetch OBS Studio
         run: scripts/fetch-obs.sh
