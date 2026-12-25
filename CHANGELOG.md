@@ -6,45 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-### Added
-
-- "Fit in the picture" for sources and groups. "Fill the picture" now covers all of it and cuts off the rest, instead of leaving bars (EDT-01, EDT-07).
-- "Title and schedule" in the search for commands (ACC-06).
-
-### Changed
-
-- Each change of the app is now tested by clicking every button, menu, choice and field of the interface (UI-09).
-- The start test of each build takes pictures of the window until the app closes, so that a slow computer no longer fails it (UI-01).
-- A stress test sends hundreds of random commands to the app, to find crashes before you do (UI-09).
-
-### Fixed
-
-- Right-click menus, and the windows to choose a file, folder, colour or font, did nothing after you chose something (UI-06, SRC-02, UX-04).
-- The title form saved nothing when a single Restream channel had its own title (ACC-06).
-- Enter, also with Ctrl or Shift, can be a keyboard shortcut (UX-02).
-- Text that you were still typing in the title form or the channel settings could be lost when you closed the page (ACC-06, UI-04).
-- "Also add it to the other layout" did nothing for a source that you already had. Sources that you add or paste into the other layout now fill it like new ones (ORI-03).
-- Renaming a source with a missing file or plugin no longer adds "missing file" to its name (SRC-07).
-- A choice that the app refuses, such as another profile while you are live, no longer looks as if it worked (UI-10).
-- A new message stays on the screen for its full time, also right after another one (UI-10).
-- A name that differs from another collection or profile only in small and capital letters no longer replaces its file on Windows and macOS. A damaged profile can be deleted (SRC-01, UX-03).
-- If a file could not be saved, for example because the disk was full, the app tries again when it closes (SRC-01).
-- Signing in again right after a cancelled sign-in or a sign-out no longer fails or loses the new account (ACC-01).
-- A scheduled stream that you picked no longer stays with a channel that you moved to another platform, and one that YouTube prepared late is used for your next stream (ACC-07).
-- Go Live tells you when all your channels are switched off, and importing from OBS in the first setup no longer goes on when the import failed (ORI-11, UX-04).
-- Request the Restream profile, stream-key and channel permissions during sign-in (ACC-01).
-- On Ubuntu, the app no longer crashes after you remove or change an ALSA sound input whose device is missing: that kind of source is gone, and the PulseAudio one finds the same microphones (AUD-01).
-- Changing a channel to another platform no longer sends the stream key of the old platform there. Enter the key of the new one (OUT-04).
-- The settings of a sound no longer mix with the place and size of the picture that was selected (UI-04).
-- In a small window or with large text, no button is cut off any more, such as Go Live, End stream and the settings (UI-05, UI-09, UI-11).
-- The window no longer waits at the start while the password store of your computer is locked, and you are asked for its password once instead of for each channel (OUT-04).
-
-## [0.1.0] - 2026-12-24
+## [0.1.0] - 2026-12-25
 
 The first version. It is an early one: few people have used it on their own computers.
 
 ### Added
 
+- "Fit in the picture" for sources and groups. "Fill the picture" now covers all of it and cuts off the rest, instead of leaving bars (EDT-01, EDT-07).
+- "Title and schedule" in the search for commands (ACC-06).
 - Project planning documents: product features, requirements, development plan and agent instructions.
 - Project slogan: "Made by a streamer, for streamers."
 - Project name: TwinFrame Studio.
@@ -134,6 +103,9 @@ The first version. It is an early one: few people have used it on their own comp
 
 ### Changed
 
+- Each change of the app is now tested by clicking every button, menu, choice and field of the interface (UI-09).
+- The start test of each build takes pictures of the window until the app closes, so that a slow computer no longer fails it (UI-01).
+- A stress test sends hundreds of random commands to the app, to find crashes before you do (UI-09).
 - Planned priorities now agree across the documents: scripting is P1 (UX-09, PLG-12), and WebSocket control (UX-08, PLG-11), multiple canvases (SRC-13) and streaming to several services (OUT-08) are P0.
 - "Copy from horizontal" and "Start again from horizontal" now fill the whole vertical layout: large pictures lose their sides instead of leaving empty bars, and small ones such as a title stay whole. Change the cut under "Cut off" (ORI-06).
 - A new source with the shape of the horizontal layout, such as a camera, also fills the vertical layout (ORI-06).
@@ -175,6 +147,25 @@ The first version. It is an early one: few people have used it on their own comp
 
 ### Fixed
 
+- Right-click menus, and the windows to choose a file, folder, colour or font, did nothing after you chose something (UI-06, SRC-02, UX-04).
+- The title form saved nothing when a single Restream channel had its own title (ACC-06).
+- Enter, also with Ctrl or Shift, can be a keyboard shortcut (UX-02).
+- Text that you were still typing in the title form or the channel settings could be lost when you closed the page (ACC-06, UI-04).
+- "Also add it to the other layout" did nothing for a source that you already had. Sources that you add or paste into the other layout now fill it like new ones (ORI-03).
+- Renaming a source with a missing file or plugin no longer adds "missing file" to its name (SRC-07).
+- A choice that the app refuses, such as another profile while you are live, no longer looks as if it worked (UI-10).
+- A new message stays on the screen for its full time, also right after another one (UI-10).
+- A name that differs from another collection or profile only in small and capital letters no longer replaces its file on Windows and macOS. A damaged profile can be deleted (SRC-01, UX-03).
+- If a file could not be saved, for example because the disk was full, the app tries again when it closes (SRC-01).
+- Signing in again right after a cancelled sign-in or a sign-out no longer fails or loses the new account (ACC-01).
+- A scheduled stream that you picked no longer stays with a channel that you moved to another platform, and one that YouTube prepared late is used for your next stream (ACC-07).
+- Go Live tells you when all your channels are switched off, and importing from OBS in the first setup no longer goes on when the import failed (ORI-11, UX-04).
+- Request the Restream profile, stream-key and channel permissions during sign-in (ACC-01).
+- On Ubuntu, the app no longer crashes after you remove or change an ALSA sound input whose device is missing: that kind of source is gone, and the PulseAudio one finds the same microphones (AUD-01).
+- Changing a channel to another platform no longer sends the stream key of the old platform there. Enter the key of the new one (OUT-04).
+- The settings of a sound no longer mix with the place and size of the picture that was selected (UI-04).
+- In a small window or with large text, no button is cut off any more, such as Go Live, End stream and the settings (UI-05, UI-09, UI-11).
+- The window no longer waits at the start while the password store of your computer is locked, and you are asked for its password once instead of for each channel (OUT-04).
 - Buttons that ask first now do what they say. "End stream", "Replace" and "Delete" closed the question, but nothing happened (UI-05, EDT-08).
 - "End stream" ends a stream at once that is still connecting. Before, the button stayed, and the stream could go live after you ended it (ORI-10, ORI-11).
 - A stream also ends when its connection does not take the last pictures, and when you remove its channel in Settings (ORI-10).
