@@ -350,6 +350,7 @@ Sheet {
                                 visible: card.hasPlatform
                                 platform: card.entry.service
                                 usesAccount: card.entry.account
+                                isSaved: Backend.settings.destinations.some(old => old.id === card.entry.id && old.service === card.entry.service && old.account)
                                 onChosen: usesAccount => root.changeDestination(card.index, {
                                         account: usesAccount
                                     })

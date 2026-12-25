@@ -279,6 +279,36 @@ impl Settings {
             .filter(move |&layout| mode.includes(layout))
     }
 
+    /// Makes a channel go live with the account of its platform, and returns its
+    /// ID. Without a channel, it adds one with `new_id`. `None` when the channel
+    /// is not there or belongs to another platform (ACC-05).
+    pub fn use_account(
+        &mut self,
+        platform: Platform,
+        channel: Option<u64>,
+        new_id: u64,
+    ) -> Option<u64> {
+        let Some(id) = channel else {
+            self.destinations.push(Destination {
+                id: new_id,
+                name: platform.name().into(),
+                layout: self.layouts().next()?,
+                service: platform.service(),
+                custom_server: String::new(),
+                enabled: true,
+                account: true,
+            });
+            return Some(new_id);
+        };
+        let channel = self
+            .destinations
+            .iter_mut()
+            .find(|entry| entry.id == id && entry.service == platform.service())?;
+        channel.account = true;
+        channel.enabled = true;
+        Some(id)
+    }
+
     /// Checks values that the interface does not already limit.
     pub fn validate(&self) -> Result<(), SettingsError> {
         if !Self::FRAME_RATES.contains(&self.fps) {
@@ -483,6 +513,29 @@ mod tests {
         assert_eq!(settings.layouts().collect::<Vec<_>>(), [Layout::Horizontal]);
         settings.mode = OutputMode::Both;
         assert_eq!(settings.layouts().collect::<Vec<_>>(), Layout::ALL);
+    }
+
+    #[test]
+    fn a_channel_can_change_to_the_account() {
+        let mut settings = Settings {
+            mode: OutputMode::Vertical,
+            ..Settings::default()
+        };
+        let youtube = Platform::YouTube;
+        assert_eq!(settings.use_account(youtube, Some(5), 7), None);
+        assert_eq!(settings.use_account(youtube, None, 7), Some(7));
+        assert_eq!(settings.destinations[0].platform(), Some(youtube));
+        assert_eq!(settings.destinations[0].layout, Layout::Vertical);
+
+        // One with a stream key that is switched off.
+        settings.destinations[0].account = false;
+        settings.destinations[0].enabled = false;
+        assert_eq!(settings.use_account(Platform::Twitch, Some(7), 8), None);
+        assert_eq!(settings.destinations[0].platform(), None);
+        assert_eq!(settings.use_account(youtube, Some(7), 8), Some(7));
+        assert_eq!(settings.destinations.len(), 1);
+        assert_eq!(settings.destinations[0].platform(), Some(youtube));
+        assert!(settings.destinations[0].enabled);
     }
 
     #[test]

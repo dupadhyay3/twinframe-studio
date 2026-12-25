@@ -205,7 +205,7 @@ impl Account {
 
     /// Sends a picture.
     pub(crate) fn upload(&mut self, page: &str, file: &Path) -> Result<Value, Problem> {
-        const TYPE: Problem = Problem::Invalid("Choose a picture in JPG or PNG format.");
+        const TYPE: Problem = Problem::Invalid("Choose a thumbnail in JPG or PNG format.");
         let extension = file.extension().and_then(|extension| extension.to_str());
         let kind = match extension.map(str::to_ascii_lowercase).as_deref() {
             Some("jpg" | "jpeg") => "image/jpeg",
@@ -213,10 +213,10 @@ impl Account {
             _ => return Err(TYPE),
         };
         let bytes = fs::read(file)
-            .map_err(|_| Problem::Invalid("The picture for the stream cannot be opened."))?;
+            .map_err(|_| Problem::Invalid("The thumbnail of the stream cannot be opened."))?;
         if bytes.len() > 2 << 20 {
             return Err(Problem::Invalid(
-                "The picture for the stream is larger than 2 MB. Choose a smaller one.",
+                "The thumbnail of the stream is larger than 2 MB. Choose a smaller one.",
             ));
         }
         let answer = self.ask(Method::POST, page, &Json::File(kind, &bytes))?;

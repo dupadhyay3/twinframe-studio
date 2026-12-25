@@ -254,7 +254,25 @@ Sheet {
                     readonly property var account: Backend.accounts.find(account => account.platform === modelData)
                     readonly property var state: Backend.schedules[modelData]
                     readonly property var entries: state?.entries ?? []
-                    readonly property var destinations: Backend.settings.destinations.filter(destination => destination.service === modelData && destination.account)
+                    readonly property var channels: Backend.settings.destinations.filter(destination => destination.service === modelData)
+                    // Without one that uses the account, picking changes one that
+                    // has a stream key, or adds a channel.
+                    readonly property var destinations: channels.some(channel => channel.account) ? channels.filter(channel => channel.account) : channels
+
+                    function use(entry: var, picked: var): void {
+                        if (picked) {
+                            Backend.run("unpickUpcoming", {
+                                destination: picked.id
+                            });
+                        } else if (destinations.length < 2 || modelData === "twitch") {
+                            root.pick(modelData, entry.id, modelData === "twitch" ? null : destinations[0]?.id ?? null);
+                        } else {
+                            Backend.openMenu(destinations.map(destination => ({
+                                        text: destination.name + " (" + destination.layout + ")",
+                                        run: () => root.pick(modelData, entry.id, destination.id)
+                                    })));
+                        }
+                    }
 
                     Layout.fillWidth: true
                     spacing: 6
@@ -295,10 +313,14 @@ Sheet {
                             if (schedule.state?.entries && schedule.entries.length === 0) {
                                 return "Nothing is scheduled on " + schedule.account.label + ".";
                             }
-                            if (schedule.modelData === "twitch" && schedule.entries.length > 0) {
+                            if (schedule.entries.length === 0) {
+                                return "";
+                            }
+                            if (schedule.modelData === "twitch") {
                                 return "Picking one fills in its title and category below.";
                             }
-                            return schedule.entries.length > 0 && schedule.destinations.length === 0 ? "To go live to one of these, add " + schedule.account.label + " with your account in Settings." : "";
+                            const change = schedule.channels.length > 0 && schedule.channels.every(channel => !channel.account) ? " Your channel then uses your account instead of its stream key." : "";
+                            return "Pick the one that Go Live starts." + change;
                         }
                     }
 
@@ -317,6 +339,15 @@ Sheet {
                             color: Theme.panel
                             border.width: picked ? 2 : 0
                             border.color: Theme.accent
+
+                            MouseArea {
+                                anchors.fill: parent
+                                // Only the button takes it back, so that a double
+                                // click does not.
+                                enabled: !row.picked
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: schedule.use(row.modelData, null)
+                            }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -355,25 +386,9 @@ Sheet {
                                 }
 
                                 TextButton {
-                                    visible: schedule.modelData === "twitch" || schedule.destinations.length > 0
                                     text: row.picked ? "Do not use" : schedule.modelData === "twitch" ? "Use its title" : "Pick"
                                     Accessible.name: text + ": " + row.modelData.title
-                                    onClicked: {
-                                        if (row.picked) {
-                                            Backend.run("unpickUpcoming", {
-                                                destination: row.picked.id
-                                            });
-                                        } else if (schedule.modelData === "twitch") {
-                                            root.pick("twitch", row.modelData.id, null);
-                                        } else if (schedule.destinations.length === 1) {
-                                            root.pick(schedule.modelData, row.modelData.id, schedule.destinations[0].id);
-                                        } else {
-                                            Backend.openMenu(schedule.destinations.map(destination => ({
-                                                        text: destination.name + " (" + destination.layout + ")",
-                                                        run: () => root.pick(schedule.modelData, row.modelData.id, destination.id)
-                                                    })));
-                                        }
-                                    }
+                                    onClicked: schedule.use(row.modelData, row.picked)
                                 }
                             }
                         }
@@ -508,7 +523,7 @@ Sheet {
             }
 
             Part {
-                label: "Picture"
+                label: "Thumbnail"
                 platforms: ["youtube"]
 
                 RowLayout {
@@ -525,7 +540,7 @@ Sheet {
                     }
 
                     TextButton {
-                        text: root.draft.picture ? "Change" : "Choose a picture"
+                        text: root.draft.picture ? "Change" : "Choose a thumbnail"
                         help: "JPEG or PNG, up to 2 MB. 1280x720 looks best."
                         onClicked: Backend.pick("open", "Pictures (*.jpg *.jpeg *.png)", root.draft.picture ?? "", file => root.change({
                                 picture: file

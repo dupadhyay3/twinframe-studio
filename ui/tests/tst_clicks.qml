@@ -516,6 +516,82 @@ TestCase {
         last("sendDetails");
     }
 
+    function test_scheduled_streams_data(): var {
+        const others = State.idle.settings.destinations.filter(channel => channel.service !== "youtube");
+        const channels = State.idle.settings.destinations.filter(channel => channel.service === "youtube");
+        const withKey = Object.assign({}, channels[0], {
+            account: false
+        });
+        return [
+            {
+                tag: "account",
+                destinations: others.concat([channels[0]]),
+                expected: 3
+            },
+            {
+                // Signed in, but the settings were closed without Save.
+                tag: "stream key",
+                destinations: others.concat([withKey]),
+                expected: 3
+            },
+            {
+                tag: "account and stream key",
+                destinations: others.concat([withKey, channels[1]]),
+                expected: 4
+            },
+            {
+                tag: "no channel",
+                destinations: others,
+                expected: null
+            }
+        ];
+    }
+
+    function test_scheduled_streams(data: var): void {
+        const entry = State.idle.schedules.youtube.entries[1];
+        for (const isButton of [true, false]) {
+            restart("idle", "details");
+            Backend.receive(JSON.stringify({
+                picked: {},
+                settings: Object.assign({}, State.idle.settings, {
+                    destinations: data.destinations
+                })
+            }));
+            verify(!onScreen().includes("in Settings"));
+            if (isButton) {
+                press("Pick: " + entry.title);
+            } else {
+                settle();
+                const title = find(main, item => item.text === entry.title, [])[0];
+                reveal(title);
+                mouseClick(title);
+            }
+            const command = last("pickUpcoming");
+            compare(command.platform, "youtube");
+            compare(command.id, entry.id);
+            compare(command.destination, data.expected);
+        }
+    }
+
+    // Signing in alone does not change the channel.
+    function test_account_waits_for_save(): void {
+        restart("idle", "settings");
+        Backend.receive(JSON.stringify({
+            settings: Object.assign({}, State.idle.settings, {
+                destinations: State.idle.settings.destinations.filter(channel => channel.service === "youtube").map(channel => Object.assign({}, channel, {
+                        account: false
+                    }))
+            })
+        }));
+        const note = "Press Save to use it for this channel.";
+        settle();
+        verify(!onScreen().includes(note));
+        press("Use " + State.idle.accounts.find(account => account.platform === "youtube").account);
+        verify(onScreen().includes(note));
+        press("Save");
+        verify(last("saveSettings").settings.destinations[0].account);
+    }
+
     function test_named_files_data(): var {
         return [
             {

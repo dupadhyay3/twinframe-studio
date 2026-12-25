@@ -337,8 +337,8 @@ pub enum Command {
     LoadUpcoming {
         platform: Platform,
     },
-    /// Goes live to an upcoming stream next time. Without a destination, it only
-    /// fills in the form.
+    /// Goes live to an upcoming stream next time, with a new channel if there is
+    /// no destination. An entry of Twitch only fills in the form.
     PickUpcoming {
         platform: Platform,
         id: String,

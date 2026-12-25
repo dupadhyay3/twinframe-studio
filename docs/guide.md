@@ -20,8 +20,8 @@
 
 Press **Title and schedule** at the top after signing in.
 
-- **Title, description, category, tags and picture** are in one form. Each platform gets only what it knows, when you go live or press **Send now**.
-- **Scheduled streams** of YouTube and Restream are in a list. Pick one, then press **Go Live**. **Refresh** looks for new ones. On Twitch, picking one fills in the title and category.
+- **Title, description, category, tags and thumbnail** are in one form. Each platform gets only what it knows, when you go live or press **Send now**.
+- **Scheduled streams** of YouTube and Restream are in a list. Click one, then press **Go Live**. This also sets up the channel to use your account. **Refresh** looks for new ones. On Twitch, picking one fills in the title and category.
 - Facebook, Instagram and Restream channels without this keep the title that you set on their website.
 
 This button is only there if your version can sign in to a platform. The builds cannot do this yet: [platforms.md](platforms.md) says what is missing.

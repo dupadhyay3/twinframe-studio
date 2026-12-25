@@ -1963,7 +1963,7 @@ impl App {
 
     // Settings and files.
 
-    fn save_settings(&mut self, mut settings: Settings, keys: &[(u64, String)]) -> Outcome {
+    pub fn save_settings(&mut self, mut settings: Settings, keys: &[(u64, String)]) -> Outcome {
         for destination in &mut settings.destinations {
             destination.name = destination.name.trim().into();
             destination.custom_server = destination.custom_server.trim().into();

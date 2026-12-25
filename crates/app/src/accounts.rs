@@ -10,6 +10,7 @@ use std::{
         mpsc::{Receiver, Sender, channel},
     },
     thread::{self, JoinHandle},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde_json::{Map, Value, json};
@@ -456,7 +457,9 @@ impl App {
     }
 
     /// Picks an entry of a schedule, and copies what it is about into the form.
-    /// Without a destination it only does the latter (ACC-07).
+    /// With Twitch it only does the latter (ACC-07). A channel that uses a stream
+    /// key changes to the account, because a key cannot go to an entry. Without a
+    /// channel, it adds one.
     pub fn pick_upcoming(
         &mut self,
         platform: Platform,
@@ -470,6 +473,10 @@ impl App {
             .flatten();
         let entry = entries.find(|entry| entry.id == id).cloned();
         let entry = entry.ok_or("This stream is not in the list any more. Refresh it.")?;
+        let destination = match platform {
+            Platform::Twitch => None,
+            _ => Some(self.use_account(platform, destination)?),
+        };
         let mut details = self.preferences.details.clone();
         details.title.clone_from(&entry.title);
         if platform == Platform::Twitch {
@@ -490,6 +497,21 @@ impl App {
             self.save_preferences();
         }
         Ok(())
+    }
+
+    fn use_account(&mut self, platform: Platform, channel: Option<u64>) -> Result<u64, String> {
+        let mut settings = self.settings.clone();
+        // Keys belong to the ID, also in other profiles.
+        let new_id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_millis() as u64);
+        let id = settings
+            .use_account(platform, channel, new_id)
+            .ok_or("This channel is not in the settings any more.")?;
+        if settings != self.settings {
+            self.save_settings(settings, &[])?;
+        }
+        Ok(id)
     }
 
     pub fn unpick_upcoming(&mut self, destination: u64) {

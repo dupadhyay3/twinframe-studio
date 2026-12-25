@@ -10,6 +10,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 - Terms of Service and Privacy Policy pages on the project website.
 
+### Changed
+
+- The title form says "Thumbnail" instead of "Picture" (ACC-06).
+
+### Fixed
+
+- A scheduled stream on YouTube or Restream can always be picked when you are signed in. Before, nothing happened if the channel was missing or still used a stream key, for example because Settings was closed without Save. Settings now says when an account waits for Save (ACC-01, ACC-05).
+
 ## [0.1.0] - 2026-12-25
 
 The first version. It is an early one: few people have used it on their own computers.

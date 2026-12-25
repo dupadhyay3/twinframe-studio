@@ -38,6 +38,15 @@ impl Platform {
         }
     }
 
+    pub fn service(self) -> Service {
+        match self {
+            Self::Twitch => Service::Twitch,
+            Self::YouTube => Service::YouTube,
+            Self::Kick => Service::Kick,
+            Self::Restream => Service::Restream,
+        }
+    }
+
     pub fn of_service(service: Service) -> Option<Self> {
         match service {
             Service::Twitch => Some(Self::Twitch),

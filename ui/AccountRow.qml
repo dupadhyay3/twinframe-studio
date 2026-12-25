@@ -8,6 +8,8 @@ ColumnLayout {
     required property string platform
     // Whether the channel uses the account, instead of a stream key.
     required property bool usesAccount
+    // Whether the settings on this page were saved like that.
+    required property bool isSaved
     readonly property var account: Backend.accounts.find(account => account.platform === platform) ?? {
         platform: platform,
         label: "",
@@ -52,7 +54,10 @@ ColumnLayout {
                 if (root.account.isSigningIn) {
                     return root.account.code ? "Enter this code in your browser: " + root.account.code : "Sign in with your browser. This page goes on by itself.";
                 }
-                return root.isSignedIn ? "Signed in as " + root.account.account + "." : "Not signed in.";
+                if (!root.isSignedIn) {
+                    return "Not signed in.";
+                }
+                return "Signed in as " + root.account.account + "." + (root.isSaved ? "" : " Press Save to use it for this channel.");
             }
             quiet: !root.account.isSigningIn
         }
