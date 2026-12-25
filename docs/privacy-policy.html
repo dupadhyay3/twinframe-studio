@@ -6,14 +6,62 @@
 <meta name="description" content="How the TwinFrame Studio website and software handle information.">
 <title>Privacy Policy | TwinFrame Studio</title>
 <link rel="icon" href="site/icon.png">
-<link rel="stylesheet" href="site/legal.css">
+<style>
+@font-face{font-family:Outfit;src:url(site/outfit.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--night:#17171b;--panel:#212226;--line:#3a3b43;--ink:#f4f3f7;--quiet:#b7b5c3;--accent:#6c63ff;--dusk:#2b2f77;--peach:#ffc27a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--night);color:var(--ink);font:17px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(40px,6vw,88px) max(5vw,16px)}
+.in{max-width:1200px;margin:auto}
+h1{font-size:clamp(34px,5vw,56px);line-height:1.05;font-weight:700;margin:0 0 18px;max-width:17ch;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,42px);line-height:1.1;font-weight:700;margin:0 0 14px;max-width:24ch;text-wrap:balance}
+h3{font-size:20px;line-height:1.25;margin:0 0 6px;font-weight:600}
+p{margin:0 0 14px;max-width:66ch}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--peach);outline-offset:3px;border-radius:6px}
+img{max-width:100%;height:auto;display:block}
+code{background:#0006;padding:2px 7px;border-radius:6px;font-size:.88em;overflow-wrap:anywhere}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding-bottom:clamp(28px,5vw,60px)}
+nav b{display:flex;gap:10px;align-items:center;font-size:20px;margin-right:auto}
+nav img{width:36px}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
+.hero{background:var(--dusk);padding-top:20px;padding-bottom:0}
+.hero p{font-size:20px;color:#e4e2f5}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 14px}
+.button{display:inline-flex;align-items:center;min-height:50px;padding:0 24px;border-radius:10px;background:var(--peach);color:#1b1730;font-weight:600;text-decoration:none}
+.button:hover{background:#ffd29c}
+.plain{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px #ffffff70}.plain:hover{background:#ffffff1c}
+.hero small{font-size:16px;color:#cfcdea}
+.shot{border-radius:14px 14px 0 0;margin-top:clamp(28px,4vw,52px);box-shadow:0 0 0 1px #ffffff2e}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:34px 44px;margin-top:36px}
+.grid p,.quiet{color:var(--quiet);margin:0}
+.panel{background:var(--panel)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(28px,5vw,64px);align-items:center}
+.two img{border-radius:12px}
+.get{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:20px;margin-top:32px}
+.system{background:#fff;color:#1b1730;border-radius:16px;padding:26px;display:flex;flex-direction:column}
+.system h3{font-size:24px}.system p{color:#55506b}
+.system ol{padding-left:20px;margin:0 0 22px}.system li{margin-bottom:8px}
+.system code{background:#eceaf6}
+.system .button{background:var(--accent);background:#5148e0;color:#fff;margin-top:auto;justify-content:center}.system .button:hover{background:#3d35c4}
+.dusk{background:var(--dusk)}
+.note{background:#ffffff1a;border-radius:12px;padding:16px 20px;margin-top:22px;max-width:none}
+ol.steps{padding-left:22px;margin:0}ol.steps li{margin-bottom:12px}
+table{width:100%;border-collapse:collapse;margin-top:26px}
+th,td{text-align:left;padding:14px 12px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
+td{color:var(--quiet)}
+details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:18px 0;font-weight:600;font-size:19px}details p{color:var(--quiet);padding-bottom:8px}
+footer{background:#101013;color:var(--quiet);font-size:15px}footer p{max-width:90ch}
+@media(max-width:600px){nav a{font-size:16px}th,td{font-size:15px}}
+</style>
 </head>
 <body>
-<header class="band"><div class="in">
+<header class="band hero"><div class="in">
 <nav aria-label="Page"><b><img src="site/icon.png" alt="" width="36" height="36">TwinFrame Studio</b>
 <a href="index.html#features">Features</a><a href="index.html#download">Download</a><a href="index.html#stream">Go live</a><a href="https://github.com/dupadhyay3/twinframe-studio">GitHub</a><a href="terms-of-service.html">Terms</a><a href="privacy-policy.html">Privacy</a></nav>
 <h1>Privacy Policy</h1>
-<p class="updated">Last updated: 25 December 2026</p>
+<small>Last updated: 25 December 2026</small>
 </div></header>
 <main class="band"><div class="in">
 <p>This policy describes information handled by the TwinFrame Studio website and desktop software. The project does not operate a user account service or intentionally collect analytics or telemetry.</p>
