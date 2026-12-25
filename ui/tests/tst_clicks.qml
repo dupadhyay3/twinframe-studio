@@ -606,6 +606,65 @@ TestCase {
         verify(onScreen().includes(note));
     }
 
+    // One channel for both layouts (ORI-10).
+    function test_youtube_channel_for_both_layouts(): void {
+        restart("idle", "settings");
+        const settings = Object.assign({}, State.idle.settings, {
+            mode: "horizontal",
+            destinations: State.idle.settings.destinations.filter(channel => channel.id === 3).map(channel => Object.assign({}, channel, {
+                    account: false
+                }))
+        });
+        Backend.receive(JSON.stringify({
+            settings: settings
+        }));
+        settle();
+        const layout = find(main, item => item instanceof Choice && described(item) === "Layout", [])[0] as Choice;
+        reveal(layout);
+        layout.activated(2);
+        press("Save");
+        const saved = last("saveSettings").settings;
+        compare(saved.mode, "both");
+        compare(saved.destinations.length, 1);
+        const [channel] = saved.destinations;
+        verify(channel.account);
+        verify(channel.second_id > 3);
+
+        // Each has its own row, and its own scheduled stream.
+        const entries = State.idle.schedules.youtube.entries;
+        restart("idle", "details");
+        Backend.receive(JSON.stringify({
+            settings: saved,
+            picked: {
+                [channel.second_id]: entries[1]
+            }
+        }));
+        settle();
+        verify(onScreen().includes("Go Live starts it on YouTube (vertical)."));
+        verify(onScreen().includes("Each layout can have its own."));
+
+        restart("idle", "outputs");
+        Backend.receive(JSON.stringify({
+            settings: saved,
+            outputs: []
+        }));
+        settle();
+        press("Start YouTube (vertical)");
+        compare(last("startStream").destination, channel.second_id);
+        press("Start YouTube (horizontal)");
+        compare(last("startStream").destination, 3);
+
+        // One stream key is not enough for two streams.
+        restart("idle", "settings");
+        Backend.receive(JSON.stringify({
+            settings: saved
+        }));
+        settle();
+        press("Use a stream key");
+        press("Save");
+        compare(last("saveSettings").settings.destinations[0].second_id, null);
+    }
+
     function test_youtube_category(): void {
         restart("idle", "details");
         const choice = find(main, item => item instanceof Choice && described(item) === "YouTube category", [])[0] as Choice;

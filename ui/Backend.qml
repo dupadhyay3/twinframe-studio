@@ -45,6 +45,11 @@ QtObject {
             mode: "horizontal",
             destinations: []
         })
+    // As `Settings::streams`: a channel for both layouts has two.
+    readonly property var channels: [].concat(...settings.destinations.map(channel => channel.second_id && channel.account && channel.service === "youtube" ? [channel, Object.assign({}, channel, {
+                id: channel.second_id,
+                layout: channel.layout === "vertical" ? "horizontal" : "vertical"
+            })] : [channel]))
     property var choices: []
     property bool globalAudioFull: false
     property string recordingFolder: ""

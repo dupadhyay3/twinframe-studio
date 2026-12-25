@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Sheet {
     id: root
 
-    readonly property var rows: Backend.settings.destinations.map(destination => ({
+    readonly property var rows: Backend.channels.map(destination => ({
                 kind: "stream",
                 name: destination.name,
                 layout: destination.layout,

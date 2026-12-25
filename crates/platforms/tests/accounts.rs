@@ -201,6 +201,23 @@ fn shows_a_broadcast_to_viewers() {
 }
 
 #[test]
+fn streams_both_layouts_of_one_channel() {
+    let server = StandIn::start(0);
+    let mut account = signed_in(&server, Platform::YouTube, &Kept::default());
+    let [horizontal, vertical] =
+        Layout::ALL.map(|layout| account.ingest(layout, None, &details()).unwrap());
+    assert_ne!(horizontal.key, vertical.key);
+    let ids = [horizontal, vertical].map(|ingest| ingest.broadcast.unwrap());
+    assert_ne!(ids[0], ids[1]);
+    for id in ids {
+        // The second one leaves the stream of the first one alone.
+        assert_eq!(server.sent(&format!("bind?part=id&id={id}")).len(), 1);
+        assert_eq!(account.is_live(&id, true), Ok(false));
+        assert_eq!(account.is_live(&id, false), Ok(true));
+    }
+}
+
+#[test]
 fn says_when_streaming_is_not_turned_on() {
     let server = StandIn::start(0);
     let mut account = signed_in(&server, Platform::YouTube, &Kept::default());

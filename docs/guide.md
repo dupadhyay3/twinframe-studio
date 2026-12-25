@@ -33,6 +33,7 @@ Each scene has two layouts. They share the sources and the sound, but each has i
 
 - Choose **Horizontal** or **Vertical** above the source list, or click a preview, to choose the layout that you change.
 - A source with the chain sign is in both layouts. Changing its text or camera changes both; moving it changes only one.
+- To stream both on one YouTube channel, choose **Both** in its row under **Where to stream** in **Settings**. This needs your YouTube account, starts two streams there with the same title and thumbnail, and needs twice the upload speed. In **Streams and recordings** you can stop each on its own.
 - An empty vertical layout can be made from the horizontal one with one click.
 - **Settings, What to stream and record** decides which layouts run. Each channel gets one of the two.
 - **Streams and recordings** starts and stops each one by itself.

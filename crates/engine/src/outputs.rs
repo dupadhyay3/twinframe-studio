@@ -343,8 +343,8 @@ impl Outputs {
         }
         // A lower bitrate would also reach everything that shares the encoder.
         let shares = |other: &Destination| other.layout == destination.layout && other.enabled;
-        let alone = settings.destinations.iter().filter(|d| shares(d)).count() <= 1
-            && !self.uses(destination.layout);
+        let alone =
+            settings.streams().filter(shares).count() <= 1 && !self.uses(destination.layout);
         let request = Request {
             id: OutputId::Stream(destination.id),
             layout: destination.layout,
@@ -698,10 +698,10 @@ fn video_encoder(
         .int("bitrate", i64::from(output.bitrate_kbps))
         // Streaming services ask for a key frame every two seconds.
         .int("keyint_sec", 2);
-    let mut destinations = settings.destinations.iter();
+    let mut streams = settings.streams();
     // Pictures that refer to later ones stutter over WebRTC, and each key frame
     // must be complete.
-    let data = if destinations
+    let data = if streams
         .any(|d| d.layout == layout && d.enabled && d.protocol() == Some(Protocol::Whip))
     {
         data.int("bf", 0).flag("repeat_headers", true)

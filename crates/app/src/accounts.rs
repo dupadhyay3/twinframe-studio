@@ -305,10 +305,10 @@ impl App {
         if platform == Platform::Restream {
             accounts.channels = None;
         }
-        let settings = &self.settings.destinations;
-        accounts.picked.retain(|id, _| {
-            let destination = settings.iter().find(|destination| destination.id == *id);
-            destination.and_then(Destination::platform) != Some(platform)
+        let settings = &self.settings;
+        accounts.picked.retain(|&id, _| {
+            let stream = settings.stream(id);
+            stream.as_ref().and_then(Destination::platform) != Some(platform)
         });
     }
 
@@ -369,12 +369,7 @@ impl App {
     /// Gets the server and the key from the account, and starts the stream when
     /// they are here.
     pub fn prepare_stream(&mut self, destination: u64, platform: Platform) {
-        let Some(entry) = self
-            .settings
-            .destinations
-            .iter()
-            .find(|entry| entry.id == destination)
-        else {
+        let Some(entry) = self.settings.stream(destination) else {
             return;
         };
         let layout = entry.layout;
@@ -422,14 +417,13 @@ impl App {
         self.engine
             .start_stream_to(destination, &self.settings, &ingest.server, &ingest.key)
             .map_err(text)?;
-        let entry = self.settings.destinations.iter();
-        let platform = entry
-            .filter(|entry| entry.id == destination)
-            .find_map(Destination::platform);
+        let entry = self.settings.stream(destination);
+        let platform = entry.as_ref().and_then(Destination::platform);
         match (ingest.warning, platform) {
             (Some(warning), _) => {
+                let name = self.output_name(OutputId::Stream(destination));
                 self.tell(
-                    format!("The stream starts, but not everything worked. {warning}"),
+                    format!("{name}: the stream starts, but not everything worked. {warning}"),
                     true,
                 );
             }
@@ -444,13 +438,9 @@ impl App {
     /// Forgets the scheduled and unfinished streams of channels that go to another
     /// platform with these settings, or nowhere.
     pub fn forget_moved_streams(&mut self, settings: &Settings) {
-        let platform = |all: &[Destination], id| {
-            let mut all = all.iter();
-            all.find(|entry| entry.id == id)
-                .and_then(Destination::platform)
-        };
-        let old = &self.settings.destinations;
-        let stays = |id| platform(old, id) == platform(&settings.destinations, id);
+        let platform = |all: &Settings, id| all.stream(id).and_then(|stream| stream.platform());
+        let old = &self.settings;
+        let stays = |id| platform(old, id) == platform(settings, id);
         self.accounts.picked.retain(|&id, _| stays(id));
         self.accounts.broadcasts.retain(|&id, _| stays(id));
     }
@@ -636,12 +626,11 @@ impl App {
             let details = self.preferences.details.clone();
             let broadcasts = if platform == Platform::YouTube {
                 let picked = self.accounts.picked.iter();
-                let is_youtube = |id: &u64| {
-                    let mut entries = self.settings.destinations.iter();
-                    entries
-                        .any(|entry| entry.id == *id && entry.platform() == Some(Platform::YouTube))
+                let is_youtube = |id| {
+                    let stream = self.settings.stream(id);
+                    stream.and_then(|stream| stream.platform()) == Some(Platform::YouTube)
                 };
-                let picked = picked.filter(|(id, _)| is_youtube(id));
+                let picked = picked.filter(|&(&id, _)| is_youtube(id));
                 let picked = picked.map(|(_, entry)| entry.id.clone());
                 let live = self.accounts.broadcasts.values().cloned();
                 let all: BTreeSet<_> = picked.chain(live).collect();
@@ -657,9 +646,10 @@ impl App {
             self.ask(
                 platform,
                 move |account| {
-                    broadcasts
-                        .iter()
-                        .try_for_each(|id| account.send_details(&details, id.as_deref()))
+                    // A problem with one does not keep it from the others.
+                    let send = |id: &Option<_>| account.send_details(&details, id.as_deref());
+                    let results: Vec<_> = broadcasts.iter().map(send).collect();
+                    results.into_iter().collect()
                 },
                 move |result| Answer::Sent(platform, result),
             );

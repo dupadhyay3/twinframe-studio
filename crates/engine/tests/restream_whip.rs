@@ -27,6 +27,7 @@ fn offers_h264_and_opus_without_a_token() {
             custom_server: String::new(),
             enabled: true,
             account: false,
+            second_id: None,
         }],
         ..Settings::default()
     };

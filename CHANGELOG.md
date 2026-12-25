@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- A YouTube channel can stream both layouts at once: choose "Both" in its row in Settings. Both streams get the title, thumbnail and category, each can have its own scheduled stream, and a problem with one does not stop the other (ORI-10, ORI-11, ACC-01).
 - Choose the YouTube category of a stream, such as Gaming, from the list of YouTube. Apps cannot set the game there, so a button opens the picked stream in YouTube Studio for that (ACC-06).
 - Terms of Service and Privacy Policy pages on the project website.
 

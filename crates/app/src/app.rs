@@ -1779,14 +1779,13 @@ impl App {
                 self.use_account(platform, None)?;
             }
         }
-        let all = &self.settings.destinations;
-        let destinations: Vec<_> = all
-            .iter()
+        let streams = self.settings.streams();
+        let destinations: Vec<_> = streams
             .filter(|d| d.enabled && self.settings.mode.includes(d.layout))
-            .map(|d| (d.id, d.name.clone()))
+            .map(|d| d.id)
             .collect();
         if destinations.is_empty() {
-            return Err(if all.is_empty() {
+            return Err(if self.settings.destinations.is_empty() {
                 "Add a place to stream to in Settings first.".into()
             } else {
                 "No channel is switched on for the layout that you stream. Switch one on in Settings."
@@ -1794,11 +1793,12 @@ impl App {
             });
         }
         let mut problems = Vec::new();
-        for (id, name) in destinations {
+        for id in destinations {
             if self.is_running(|other| other == OutputId::Stream(id)) {
                 continue;
             }
             if let Err(problem) = self.start_stream(id) {
+                let name = self.output_name(OutputId::Stream(id));
                 problems.push(format!("{name}: {problem}"));
             }
         }
@@ -1811,9 +1811,8 @@ impl App {
 
     fn start_stream(&mut self, destination: u64) -> Outcome {
         self.require_no_test()?;
-        let mut entries = self.settings.destinations.iter();
-        let entry = entries.find(|entry| entry.id == destination);
-        if let Some(platform) = entry.and_then(Destination::platform) {
+        let entry = self.settings.stream(destination);
+        if let Some(platform) = entry.as_ref().and_then(Destination::platform) {
             if !self.accounts.is_preparing(destination) {
                 self.prepare_stream(destination, platform);
             }
@@ -1988,10 +1987,9 @@ impl App {
         settings.validate().map_err(text)?;
         let removed: Vec<_> = self
             .settings
-            .destinations
-            .iter()
+            .streams()
             .map(|old| old.id)
-            .filter(|&old| settings.destinations.iter().all(|new| new.id != old))
+            .filter(|&old| settings.stream(old).is_none())
             .collect();
         self.forget_moved_streams(&settings);
         for destination in removed {
@@ -2626,10 +2624,15 @@ impl App {
             OutputId::Camera(layout) => format!("Virtual camera ({})", layout_name(layout)),
             OutputId::Test(layout) => format!("Test ({})", layout_name(layout)),
             OutputId::Stream(id) => {
-                let mut destinations = self.settings.destinations.iter();
-                destinations
-                    .find(|d| d.id == id)
-                    .map_or_else(|| "Stream".into(), |d| d.name.clone())
+                let mut channels = self.settings.destinations.iter();
+                match self.settings.stream(id) {
+                    // Two streams have this name.
+                    Some(stream) if channels.all(|d| d.id != id || d.second_id.is_some()) => {
+                        format!("{} ({})", stream.name, layout_name(stream.layout))
+                    }
+                    Some(stream) => stream.name,
+                    None => "Stream".into(),
+                }
             }
         }
     }

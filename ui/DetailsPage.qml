@@ -260,7 +260,7 @@ Sheet {
                     readonly property var account: Backend.accounts.find(account => account.platform === modelData)
                     readonly property var state: Backend.schedules[modelData]
                     readonly property var entries: state?.entries ?? []
-                    readonly property var channels: Backend.settings.destinations.filter(destination => destination.service === modelData)
+                    readonly property var channels: Backend.channels.filter(destination => destination.service === modelData)
                     // Without one that uses the account, picking changes one that
                     // has a stream key, or adds a channel.
                     readonly property var destinations: channels.some(channel => channel.account) ? channels.filter(channel => channel.account) : channels
@@ -326,7 +326,9 @@ Sheet {
                                 return "Picking one fills in its title and category below.";
                             }
                             const change = schedule.channels.length > 0 && schedule.channels.every(channel => !channel.account) ? " Your channel then uses your account instead of its stream key." : "";
-                            return "Pick the one that Go Live starts." + change;
+                            const isBoth = schedule.channels.length > 1 && Backend.settings.destinations.some(channel => channel.second_id && channel.service === schedule.modelData);
+                            const both = isBoth ? " Each layout can have its own. One without gets a new stream with the form below." : "";
+                            return "Pick the one that Go Live starts." + change + both;
                         }
                     }
 
@@ -387,7 +389,7 @@ Sheet {
                                     Caption {
                                         Layout.fillWidth: true
                                         quiet: true
-                                        text: root.time(row.modelData.time) + (row.modelData.category ? ", " + row.modelData.category.name : "") + (row.picked ? ". Go Live starts it on " + row.picked.name + "." : "")
+                                        text: root.time(row.modelData.time) + (row.modelData.category ? ", " + row.modelData.category.name : "") + (row.picked ? ". Go Live starts it on " + row.picked.name + " (" + row.picked.layout + ")." : "")
                                     }
                                 }
 
@@ -488,7 +490,11 @@ Sheet {
                 readonly property var chosen: root.draft.youtube_category
                 // The saved one shows also before the list is here.
                 readonly property var found: Backend.foundCategories.youtube?.found ?? (chosen ? [chosen] : [])
-                readonly property var stream: Backend.settings.destinations.filter(channel => channel.service === "youtube" && channel.account).map(channel => Backend.picked[channel.id]).find(entry => entry)
+                readonly property var streams: Backend.channels.filter(channel => channel.service === "youtube" && channel.account && Backend.picked[channel.id])
+
+                function openStudio(channel: var): void {
+                    Qt.openUrlExternally("https://studio.youtube.com/video/" + encodeURIComponent(Backend.picked[channel.id].id) + "/edit");
+                }
 
                 label: "YouTube category"
                 platforms: ["youtube"]
@@ -516,10 +522,20 @@ Sheet {
                     }
 
                     TextButton {
-                        visible: youtubeCategory.stream !== undefined
+                        visible: youtubeCategory.streams.length > 0
                         text: "Choose the game"
                         help: "Opens this stream in YouTube Studio"
-                        onClicked: Qt.openUrlExternally("https://studio.youtube.com/video/" + encodeURIComponent(youtubeCategory.stream.id) + "/edit")
+                        onClicked: {
+                            const streams = youtubeCategory.streams;
+                            if (streams.length === 1) {
+                                youtubeCategory.openStudio(streams[0]);
+                            } else {
+                                Backend.openMenu(streams.map(channel => ({
+                                            text: channel.name + " (" + channel.layout + ")",
+                                            run: () => youtubeCategory.openStudio(channel)
+                                        })));
+                            }
+                        }
                     }
                 }
 
@@ -528,7 +544,7 @@ Sheet {
                     wrapMode: Text.WordWrap
                     quiet: true
                     font.pixelSize: Theme.small
-                    text: "Apps can only set the category on YouTube, not the game. " + (youtubeCategory.stream ? "Choose the game on its website." : "To choose the game, pick a scheduled stream above first.")
+                    text: "Apps can only set the category on YouTube, not the game. " + (youtubeCategory.streams.length > 0 ? "Choose the game on its website." : "To choose the game, pick a scheduled stream above first.")
                 }
             }
 
