@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - Terms of Service and Privacy Policy pages on the project website.
+- Project website sitemap and canonical homepage link.
 
 ## [0.1.0] - 2026-12-25
 
