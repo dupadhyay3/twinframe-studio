@@ -18,7 +18,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
-- A scheduled stream on YouTube or Restream can always be picked when you are signed in. Before, nothing happened if the channel was missing or still used a stream key, for example because Settings was closed without Save. Settings now says when an account waits for Save (ACC-01, ACC-05).
+- Go Live works after you sign in, also when Settings was closed without Save. Before, the channel still asked for a stream key (ACC-01).
+- Streams with a YouTube account no longer stay hidden there: the app checks that YouTube shows the stream, starts it if YouTube does not, and tells you when it is live there or what is wrong (ACC-01, ORI-10).
+- An older stream that never started no longer goes live on YouTube together with the new one (ACC-01).
+- The app says what to do when live streaming is not turned on for your YouTube channel, or when Google did not get your permission (ACC-01, UI-04).
+- A scheduled stream on YouTube or Restream can always be picked when you are signed in. Before, nothing happened if the channel was missing or still used a stream key, for example because Settings was closed without Save. Signing in now counts at once (ACC-01, ACC-05).
 
 ## [0.1.0] - 2026-12-25
 

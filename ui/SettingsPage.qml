@@ -119,6 +119,27 @@ Sheet {
         });
     }
 
+    // Signing in counts at once, so what it is for does too. Another service for a
+    // saved channel waits for Save, because its key goes away.
+    function changeAccount(index: int, usesAccount: bool): void {
+        changeDestination(index, {
+            account: usesAccount
+        });
+        const entry = draft.destinations[index];
+        const saved = Backend.settings.destinations;
+        const old = saved.find(old => old.id === entry.id);
+        if (usesAccount && (!old || old.service === entry.service && !old.account)) {
+            Backend.run("saveSettings", {
+                settings: Object.assign({}, Backend.settings, {
+                    destinations: old ? saved.map(other => other === old ? Object.assign({}, old, {
+                            account: true
+                        }) : other) : saved.concat([entry])
+                }),
+                keys: []
+            });
+        }
+    }
+
     // Shows at once, without Save.
     function changeLook(values: var): void {
         Backend.run("setLook", Object.assign({}, Backend.look, values));
@@ -351,9 +372,7 @@ Sheet {
                                 platform: card.entry.service
                                 usesAccount: card.entry.account
                                 isSaved: Backend.settings.destinations.some(old => old.id === card.entry.id && old.service === card.entry.service && old.account)
-                                onChosen: usesAccount => root.changeDestination(card.index, {
-                                        account: usesAccount
-                                    })
+                                onChosen: usesAccount => root.changeAccount(card.index, usesAccount)
                             }
 
                             RowLayout {

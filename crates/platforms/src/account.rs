@@ -95,6 +95,12 @@ impl Account {
         }
     }
 
+    /// Whether viewers can see a broadcast on YouTube that gets the stream. With
+    /// `start`, this asks YouTube to show it.
+    pub fn is_live(&mut self, broadcast: &str, start: bool) -> Result<bool, Problem> {
+        youtube::is_live(self, broadcast, start)
+    }
+
     /// The upcoming streams, the next one first (ACC-05, ACC-07).
     pub fn upcoming(&mut self) -> Result<Vec<Upcoming>, Problem> {
         let mut upcoming = match self.platform {

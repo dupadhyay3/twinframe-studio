@@ -70,6 +70,53 @@ pub fn categories(account: &mut Account) -> Result<Vec<Category>, Problem> {
         .collect())
 }
 
+/// What to do about a problem that YouTube names.
+pub fn advice(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "liveStreamingNotEnabled" => {
+            "Live streaming is not turned on for your YouTube channel. Turn it on at \
+             youtube.com/features. The first time, YouTube takes up to 24 hours."
+        }
+        "insufficientPermissions" | "insufficientLivePermissions" => {
+            "Your Google account does not let the app stream. Sign out of YouTube in Settings, sign \
+             in again and allow what Google asks for."
+        }
+        "quotaExceeded" | "dailyLimitExceeded" => {
+            "The app has used up what YouTube allows it for today. Use a stream key, or try again \
+             tomorrow."
+        }
+        _ => return None,
+    })
+}
+
+/// Whether viewers can see a broadcast that gets the stream. YouTube normally
+/// starts it alone; with `start`, this asks for it.
+pub fn is_live(account: &mut Account, id: &str, start: bool) -> Result<bool, Problem> {
+    let broadcast = find(account, id, "status,contentDetails")?;
+    match broadcast["status"]["lifeCycleStatus"].as_str() {
+        Some("live") => return Ok(true),
+        Some("liveStarting" | "testStarting") => return Ok(false),
+        Some("complete" | "revoked") => {
+            return Err(Problem::Invalid("YouTube has ended this stream."));
+        }
+        _ => {}
+    }
+    let stream = text(&broadcast["contentDetails"]["boundStreamId"]).ok_or(UNKNOWN)?;
+    let page = format!("{API}/liveStreams?part=id,status&id={}", escape(&stream));
+    let answer = account.get(&page)?;
+    if answer["items"][0]["status"]["streamStatus"] != "active" {
+        return Err(Problem::Invalid("YouTube does not receive your video."));
+    }
+    if start {
+        let page = format!(
+            "{API}/liveBroadcasts/transition?part=id,status&broadcastStatus=live&id={}",
+            escape(id)
+        );
+        account.send(Method::POST, &page, json!({}))?;
+    }
+    Ok(false)
+}
+
 /// Binds the scheduled broadcast, or a new one, to the stream of this app.
 pub fn ingest(
     account: &mut Account,
@@ -97,12 +144,31 @@ pub fn ingest(
         escape(&stream)
     );
     account.send(Method::POST, &page, json!({}))?;
+    release(account, &stream, &broadcast);
     Ok(Ingest {
         server,
         key,
         broadcast: Some(broadcast),
         warning: warning.map(|problem| problem.to_string()),
     })
+}
+
+/// Takes the stream from other broadcasts, such as one that never started. They
+/// would go live together with this one.
+fn release(account: &mut Account, stream: &str, broadcast: &str) {
+    let page = format!(
+        "{API}/liveBroadcasts?part=id,contentDetails&broadcastStatus=upcoming&maxResults=50"
+    );
+    let upcoming = account.get(&page).unwrap_or_default();
+    for other in upcoming["items"].as_array().into_iter().flatten() {
+        if other["contentDetails"]["boundStreamId"] == stream
+            && let Some(id) = text(&other["id"]).filter(|id| id != broadcast)
+        {
+            let page = format!("{API}/liveBroadcasts/bind?part=id&id={}", escape(&id));
+            // The new stream can start all the same.
+            let _ = account.send(Method::POST, &page, json!({}));
+        }
+    }
 }
 
 /// The stream of this app for a layout, which it makes once and uses again.
@@ -145,14 +211,24 @@ fn stream(account: &mut Account, layout: Layout) -> Result<(String, String, Stri
     ))
 }
 
-/// Lets a broadcast start and end together with the stream. Its other options must
-/// be sent as well, because YouTube resets what is missing.
+/// Lets a broadcast start and end together with the stream, without a preview that
+/// only the owner sees. Its other options must be sent as well, because YouTube
+/// resets what is missing.
 fn start_with_stream(account: &mut Account, id: &str) -> Result<(), Problem> {
-    let broadcast = find(account, id, "contentDetails")?;
+    let broadcast = find(account, id, "contentDetails,status")?;
     let mut options = broadcast["contentDetails"].clone();
-    if options["enableAutoStart"] == true && options["enableAutoStop"] == true {
+    // YouTube refuses changes once it has started, as after a crash of the app.
+    let has_started = ["testStarting", "testing", "liveStarting", "live"]
+        .iter()
+        .any(|status| broadcast["status"]["lifeCycleStatus"] == *status);
+    if has_started
+        || options["enableAutoStart"] == true
+            && options["enableAutoStop"] == true
+            && options["monitorStream"]["enableMonitorStream"] == false
+    {
         return Ok(());
     }
+    options["monitorStream"]["enableMonitorStream"] = false.into();
     options["enableAutoStart"] = true.into();
     options["enableAutoStop"] = true.into();
     let page = format!("{API}/liveBroadcasts?part=id,contentDetails");
@@ -194,7 +270,11 @@ fn create(account: &mut Account, details: &StreamDetails, time: &str) -> Result<
                 "privacyStatus": details.privacy,
                 "selfDeclaredMadeForKids": details.made_for_children,
             },
-            "contentDetails": {"enableAutoStart": true, "enableAutoStop": true},
+            "contentDetails": {
+                "enableAutoStart": true,
+                "enableAutoStop": true,
+                "monitorStream": {"enableMonitorStream": false},
+            },
         }),
     )?;
     text(&answer["id"]).ok_or(UNKNOWN)

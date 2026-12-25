@@ -14,8 +14,8 @@ use obs::{CpuMeter, Display, Gpu, KeepAwake, Kind, Obs, Outline, Properties, Zoo
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, CopiedItem, Crop, Destination, Filter, FilterId, FrameWatch, Grab,
-    History, Item, ItemBox, ItemId, Layout, ModelError, Place, Point, Preferences, Rect, Role,
-    Scene, SceneId, Seen, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored,
+    History, Item, ItemBox, ItemId, Layout, ModelError, Place, Platform, Point, Preferences, Rect,
+    Role, Scene, SceneId, Seen, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored,
     Transition, Unplaced, WebPage, backup, crop_to_fill, fills, import_obs, import_obs_profile,
     is_newer, load, load_and_back_up, load_backup, named_file, picture_rect, save,
 };
@@ -1772,6 +1772,13 @@ impl App {
     /// with one does not stop the others (ORI-11).
     fn go_live(&mut self) -> Outcome {
         self.require_no_test()?;
+        // Signed in, but the settings were closed without Save.
+        if self.settings.destinations.is_empty() && self.preferences.accounts.len() == 1 {
+            let platform = self.preferences.accounts.keys().next().copied();
+            if let Some(platform) = platform {
+                self.use_account(platform, None)?;
+            }
+        }
         let all = &self.settings.destinations;
         let destinations: Vec<_> = all
             .iter()
@@ -1812,7 +1819,16 @@ impl App {
             }
             return Ok(());
         }
+        let service = entry.map(|entry| entry.service);
         let key = keys::load(destination).unwrap_or_default();
+        // Signed in, but the settings were closed without Save.
+        if key.trim().is_empty()
+            && let Some(platform) = service.and_then(Platform::of_service)
+            && self.preferences.accounts.contains_key(&platform)
+        {
+            self.use_account(platform, Some(destination))?;
+            return self.start_stream(destination);
+        }
         self.engine
             .start_stream(destination, &self.settings, &key)
             .map_err(text)
@@ -1820,6 +1836,7 @@ impl App {
 
     fn stop_stream(&mut self, destination: u64) {
         self.accounts.stop_preparing(Some(destination));
+        self.stream_stopped(destination);
         self.engine.stop(OutputId::Stream(destination));
     }
 
@@ -2417,6 +2434,13 @@ impl App {
             if let (OutputId::Stream(id), OutputState::Stopped(None)) = (status.id, &status.state) {
                 self.stream_ended(id);
             }
+            if let OutputId::Stream(id) = status.id {
+                match status.state {
+                    OutputState::Running => self.stream_runs(id),
+                    OutputState::Stopped(_) => self.stream_stopped(id),
+                    _ => {}
+                }
+            }
             match status.state {
                 OutputState::Stopped(Some(problem)) => {
                     self.tell(format!("{name} stopped. {problem}"), true);
@@ -2447,6 +2471,7 @@ impl App {
             self.save_model();
         }
         self.keep_pictures();
+        self.look_at_broadcasts();
         self.state_changed |= self.keep_answers();
         self.state_changed |= self.state.keep_keys();
         self.watch_computer();

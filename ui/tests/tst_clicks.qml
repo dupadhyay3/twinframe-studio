@@ -573,23 +573,37 @@ TestCase {
         }
     }
 
-    // Signing in alone does not change the channel.
-    function test_account_waits_for_save(): void {
+    // Signing in counts at once, so the channel must use it at once.
+    function test_account_is_used_at_once(): void {
         restart("idle", "settings");
+        const channels = State.idle.settings.destinations.filter(channel => channel.service === "youtube").map(channel => Object.assign({}, channel, {
+                account: false
+            }));
         Backend.receive(JSON.stringify({
             settings: Object.assign({}, State.idle.settings, {
-                destinations: State.idle.settings.destinations.filter(channel => channel.service === "youtube").map(channel => Object.assign({}, channel, {
-                        account: false
-                    }))
+                destinations: channels
             })
         }));
-        const note = "Press Save to use it for this channel.";
         settle();
+        write("Horizontal bitrate", "4500");
+        const note = "Press Save to use it for this channel.";
         verify(!onScreen().includes(note));
         press("Use " + State.idle.accounts.find(account => account.platform === "youtube").account);
+        const {
+            settings
+        } = last("saveSettings");
+        compare(settings.destinations.map(channel => channel.account), [true, false]);
+        compare(settings.horizontal.bitrate_kbps, State.idle.settings.horizontal.bitrate_kbps, "the rest waits for Save");
+        verify(main.page !== null);
+
+        // As the app answers. A new channel is one that nobody saved yet.
+        Backend.receive(JSON.stringify({
+            settings: settings
+        }));
+        settle();
+        verify(!onScreen().includes(note));
+        press("Add YouTube");
         verify(onScreen().includes(note));
-        press("Save");
-        verify(last("saveSettings").settings.destinations[0].account);
     }
 
     function test_youtube_category(): void {
