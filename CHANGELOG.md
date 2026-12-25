@@ -15,6 +15,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- The page of each release on GitHub lists what changed in that version, and has the installers for Windows, macOS and Ubuntu to download (PLT-07).
 - The title form says "Thumbnail" instead of "Picture" (ACC-06).
 - Development: a leftover file of a test is gone.
 
