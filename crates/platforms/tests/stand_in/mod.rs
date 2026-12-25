@@ -31,6 +31,8 @@ struct State {
     /// The state and the redirect of a page that asks to sign in.
     device_asked: u32,
     broadcasts: BTreeMap<String, Value>,
+    is_silent: bool,
+    is_not_allowed: bool,
     streams: Vec<Value>,
 }
 
@@ -80,6 +82,16 @@ impl StandIn {
         requests
             .map(|(method, _, body)| (method.clone(), body.clone()))
             .collect()
+    }
+
+    /// Whether YouTube gets no video.
+    pub fn set_silent(&self, is_silent: bool) {
+        self.state.lock().unwrap().is_silent = is_silent;
+    }
+
+    /// As for a channel that never turned on live streaming.
+    pub fn forbid_streaming(&self) {
+        self.state.lock().unwrap().is_not_allowed = true;
     }
 
     /// Ends every access token, as a platform can at any time.
@@ -364,6 +376,17 @@ impl State {
                 200,
                 json!({"items": [{"id": "UC1", "snippet": {"title": "My channel"}}]}),
             ),
+            ("GET", "www.googleapis.com/youtube/v3/videoCategories") => {
+                let category = |id: &str, title: &str, assignable: bool| json!({"id": id, "snippet": {"title": title, "assignable": assignable}});
+                (
+                    200,
+                    json!({"items": [
+                        category("10", "Music", true),
+                        category("18", "Short Movies", false),
+                        category("20", "Gaming", true),
+                    ]}),
+                )
+            }
             ("GET", "www.googleapis.com/youtube/v3/liveBroadcasts") => {
                 let all = self.broadcasts.values();
                 let items: Vec<_> = match query["id"].as_str() {
@@ -372,6 +395,13 @@ impl State {
                 };
                 (200, json!({"items": items}))
             }
+            ("POST", "www.googleapis.com/youtube/v3/liveBroadcasts") if self.is_not_allowed => (
+                403,
+                json!({"error": {
+                    "message": "The user is not enabled for live streaming.",
+                    "errors": [{"reason": "liveStreamingNotEnabled"}],
+                }}),
+            ),
             ("POST", "www.googleapis.com/youtube/v3/liveBroadcasts") => {
                 let id = format!("new-{}", self.broadcasts.len());
                 let mut broadcast = body.clone();
@@ -390,6 +420,12 @@ impl State {
                 }
                 (200, broadcast.clone())
             }
+            ("POST", "www.googleapis.com/youtube/v3/liveBroadcasts/transition") => {
+                let id = query["id"].as_str().unwrap();
+                self.broadcasts.get_mut(id).unwrap()["status"]["lifeCycleStatus"] =
+                    query["broadcastStatus"].clone();
+                (200, json!({}))
+            }
             ("POST", "www.googleapis.com/youtube/v3/liveBroadcasts/bind") => {
                 let stream = query["streamId"].clone();
                 match self.broadcasts.get_mut(query["id"].as_str().unwrap()) {
@@ -401,7 +437,12 @@ impl State {
                 }
             }
             ("GET", "www.googleapis.com/youtube/v3/liveStreams") => {
-                (200, json!({"items": self.streams}))
+                let mut streams = self.streams.clone();
+                for stream in &mut streams {
+                    let status = if self.is_silent { "inactive" } else { "active" };
+                    stream["status"] = json!({"streamStatus": status});
+                }
+                (200, json!({"items": streams}))
             }
             ("POST", "www.googleapis.com/youtube/v3/liveStreams") => {
                 let mut stream = body.clone();

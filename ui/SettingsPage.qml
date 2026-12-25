@@ -87,6 +87,12 @@ Sheet {
             value: "vertical"
         }
     ]
+    readonly property var modes: layouts.concat([
+        {
+            label: "Both",
+            value: "both"
+        }
+    ])
     readonly property var qualities: [1080, 720, 480].map(quality => ({
                 label: quality + "p",
                 value: quality
@@ -119,6 +125,30 @@ Sheet {
         });
     }
 
+    // Signing in counts at once, so what it is for does too. Another service for a
+    // saved channel waits for Save, because its key goes away.
+    function changeAccount(index: int, usesAccount: bool): void {
+        changeDestination(index, usesAccount ? {
+            account: true
+        } : {
+            account: false,
+            second_id: null
+        });
+        const entry = draft.destinations[index];
+        const saved = Backend.settings.destinations;
+        const old = saved.find(old => old.id === entry.id);
+        if (usesAccount && (!old || old.service === entry.service && !old.account)) {
+            Backend.run("saveSettings", {
+                settings: Object.assign({}, Backend.settings, {
+                    destinations: old ? saved.map(other => other === old ? Object.assign({}, old, {
+                            account: true
+                        }) : other) : saved.concat([entry])
+                }),
+                keys: []
+            });
+        }
+    }
+
     // Shows at once, without Save.
     function changeLook(values: var): void {
         Backend.run("setLook", Object.assign({}, Backend.look, values));
@@ -129,17 +159,41 @@ Sheet {
         return Backend.accounts.some(account => account.platform === service && (account.isReady || account.account !== null));
     }
 
+    // Keys belong to the ID, also in other profiles.
+    function newId(): real {
+        const used = draft.destinations.map(entry => Math.max(entry.id, entry.second_id ?? 0));
+        return Math.max(Date.now(), ...used.map(id => id + 1));
+    }
+
+    // Both layouts are two streams, for which only the account has the keys.
+    function changeLayout(index: int, layout: string): void {
+        const isBoth = layout === "both";
+        changeDestination(index, isBoth ? {
+            second_id: draft.destinations[index].second_id ?? newId(),
+            account: true
+        } : {
+            second_id: null,
+            layout: layout
+        });
+        if (isBoth) {
+            change({
+                mode: "both"
+            });
+        }
+    }
+
     function addDestination(service: var): void {
         change({
             destinations: draft.destinations.concat([
                 {
-                    id: Date.now(),
+                    id: newId(),
                     name: service.label,
                     layout: draft.mode === "vertical" ? "vertical" : "horizontal",
                     service: service.value,
                     custom_server: "",
                     enabled: true,
-                    account: hasAccount(service.value)
+                    account: hasAccount(service.value),
+                    second_id: null
                 }
             ])
         });
@@ -230,12 +284,7 @@ Sheet {
                 Segments {
                     visible: root.shows("What to stream and record: layout, horizontal, vertical, both, portrait")
                     Layout.preferredWidth: Theme.size(360)
-                    options: root.layouts.concat([
-                        {
-                            label: "Both",
-                            value: "both"
-                        }
-                    ])
+                    options: root.modes
                     value: root.draft.mode
                     onChosen: value => root.change({
                             mode: value
@@ -266,7 +315,8 @@ Sheet {
                             service: "youtube",
                             custom_server: "",
                             enabled: false,
-                            account: false
+                            account: false,
+                            second_id: null
                         }
 
                         readonly property bool hasPlatform: Backend.accounts.some(account => account.platform === entry.service)
@@ -320,7 +370,8 @@ Sheet {
                                         const label = root.services.find(service => service.value === value).label;
                                         root.changeDestination(card.index, Object.assign({
                                             service: value,
-                                            account: root.hasAccount(value)
+                                            account: root.hasAccount(value),
+                                            second_id: null
                                         }, known ? {
                                             name: label
                                         } : {}));
@@ -328,12 +379,10 @@ Sheet {
                                 }
 
                                 Choice {
-                                    options: root.layouts
-                                    value: card.entry.layout
+                                    options: card.entry.service === "youtube" ? root.modes : root.layouts
+                                    value: card.entry.second_id ? "both" : card.entry.layout
                                     Accessible.name: "Layout"
-                                    onChosen: value => root.changeDestination(card.index, {
-                                            layout: value
-                                        })
+                                    onChosen: value => root.changeLayout(card.index, value)
                                 }
 
                                 IconButton {
@@ -350,9 +399,17 @@ Sheet {
                                 visible: card.hasPlatform
                                 platform: card.entry.service
                                 usesAccount: card.entry.account
-                                onChosen: usesAccount => root.changeDestination(card.index, {
-                                        account: usesAccount
-                                    })
+                                isSaved: Backend.settings.destinations.some(old => old.id === card.entry.id && old.service === card.entry.service && old.account)
+                                onChosen: usesAccount => root.changeAccount(card.index, usesAccount)
+                            }
+
+                            Caption {
+                                Layout.fillWidth: true
+                                visible: Boolean(card.entry.second_id)
+                                wrapMode: Text.WordWrap
+                                quiet: root.draft.mode === "both"
+                                color: quiet ? Theme.quiet : Theme.warning
+                                text: quiet ? "Goes live twice on this channel, once for each layout. This needs twice the upload speed." : "Only the " + root.draft.mode + " layout goes live. Choose \u201cBoth\u201d at the top of this page to stream the two."
                             }
 
                             RowLayout {

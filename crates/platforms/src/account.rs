@@ -95,6 +95,12 @@ impl Account {
         }
     }
 
+    /// Whether viewers can see a broadcast on YouTube that gets the stream. With
+    /// `start`, this asks YouTube to show it.
+    pub fn is_live(&mut self, broadcast: &str, start: bool) -> Result<bool, Problem> {
+        youtube::is_live(self, broadcast, start)
+    }
+
     /// The upcoming streams, the next one first (ACC-05, ACC-07).
     pub fn upcoming(&mut self) -> Result<Vec<Upcoming>, Problem> {
         let mut upcoming = match self.platform {
@@ -132,11 +138,13 @@ impl Account {
         }
     }
 
+    /// All of them for YouTube, which has only a few.
     pub fn find_categories(&mut self, text: &str) -> Result<Vec<Category>, Problem> {
         match self.platform {
             Platform::Twitch => twitch::find_categories(self, text),
             Platform::Kick => kick::find_categories(self, text),
-            Platform::YouTube | Platform::Restream => Ok(Vec::new()),
+            Platform::YouTube => youtube::categories(self),
+            Platform::Restream => Ok(Vec::new()),
         }
     }
 
@@ -205,7 +213,7 @@ impl Account {
 
     /// Sends a picture.
     pub(crate) fn upload(&mut self, page: &str, file: &Path) -> Result<Value, Problem> {
-        const TYPE: Problem = Problem::Invalid("Choose a picture in JPG or PNG format.");
+        const TYPE: Problem = Problem::Invalid("Choose a thumbnail in JPG or PNG format.");
         let extension = file.extension().and_then(|extension| extension.to_str());
         let kind = match extension.map(str::to_ascii_lowercase).as_deref() {
             Some("jpg" | "jpeg") => "image/jpeg",
@@ -213,10 +221,10 @@ impl Account {
             _ => return Err(TYPE),
         };
         let bytes = fs::read(file)
-            .map_err(|_| Problem::Invalid("The picture for the stream cannot be opened."))?;
+            .map_err(|_| Problem::Invalid("The thumbnail of the stream cannot be opened."))?;
         if bytes.len() > 2 << 20 {
             return Err(Problem::Invalid(
-                "The picture for the stream is larger than 2 MB. Choose a smaller one.",
+                "The thumbnail of the stream is larger than 2 MB. Choose a smaller one.",
             ));
         }
         let answer = self.ask(Method::POST, page, &Json::File(kind, &bytes))?;

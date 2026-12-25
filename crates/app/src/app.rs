@@ -14,8 +14,8 @@ use obs::{CpuMeter, Display, Gpu, KeepAwake, Kind, Obs, Outline, Properties, Zoo
 use serde_json::{Map, Value, json};
 use twinframe_core::{
     AppAction, Collection, CopiedItem, Crop, Destination, Filter, FilterId, FrameWatch, Grab,
-    History, Item, ItemBox, ItemId, Layout, ModelError, Place, Point, Preferences, Rect, Role,
-    Scene, SceneId, Seen, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored,
+    History, Item, ItemBox, ItemId, Layout, ModelError, Place, Platform, Point, Preferences, Rect,
+    Role, Scene, SceneId, Seen, Settings, Shortcut, SoundAction, SourceId, StoreError, Stored,
     Transition, Unplaced, WebPage, backup, crop_to_fill, fills, import_obs, import_obs_profile,
     is_newer, load, load_and_back_up, load_backup, named_file, picture_rect, save,
 };
@@ -1772,14 +1772,20 @@ impl App {
     /// with one does not stop the others (ORI-11).
     fn go_live(&mut self) -> Outcome {
         self.require_no_test()?;
-        let all = &self.settings.destinations;
-        let destinations: Vec<_> = all
-            .iter()
+        // Signed in, but the settings were closed without Save.
+        if self.settings.destinations.is_empty() && self.preferences.accounts.len() == 1 {
+            let platform = self.preferences.accounts.keys().next().copied();
+            if let Some(platform) = platform {
+                self.use_account(platform, None)?;
+            }
+        }
+        let streams = self.settings.streams();
+        let destinations: Vec<_> = streams
             .filter(|d| d.enabled && self.settings.mode.includes(d.layout))
-            .map(|d| (d.id, d.name.clone()))
+            .map(|d| d.id)
             .collect();
         if destinations.is_empty() {
-            return Err(if all.is_empty() {
+            return Err(if self.settings.destinations.is_empty() {
                 "Add a place to stream to in Settings first.".into()
             } else {
                 "No channel is switched on for the layout that you stream. Switch one on in Settings."
@@ -1787,11 +1793,12 @@ impl App {
             });
         }
         let mut problems = Vec::new();
-        for (id, name) in destinations {
+        for id in destinations {
             if self.is_running(|other| other == OutputId::Stream(id)) {
                 continue;
             }
             if let Err(problem) = self.start_stream(id) {
+                let name = self.output_name(OutputId::Stream(id));
                 problems.push(format!("{name}: {problem}"));
             }
         }
@@ -1804,15 +1811,23 @@ impl App {
 
     fn start_stream(&mut self, destination: u64) -> Outcome {
         self.require_no_test()?;
-        let mut entries = self.settings.destinations.iter();
-        let entry = entries.find(|entry| entry.id == destination);
-        if let Some(platform) = entry.and_then(Destination::platform) {
+        let entry = self.settings.stream(destination);
+        if let Some(platform) = entry.as_ref().and_then(Destination::platform) {
             if !self.accounts.is_preparing(destination) {
                 self.prepare_stream(destination, platform);
             }
             return Ok(());
         }
+        let service = entry.map(|entry| entry.service);
         let key = keys::load(destination).unwrap_or_default();
+        // Signed in, but the settings were closed without Save.
+        if key.trim().is_empty()
+            && let Some(platform) = service.and_then(Platform::of_service)
+            && self.preferences.accounts.contains_key(&platform)
+        {
+            self.use_account(platform, Some(destination))?;
+            return self.start_stream(destination);
+        }
         self.engine
             .start_stream(destination, &self.settings, &key)
             .map_err(text)
@@ -1820,6 +1835,7 @@ impl App {
 
     fn stop_stream(&mut self, destination: u64) {
         self.accounts.stop_preparing(Some(destination));
+        self.stream_stopped(destination);
         self.engine.stop(OutputId::Stream(destination));
     }
 
@@ -1963,7 +1979,7 @@ impl App {
 
     // Settings and files.
 
-    fn save_settings(&mut self, mut settings: Settings, keys: &[(u64, String)]) -> Outcome {
+    pub fn save_settings(&mut self, mut settings: Settings, keys: &[(u64, String)]) -> Outcome {
         for destination in &mut settings.destinations {
             destination.name = destination.name.trim().into();
             destination.custom_server = destination.custom_server.trim().into();
@@ -1971,10 +1987,9 @@ impl App {
         settings.validate().map_err(text)?;
         let removed: Vec<_> = self
             .settings
-            .destinations
-            .iter()
+            .streams()
             .map(|old| old.id)
-            .filter(|&old| settings.destinations.iter().all(|new| new.id != old))
+            .filter(|&old| settings.stream(old).is_none())
             .collect();
         self.forget_moved_streams(&settings);
         for destination in removed {
@@ -2417,6 +2432,13 @@ impl App {
             if let (OutputId::Stream(id), OutputState::Stopped(None)) = (status.id, &status.state) {
                 self.stream_ended(id);
             }
+            if let OutputId::Stream(id) = status.id {
+                match status.state {
+                    OutputState::Running => self.stream_runs(id),
+                    OutputState::Stopped(_) => self.stream_stopped(id),
+                    _ => {}
+                }
+            }
             match status.state {
                 OutputState::Stopped(Some(problem)) => {
                     self.tell(format!("{name} stopped. {problem}"), true);
@@ -2447,6 +2469,7 @@ impl App {
             self.save_model();
         }
         self.keep_pictures();
+        self.look_at_broadcasts();
         self.state_changed |= self.keep_answers();
         self.state_changed |= self.state.keep_keys();
         self.watch_computer();
@@ -2601,10 +2624,15 @@ impl App {
             OutputId::Camera(layout) => format!("Virtual camera ({})", layout_name(layout)),
             OutputId::Test(layout) => format!("Test ({})", layout_name(layout)),
             OutputId::Stream(id) => {
-                let mut destinations = self.settings.destinations.iter();
-                destinations
-                    .find(|d| d.id == id)
-                    .map_or_else(|| "Stream".into(), |d| d.name.clone())
+                let mut channels = self.settings.destinations.iter();
+                match self.settings.stream(id) {
+                    // Two streams have this name.
+                    Some(stream) if channels.all(|d| d.id != id || d.second_id.is_some()) => {
+                        format!("{} ({})", stream.name, layout_name(stream.layout))
+                    }
+                    Some(stream) => stream.name,
+                    None => "Stream".into(),
+                }
             }
         }
     }

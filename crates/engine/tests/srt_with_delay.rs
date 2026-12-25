@@ -37,6 +37,7 @@ fn streams_over_srt_with_a_delay() {
         custom_server: "srt://127.0.0.1:19361?mode=caller".into(),
         enabled: true,
         account: false,
+        second_id: None,
     }];
     let file = folder.join("stream.ts");
     let mut server = Command::new("ffmpeg")

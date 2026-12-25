@@ -234,7 +234,7 @@ impl Engine {
         settings: &Settings,
         key: &str,
     ) -> Result<(), OutputError> {
-        let entry = settings.destinations.iter().find(|d| d.id == destination);
+        let entry = settings.stream(destination);
         let entry = entry.ok_or(OutputError::NoDestination)?;
         // The whole address is secret there, and there is no key.
         let (server, key) = match entry.service {
@@ -254,11 +254,11 @@ impl Engine {
         key: &str,
     ) -> Result<(), OutputError> {
         self.configure(settings).map_err(OutputError::Engine)?;
-        let entry = settings.destinations.iter().find(|d| d.id == destination);
+        let entry = settings.stream(destination);
         let entry = entry.ok_or(OutputError::NoDestination)?;
         let canvas = &self.canvases[entry.layout as usize];
         self.outputs
-            .start_stream(canvas, entry, settings, server, key)
+            .start_stream(canvas, &entry, settings, server, key)
     }
 
     /// Stops an output without touching the others (ORI-11).

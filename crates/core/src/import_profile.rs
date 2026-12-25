@@ -187,6 +187,7 @@ fn destination(file: &ServiceFile, layout: Layout, id: u64) -> Option<Destinatio
         },
         enabled: true,
         account: false,
+        second_id: None,
     })
 }
 

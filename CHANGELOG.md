@@ -8,8 +8,23 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- A YouTube channel can stream both layouts at once: choose "Both" in its row in Settings. Both streams get the title, thumbnail and category, each can have its own scheduled stream, and a problem with one does not stop the other (ORI-10, ORI-11, ACC-01).
+- Choose the YouTube category of a stream, such as Gaming, from the list of YouTube. Apps cannot set the game there, so a button opens the picked stream in YouTube Studio for that (ACC-06).
 - Terms of Service and Privacy Policy pages on the project website.
 - Project website sitemap and canonical homepage link.
+
+### Changed
+
+- The title form says "Thumbnail" instead of "Picture" (ACC-06).
+- Development: a leftover file of a test is gone.
+
+### Fixed
+
+- Go Live works after you sign in, also when Settings was closed without Save. Before, the channel still asked for a stream key (ACC-01).
+- Streams with a YouTube account no longer stay hidden there: the app checks that YouTube shows the stream, starts it if YouTube does not, and tells you when it is live there or what is wrong (ACC-01, ORI-10).
+- An older stream that never started no longer goes live on YouTube together with the new one (ACC-01).
+- The app says what to do when live streaming is not turned on for your YouTube channel, or when Google did not get your permission (ACC-01, UI-04).
+- A scheduled stream on YouTube or Restream can always be picked when you are signed in. Before, nothing happened if the channel was missing or still used a stream key, for example because Settings was closed without Save. Signing in now counts at once (ACC-01, ACC-05).
 
 ## [0.1.0] - 2026-12-25
 

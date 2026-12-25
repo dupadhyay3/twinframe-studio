@@ -10,6 +10,7 @@ use std::{
         mpsc::{Receiver, Sender, channel},
     },
     thread::{self, JoinHandle},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use serde_json::{Map, Value, json};
@@ -70,6 +71,8 @@ enum Answer {
         turn: u64,
         result: Result<Ingest, Problem>,
     },
+    /// Whether viewers can see the broadcast of a channel.
+    Shown(u64, String, Result<bool, Problem>),
     Sent(Platform, Result<(), Problem>),
     Scheduled(Result<(), Problem>),
     Categories(Platform, String, Result<Vec<Category>, Problem>),
@@ -96,6 +99,8 @@ pub struct Accounts {
     picked: BTreeMap<u64, Upcoming>,
     /// The broadcasts on YouTube that are live.
     broadcasts: BTreeMap<u64, String>,
+    /// Those of them that viewers may not see yet.
+    hidden: BTreeMap<u64, Hidden>,
     sent: BTreeMap<Platform, Sent>,
     is_scheduling: bool,
     categories: BTreeMap<Platform, (String, Vec<Category>)>,
@@ -108,6 +113,22 @@ struct SigningIn {
     prompt: Option<Prompt>,
     is_cancelled: Arc<AtomicBool>,
 }
+
+/// A broadcast that gets the stream, until YouTube shows it to viewers.
+struct Hidden {
+    broadcast: String,
+    /// When to look again. `None` while the answer is on its way.
+    next: Option<Instant>,
+    looks: u32,
+    until: Instant,
+}
+
+/// Between two looks at a broadcast.
+const LOOK: Duration = Duration::from_secs(5);
+/// YouTube normally starts a broadcast alone within the looks before this one.
+const STARTING_LOOK: u32 = 4;
+/// How long YouTube can take before the user hears about it.
+const SHOWN: Duration = Duration::from_secs(120);
 
 #[derive(Default)]
 struct Schedule {
@@ -138,6 +159,7 @@ impl Default for Accounts {
             schedules: BTreeMap::new(),
             picked: BTreeMap::new(),
             broadcasts: BTreeMap::new(),
+            hidden: BTreeMap::new(),
             sent: BTreeMap::new(),
             is_scheduling: false,
             categories: BTreeMap::new(),
@@ -283,10 +305,10 @@ impl App {
         if platform == Platform::Restream {
             accounts.channels = None;
         }
-        let settings = &self.settings.destinations;
-        accounts.picked.retain(|id, _| {
-            let destination = settings.iter().find(|destination| destination.id == *id);
-            destination.and_then(Destination::platform) != Some(platform)
+        let settings = &self.settings;
+        accounts.picked.retain(|&id, _| {
+            let stream = settings.stream(id);
+            stream.as_ref().and_then(Destination::platform) != Some(platform)
         });
     }
 
@@ -347,12 +369,7 @@ impl App {
     /// Gets the server and the key from the account, and starts the stream when
     /// they are here.
     pub fn prepare_stream(&mut self, destination: u64, platform: Platform) {
-        let Some(entry) = self
-            .settings
-            .destinations
-            .iter()
-            .find(|entry| entry.id == destination)
-        else {
+        let Some(entry) = self.settings.stream(destination) else {
             return;
         };
         let layout = entry.layout;
@@ -400,14 +417,13 @@ impl App {
         self.engine
             .start_stream_to(destination, &self.settings, &ingest.server, &ingest.key)
             .map_err(text)?;
-        let entry = self.settings.destinations.iter();
-        let platform = entry
-            .filter(|entry| entry.id == destination)
-            .find_map(Destination::platform);
+        let entry = self.settings.stream(destination);
+        let platform = entry.as_ref().and_then(Destination::platform);
         match (ingest.warning, platform) {
             (Some(warning), _) => {
+                let name = self.output_name(OutputId::Stream(destination));
                 self.tell(
-                    format!("The stream starts, but not everything worked. {warning}"),
+                    format!("{name}: the stream starts, but not everything worked. {warning}"),
                     true,
                 );
             }
@@ -422,15 +438,85 @@ impl App {
     /// Forgets the scheduled and unfinished streams of channels that go to another
     /// platform with these settings, or nowhere.
     pub fn forget_moved_streams(&mut self, settings: &Settings) {
-        let platform = |all: &[Destination], id| {
-            let mut all = all.iter();
-            all.find(|entry| entry.id == id)
-                .and_then(Destination::platform)
-        };
-        let old = &self.settings.destinations;
-        let stays = |id| platform(old, id) == platform(&settings.destinations, id);
+        let platform = |all: &Settings, id| all.stream(id).and_then(|stream| stream.platform());
+        let old = &self.settings;
+        let stays = |id| platform(old, id) == platform(settings, id);
         self.accounts.picked.retain(|&id, _| stays(id));
         self.accounts.broadcasts.retain(|&id, _| stays(id));
+    }
+
+    /// A stream has its connection. That YouTube takes it does not mean yet that
+    /// viewers can see it (ORI-10).
+    pub fn stream_runs(&mut self, destination: u64) {
+        if let Some(broadcast) = self.accounts.broadcasts.get(&destination) {
+            let delay = Duration::from_secs(self.settings.delay_seconds.into());
+            let now = Instant::now();
+            let hidden = Hidden {
+                broadcast: broadcast.clone(),
+                next: Some(now + delay + LOOK),
+                looks: 0,
+                until: now + delay + SHOWN,
+            };
+            self.accounts.hidden.insert(destination, hidden);
+        }
+    }
+
+    /// The stream of a channel is not running any more.
+    pub fn stream_stopped(&mut self, destination: u64) {
+        self.accounts.hidden.remove(&destination);
+    }
+
+    pub fn look_at_broadcasts(&mut self) {
+        let now = Instant::now();
+        let due = |hidden: &Hidden| hidden.next.is_some_and(|next| next <= now);
+        let hidden = self.accounts.hidden.iter_mut();
+        let due: Vec<_> = hidden
+            .filter(|(_, hidden)| due(hidden))
+            .map(|(&destination, hidden)| {
+                hidden.next = None;
+                hidden.looks += 1;
+                let start = hidden.looks >= STARTING_LOOK;
+                (destination, hidden.broadcast.clone(), start)
+            })
+            .collect();
+        for (destination, broadcast, start) in due {
+            let id = broadcast.clone();
+            self.ask(
+                Platform::YouTube,
+                move |account| account.is_live(&id, start),
+                move |result| Answer::Shown(destination, broadcast, result),
+            );
+        }
+    }
+
+    fn keep_shown(&mut self, destination: u64, broadcast: &str, result: Result<bool, Problem>) {
+        let hidden = self.accounts.hidden.get_mut(&destination);
+        let Some(hidden) = hidden.filter(|hidden| hidden.broadcast == broadcast) else {
+            return;
+        };
+        let is_shown = matches!(result, Ok(true));
+        if !is_shown && Instant::now() < hidden.until {
+            hidden.next = Some(Instant::now() + LOOK);
+            return;
+        }
+        self.accounts.hidden.remove(&destination);
+        let name = self.output_name(OutputId::Stream(destination));
+        if is_shown {
+            self.tell(
+                format!("{name}: your stream is live on YouTube now."),
+                false,
+            );
+        } else {
+            let problem = self.problem(result.as_ref().err());
+            let problem = problem.unwrap_or_else(|| "YouTube does not say why.".into());
+            self.tell(
+                format!(
+                    "{name}: your stream is not live on YouTube yet. {problem} Look at the stream in YouTube \
+                     Studio, or end it and go live again."
+                ),
+                true,
+            );
+        }
     }
 
     /// The user ended a stream, so its scheduled entry is over.
@@ -456,7 +542,9 @@ impl App {
     }
 
     /// Picks an entry of a schedule, and copies what it is about into the form.
-    /// Without a destination it only does the latter (ACC-07).
+    /// With Twitch it only does the latter (ACC-07). A channel that uses a stream
+    /// key changes to the account, because a key cannot go to an entry. Without a
+    /// channel, it adds one.
     pub fn pick_upcoming(
         &mut self,
         platform: Platform,
@@ -470,12 +558,19 @@ impl App {
             .flatten();
         let entry = entries.find(|entry| entry.id == id).cloned();
         let entry = entry.ok_or("This stream is not in the list any more. Refresh it.")?;
+        let destination = match platform {
+            Platform::Twitch => None,
+            _ => Some(self.use_account(platform, destination)?),
+        };
         let mut details = self.preferences.details.clone();
         details.title.clone_from(&entry.title);
         if platform == Platform::Twitch {
             details.twitch_category.clone_from(&entry.category);
         } else {
             details.description.clone_from(&entry.description);
+        }
+        if platform == Platform::YouTube {
+            details.youtube_category.clone_from(&entry.category);
         }
         if let Some(privacy) = entry.privacy {
             details.privacy = privacy;
@@ -490,6 +585,21 @@ impl App {
             self.save_preferences();
         }
         Ok(())
+    }
+
+    pub fn use_account(&mut self, platform: Platform, channel: Option<u64>) -> Result<u64, String> {
+        let mut settings = self.settings.clone();
+        // Keys belong to the ID, also in other profiles.
+        let new_id = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_millis() as u64);
+        let id = settings
+            .use_account(platform, channel, new_id)
+            .ok_or("This channel is not in the settings any more.")?;
+        if settings != self.settings {
+            self.save_settings(settings, &[])?;
+        }
+        Ok(id)
     }
 
     pub fn unpick_upcoming(&mut self, destination: u64) {
@@ -516,12 +626,11 @@ impl App {
             let details = self.preferences.details.clone();
             let broadcasts = if platform == Platform::YouTube {
                 let picked = self.accounts.picked.iter();
-                let is_youtube = |id: &u64| {
-                    let mut entries = self.settings.destinations.iter();
-                    entries
-                        .any(|entry| entry.id == *id && entry.platform() == Some(Platform::YouTube))
+                let is_youtube = |id| {
+                    let stream = self.settings.stream(id);
+                    stream.and_then(|stream| stream.platform()) == Some(Platform::YouTube)
                 };
-                let picked = picked.filter(|(id, _)| is_youtube(id));
+                let picked = picked.filter(|&(&id, _)| is_youtube(id));
                 let picked = picked.map(|(_, entry)| entry.id.clone());
                 let live = self.accounts.broadcasts.values().cloned();
                 let all: BTreeSet<_> = picked.chain(live).collect();
@@ -537,9 +646,10 @@ impl App {
             self.ask(
                 platform,
                 move |account| {
-                    broadcasts
-                        .iter()
-                        .try_for_each(|id| account.send_details(&details, id.as_deref()))
+                    // A problem with one does not keep it from the others.
+                    let send = |id: &Option<_>| account.send_details(&details, id.as_deref());
+                    let results: Vec<_> = broadcasts.iter().map(send).collect();
+                    results.into_iter().collect()
                 },
                 move |result| Answer::Sent(platform, result),
             );
@@ -627,6 +737,9 @@ impl App {
                     let name = self.output_name(OutputId::Stream(destination));
                     self.tell(format!("{name}: {problem}"), true);
                 }
+            }
+            Answer::Shown(destination, broadcast, result) => {
+                self.keep_shown(destination, &broadcast, result);
             }
             Answer::Sent(platform, result) => {
                 let sent = match self.problem(result.as_ref().err()) {

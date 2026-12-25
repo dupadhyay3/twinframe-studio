@@ -36,7 +36,7 @@ TestCase {
     readonly property var pages: ["palette", "source", "sound", "details", "outputs", "settings", "hotkeys", "plugins", "log", "performance", "pages"]
     readonly property Main main: window.item as Main
     // These open the browser or the file manager, or are already as they are.
-    readonly property var quiet: ["Open the website", "Show me how", "Get version 0.2.0", "Open the folder", "Open the recordings", "Open the plugin folder", "Open the browser again", "Export scenes", "Copy all", "Version 0.2.0 is available"]
+    readonly property var quiet: ["Open the website", "Choose the game", "Show me how", "Get version 0.2.0", "Open the folder", "Open the recordings", "Open the plugin folder", "Open the browser again", "Export scenes", "Copy all", "Version 0.2.0 is available"]
     // A button for the page that is already open.
     readonly property var here: ({
             "Settings": "settings",
@@ -514,6 +514,169 @@ TestCase {
         verify(last("scheduleStream").time > "2026");
         press("Send now");
         last("sendDetails");
+    }
+
+    function test_scheduled_streams_data(): var {
+        const others = State.idle.settings.destinations.filter(channel => channel.service !== "youtube");
+        const channels = State.idle.settings.destinations.filter(channel => channel.service === "youtube");
+        const withKey = Object.assign({}, channels[0], {
+            account: false
+        });
+        return [
+            {
+                tag: "account",
+                destinations: others.concat([channels[0]]),
+                expected: 3
+            },
+            {
+                // Signed in, but the settings were closed without Save.
+                tag: "stream key",
+                destinations: others.concat([withKey]),
+                expected: 3
+            },
+            {
+                tag: "account and stream key",
+                destinations: others.concat([withKey, channels[1]]),
+                expected: 4
+            },
+            {
+                tag: "no channel",
+                destinations: others,
+                expected: null
+            }
+        ];
+    }
+
+    function test_scheduled_streams(data: var): void {
+        const entry = State.idle.schedules.youtube.entries[1];
+        for (const isButton of [true, false]) {
+            restart("idle", "details");
+            Backend.receive(JSON.stringify({
+                picked: {},
+                settings: Object.assign({}, State.idle.settings, {
+                    destinations: data.destinations
+                })
+            }));
+            verify(!onScreen().includes("in Settings"));
+            if (isButton) {
+                press("Pick: " + entry.title);
+            } else {
+                settle();
+                const title = find(main, item => item.text === entry.title, [])[0];
+                reveal(title);
+                mouseClick(title);
+            }
+            const command = last("pickUpcoming");
+            compare(command.platform, "youtube");
+            compare(command.id, entry.id);
+            compare(command.destination, data.expected);
+        }
+    }
+
+    // Signing in counts at once, so the channel must use it at once.
+    function test_account_is_used_at_once(): void {
+        restart("idle", "settings");
+        const channels = State.idle.settings.destinations.filter(channel => channel.service === "youtube").map(channel => Object.assign({}, channel, {
+                account: false
+            }));
+        Backend.receive(JSON.stringify({
+            settings: Object.assign({}, State.idle.settings, {
+                destinations: channels
+            })
+        }));
+        settle();
+        write("Horizontal bitrate", "4500");
+        const note = "Press Save to use it for this channel.";
+        verify(!onScreen().includes(note));
+        press("Use " + State.idle.accounts.find(account => account.platform === "youtube").account);
+        const {
+            settings
+        } = last("saveSettings");
+        compare(settings.destinations.map(channel => channel.account), [true, false]);
+        compare(settings.horizontal.bitrate_kbps, State.idle.settings.horizontal.bitrate_kbps, "the rest waits for Save");
+        verify(main.page !== null);
+
+        // As the app answers. A new channel is one that nobody saved yet.
+        Backend.receive(JSON.stringify({
+            settings: settings
+        }));
+        settle();
+        verify(!onScreen().includes(note));
+        press("Add YouTube");
+        verify(onScreen().includes(note));
+    }
+
+    // One channel for both layouts (ORI-10).
+    function test_youtube_channel_for_both_layouts(): void {
+        restart("idle", "settings");
+        const settings = Object.assign({}, State.idle.settings, {
+            mode: "horizontal",
+            destinations: State.idle.settings.destinations.filter(channel => channel.id === 3).map(channel => Object.assign({}, channel, {
+                    account: false
+                }))
+        });
+        Backend.receive(JSON.stringify({
+            settings: settings
+        }));
+        settle();
+        const layout = find(main, item => item instanceof Choice && described(item) === "Layout", [])[0] as Choice;
+        reveal(layout);
+        layout.activated(2);
+        press("Save");
+        const saved = last("saveSettings").settings;
+        compare(saved.mode, "both");
+        compare(saved.destinations.length, 1);
+        const [channel] = saved.destinations;
+        verify(channel.account);
+        verify(channel.second_id > 3);
+
+        // Each has its own row, and its own scheduled stream.
+        const entries = State.idle.schedules.youtube.entries;
+        restart("idle", "details");
+        Backend.receive(JSON.stringify({
+            settings: saved,
+            picked: {
+                [channel.second_id]: entries[1]
+            }
+        }));
+        settle();
+        verify(onScreen().includes("Go Live starts it on YouTube (vertical)."));
+        verify(onScreen().includes("Each layout can have its own."));
+
+        restart("idle", "outputs");
+        Backend.receive(JSON.stringify({
+            settings: saved,
+            outputs: []
+        }));
+        settle();
+        press("Start YouTube (vertical)");
+        compare(last("startStream").destination, channel.second_id);
+        press("Start YouTube (horizontal)");
+        compare(last("startStream").destination, 3);
+
+        // One stream key is not enough for two streams.
+        restart("idle", "settings");
+        Backend.receive(JSON.stringify({
+            settings: saved
+        }));
+        settle();
+        press("Use a stream key");
+        press("Save");
+        compare(last("saveSettings").settings.destinations[0].second_id, null);
+    }
+
+    function test_youtube_category(): void {
+        restart("idle", "details");
+        const choice = find(main, item => item instanceof Choice && described(item) === "YouTube category", [])[0] as Choice;
+        verify(choice);
+        reveal(choice);
+        choice.activated(2);
+        press("Send now");
+        const {
+            details
+        } = last("saveDetails");
+        compare(details.youtube_category.id, "20");
+        compare(details.youtube_category.name, "Gaming");
     }
 
     function test_named_files_data(): var {

@@ -147,7 +147,8 @@ fn goes_live_to_a_scheduled_broadcast() {
         .unwrap();
     assert_eq!(ingest.broadcast.as_deref(), Some("soon"));
     let changes = server.sent("liveBroadcasts?part=id,contentDetails");
-    let options = &changes.last().unwrap().1["contentDetails"];
+    let change = changes.iter().find(|(method, _)| method == "PUT").unwrap();
+    let options = &change.1["contentDetails"];
     assert_eq!(options["enableAutoStart"], true);
     assert_eq!(options["enableDvr"], false, "the other options stay");
     assert_eq!(server.sent("liveBroadcasts/bind").len(), 1);
@@ -168,6 +169,62 @@ fn goes_live_to_a_scheduled_broadcast() {
 
     let gone = account.ingest(Layout::Vertical, Some("gone"), &details());
     assert!(matches!(gone.err(), Some(Problem::Invalid(_))));
+}
+
+#[test]
+fn shows_a_broadcast_to_viewers() {
+    let server = StandIn::start(0);
+    let mut account = signed_in(&server, Platform::YouTube, &Kept::default());
+    let ingest = account.ingest(Layout::Vertical, None, &details()).unwrap();
+    let id = ingest.broadcast.unwrap();
+    let made = server.sent("liveBroadcasts?part=id,snippet,status,contentDetails");
+    let monitor = &made[0].1["contentDetails"]["monitorStream"];
+    assert_eq!(monitor["enableMonitorStream"], false);
+
+    server.set_silent(true);
+    assert!(account.is_live(&id, true).is_err(), "it gets no video");
+    server.set_silent(false);
+    assert_eq!(account.is_live(&id, false), Ok(false));
+    assert!(server.sent("transition").is_empty());
+    assert_eq!(account.is_live(&id, true), Ok(false));
+    assert_eq!(account.is_live(&id, true), Ok(true));
+
+    // The next one takes the stream from one that never started.
+    let old = account.ingest(Layout::Horizontal, Some("soon"), &details());
+    assert!(old.is_ok());
+    account
+        .ingest(Layout::Horizontal, Some("later"), &details())
+        .unwrap();
+    let bound = server.sent("bind?part=id&id=soon");
+    assert_eq!(bound.len(), 2);
+    assert!(server.sent("bind?part=id&id=later").len() == 1);
+}
+
+#[test]
+fn streams_both_layouts_of_one_channel() {
+    let server = StandIn::start(0);
+    let mut account = signed_in(&server, Platform::YouTube, &Kept::default());
+    let [horizontal, vertical] =
+        Layout::ALL.map(|layout| account.ingest(layout, None, &details()).unwrap());
+    assert_ne!(horizontal.key, vertical.key);
+    let ids = [horizontal, vertical].map(|ingest| ingest.broadcast.unwrap());
+    assert_ne!(ids[0], ids[1]);
+    for id in ids {
+        // The second one leaves the stream of the first one alone.
+        assert_eq!(server.sent(&format!("bind?part=id&id={id}")).len(), 1);
+        assert_eq!(account.is_live(&id, true), Ok(false));
+        assert_eq!(account.is_live(&id, false), Ok(true));
+    }
+}
+
+#[test]
+fn says_when_streaming_is_not_turned_on() {
+    let server = StandIn::start(0);
+    let mut account = signed_in(&server, Platform::YouTube, &Kept::default());
+    server.forbid_streaming();
+    let refused = account.ingest(Layout::Vertical, None, &details());
+    let problem = refused.err().unwrap().to_string();
+    assert!(problem.contains("youtube.com/features"), "{problem}");
 }
 
 #[test]
@@ -202,6 +259,35 @@ fn sends_youtube_only_its_fields() {
     assert!(account.send_details(&details, None).is_err());
     account.schedule(&details, "2031-01-01T18:00:00Z").unwrap();
     assert_eq!(account.upcoming().unwrap().len(), 3);
+}
+
+#[test]
+fn sends_the_category_of_youtube() {
+    let server = StandIn::start(0);
+    let mut account = signed_in(&server, Platform::YouTube, &Kept::default());
+    let categories = account.find_categories("").unwrap();
+    let names: Vec<_> = categories.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Music", "Gaming"],
+        "only those that a stream can have"
+    );
+    let entry = &account.upcoming().unwrap()[0];
+    assert_eq!(entry.category.as_ref(), Some(&categories[1]));
+
+    let details = StreamDetails {
+        youtube_category: Some(categories[0].clone()),
+        ..details()
+    };
+    account.send_details(&details, Some("soon")).unwrap();
+    account.schedule(&details, "2031-01-01T18:00:00Z").unwrap();
+    account.ingest(Layout::Vertical, None, &details).unwrap();
+    let sent = server.sent("liveBroadcasts?part=id,snippet,status");
+    let written = sent.iter().filter(|(method, _)| method != "GET");
+    let written: Vec<_> = written
+        .map(|(_, body)| &body["snippet"]["categoryId"])
+        .collect();
+    assert_eq!(written, ["10", "10", "10"]);
 }
 
 #[test]

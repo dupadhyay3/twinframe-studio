@@ -38,6 +38,15 @@ impl Platform {
         }
     }
 
+    pub fn service(self) -> Service {
+        match self {
+            Self::Twitch => Service::Twitch,
+            Self::YouTube => Service::YouTube,
+            Self::Kick => Service::Kick,
+            Self::Restream => Service::Restream,
+        }
+    }
+
     pub fn of_service(service: Service) -> Option<Self> {
         match service {
             Service::Twitch => Some(Self::Twitch),
@@ -79,6 +88,8 @@ pub struct StreamDetails {
     pub privacy: Privacy,
     pub made_for_children: bool,
     pub picture: Option<PathBuf>,
+    /// YouTube has no games for apps, only broad categories such as Gaming.
+    pub youtube_category: Option<Category>,
     pub twitch_category: Option<Category>,
     pub kick_category: Option<Category>,
     /// Titles of single channels at Restream, by their number there.

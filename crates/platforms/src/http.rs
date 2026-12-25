@@ -10,7 +10,7 @@ use ureq::{
     tls::{RootCerts, TlsConfig, TlsProvider},
 };
 
-use crate::Problem;
+use crate::{Problem, youtube};
 
 /// More than any answer that this app needs.
 const LARGEST: u64 = 4 << 20;
@@ -43,6 +43,12 @@ impl Answer {
     /// What the platform says is wrong, short enough for a message.
     pub fn problem(&self, platform: Platform) -> Problem {
         let error = &self.json["error"];
+        if platform == Platform::YouTube
+            && let Some(reason) = error["errors"][0]["reason"].as_str()
+            && let Some(advice) = youtube::advice(reason)
+        {
+            return Problem::Invalid(advice);
+        }
         // Google and Restream have an object, Twitch and Kick a text beside it.
         let texts = [
             &error["message"],

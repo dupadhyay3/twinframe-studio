@@ -20,8 +20,9 @@
 
 Press **Title and schedule** at the top after signing in.
 
-- **Title, description, category, tags and picture** are in one form. Each platform gets only what it knows, when you go live or press **Send now**.
-- **Scheduled streams** of YouTube and Restream are in a list. Pick one, then press **Go Live**. **Refresh** looks for new ones. On Twitch, picking one fills in the title and category.
+- **Title, description, category, tags and thumbnail** are in one form. Each platform gets only what it knows, when you go live or press **Send now**.
+- **Game:** search for it under **Twitch category** or **Kick category**. YouTube lets apps set only a category, such as Gaming. For the game itself, pick a scheduled stream and press **Choose the game**, which opens YouTube Studio.
+- **Scheduled streams** of YouTube and Restream are in a list. Click one, then press **Go Live**. This also sets up the channel to use your account. **Refresh** looks for new ones. On Twitch, picking one fills in the title and category.
 - Facebook, Instagram and Restream channels without this keep the title that you set on their website.
 
 This button is only there if your version can sign in to a platform. The builds cannot do this yet: [platforms.md](platforms.md) says what is missing.
@@ -32,6 +33,7 @@ Each scene has two layouts. They share the sources and the sound, but each has i
 
 - Choose **Horizontal** or **Vertical** above the source list, or click a preview, to choose the layout that you change.
 - A source with the chain sign is in both layouts. Changing its text or camera changes both; moving it changes only one.
+- To stream both on one YouTube channel, choose **Both** in its row under **Where to stream** in **Settings**. This needs your YouTube account, starts two streams there with the same title and thumbnail, and needs twice the upload speed. In **Streams and recordings** you can stop each on its own.
 - An empty vertical layout can be made from the horizontal one with one click.
 - **Settings, What to stream and record** decides which layouts run. Each channel gets one of the two.
 - **Streams and recordings** starts and stops each one by itself.

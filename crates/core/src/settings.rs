@@ -146,9 +146,26 @@ pub struct Destination {
     /// (ACC-01).
     #[serde(default)]
     pub account: bool,
+    /// The ID of its second stream, with the other layout. Only an account can give
+    /// the two keys for it, see [`Settings::streams`] (ORI-10).
+    #[serde(default)]
+    pub second_id: Option<u64>,
 }
 
 impl Destination {
+    fn second(&self) -> Option<Self> {
+        // Only YouTube shows two streams of a channel at the same time.
+        let id = self
+            .second_id
+            .filter(|_| self.platform() == Some(Platform::YouTube))?;
+        Some(Self {
+            id,
+            layout: self.layout.other(),
+            second_id: None,
+            ..self.clone()
+        })
+    }
+
     pub fn server(&self) -> &str {
         self.service.server().unwrap_or(&self.custom_server)
     }
@@ -277,6 +294,50 @@ impl Settings {
         Layout::ALL
             .into_iter()
             .filter(move |&layout| mode.includes(layout))
+    }
+
+    /// The channels, with one entry for each layout of those that stream both.
+    pub fn streams(&self) -> impl Iterator<Item = Destination> + '_ {
+        let channels = self.destinations.iter();
+        channels.flat_map(|channel| {
+            [Some(channel.clone()), channel.second()]
+                .into_iter()
+                .flatten()
+        })
+    }
+
+    pub fn stream(&self, id: u64) -> Option<Destination> {
+        self.streams().find(|stream| stream.id == id)
+    }
+
+    /// Makes a channel go live with the account of its platform, and returns its
+    /// ID. Without a channel, it adds one with `new_id`. `None` when the channel
+    /// is not there or belongs to another platform (ACC-05).
+    pub fn use_account(
+        &mut self,
+        platform: Platform,
+        channel: Option<u64>,
+        new_id: u64,
+    ) -> Option<u64> {
+        let Some(id) = channel else {
+            self.destinations.push(Destination {
+                id: new_id,
+                name: platform.name().into(),
+                layout: self.layouts().next()?,
+                service: platform.service(),
+                custom_server: String::new(),
+                enabled: true,
+                account: true,
+                second_id: None,
+            });
+            return Some(new_id);
+        };
+        let channel = self.destinations.iter_mut().find(|entry| {
+            (entry.id == id || entry.second_id == Some(id)) && entry.service == platform.service()
+        })?;
+        channel.account = true;
+        channel.enabled = true;
+        Some(id)
     }
 
     /// Checks values that the interface does not already limit.
@@ -486,6 +547,51 @@ mod tests {
     }
 
     #[test]
+    fn a_channel_can_change_to_the_account() {
+        let mut settings = Settings {
+            mode: OutputMode::Vertical,
+            ..Settings::default()
+        };
+        let youtube = Platform::YouTube;
+        assert_eq!(settings.use_account(youtube, Some(5), 7), None);
+        assert_eq!(settings.use_account(youtube, None, 7), Some(7));
+        assert_eq!(settings.destinations[0].platform(), Some(youtube));
+        assert_eq!(settings.destinations[0].layout, Layout::Vertical);
+
+        // One with a stream key that is switched off.
+        settings.destinations[0].account = false;
+        settings.destinations[0].enabled = false;
+        assert_eq!(settings.use_account(Platform::Twitch, Some(7), 8), None);
+        assert_eq!(settings.destinations[0].platform(), None);
+        assert_eq!(settings.use_account(youtube, Some(7), 8), Some(7));
+        assert_eq!(settings.destinations.len(), 1);
+        assert_eq!(settings.destinations[0].platform(), Some(youtube));
+        assert!(settings.destinations[0].enabled);
+    }
+
+    #[test]
+    fn a_youtube_channel_can_stream_both_layouts() {
+        let mut settings = Settings::default();
+        settings.use_account(Platform::YouTube, None, 7);
+        settings.destinations[0].second_id = Some(8);
+        let streams: Vec<_> = settings.streams().map(|s| (s.id, s.layout)).collect();
+        assert_eq!(streams, [(7, Layout::Horizontal), (8, Layout::Vertical)]);
+        assert_eq!(
+            settings.stream(8).unwrap().platform(),
+            Some(Platform::YouTube)
+        );
+        assert_eq!(settings.use_account(Platform::YouTube, Some(8), 9), Some(8));
+        assert_eq!(settings.destinations.len(), 1);
+
+        // One stream key is not enough for two streams.
+        settings.destinations[0].account = false;
+        assert_eq!(settings.streams().count(), 1);
+        settings.destinations[0].account = true;
+        settings.destinations[0].service = Service::Twitch;
+        assert_eq!(settings.streams().count(), 1);
+    }
+
+    #[test]
     fn rejects_out_of_range_values() {
         let mut settings = Settings::default();
         assert_eq!(settings.validate(), Ok(()));
@@ -501,6 +607,7 @@ mod tests {
             custom_server: "ftp://example.com".into(),
             enabled: true,
             account: false,
+            second_id: None,
         });
         assert_eq!(settings.validate(), Err(SettingsError::Server));
         for (server, protocol) in [

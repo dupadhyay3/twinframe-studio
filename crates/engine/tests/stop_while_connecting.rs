@@ -53,6 +53,7 @@ fn ends_a_stream_that_still_connects() {
         custom_server: "rtmp://127.0.0.1:19371/live".into(),
         enabled: true,
         account: false,
+        second_id: None,
     }];
 
     // This server lets the stream wait for three seconds.

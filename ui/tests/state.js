@@ -214,7 +214,8 @@ const idle = {
         "twitch_category": {
             "id": "509658",
             "name": "Just Chatting"
-        }
+        },
+        "youtube_category": null
     },
     "existing": [
         {
@@ -443,6 +444,19 @@ const idle = {
                 }
             ],
             "words": "chat"
+        },
+        "youtube": {
+            "found": [
+                {
+                    "id": "10",
+                    "name": "Music"
+                },
+                {
+                    "id": "20",
+                    "name": "Gaming"
+                }
+            ],
+            "words": ""
         }
     },
     "globalAudioFull": false,
