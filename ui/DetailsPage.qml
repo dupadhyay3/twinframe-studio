@@ -69,6 +69,12 @@ Sheet {
     Component.onCompleted: {
         for (const account of signedIn) {
             // Kick has no schedule that apps can read.
+            if (account.platform === "youtube") {
+                Backend.run("findCategories", {
+                    platform: "youtube",
+                    text: ""
+                });
+            }
             if (account.platform !== "kick") {
                 Backend.run("loadUpcoming", {
                     platform: account.platform
@@ -473,6 +479,56 @@ Sheet {
                         border.width: parent.activeFocus ? 2 : 1
                         border.color: parent.activeFocus ? Theme.accent : Theme.line
                     }
+                }
+            }
+
+            Part {
+                id: youtubeCategory
+
+                readonly property var chosen: root.draft.youtube_category
+                // The saved one shows also before the list is here.
+                readonly property var found: Backend.foundCategories.youtube?.found ?? (chosen ? [chosen] : [])
+                readonly property var stream: Backend.settings.destinations.filter(channel => channel.service === "youtube" && channel.account).map(channel => Backend.picked[channel.id]).find(entry => entry)
+
+                label: "YouTube category"
+                platforms: ["youtube"]
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Choice {
+                        Layout.fillWidth: true
+                        options: [
+                            {
+                                label: "As on the website",
+                                value: null
+                            }
+                        ].concat(youtubeCategory.found.map(category => ({
+                                    label: category.name,
+                                    value: category.id
+                                })))
+                        value: youtubeCategory.chosen?.id ?? null
+                        Accessible.name: "YouTube category"
+                        onChosen: value => root.change({
+                                youtube_category: youtubeCategory.found.find(category => category.id === value) ?? null
+                            })
+                    }
+
+                    TextButton {
+                        visible: youtubeCategory.stream !== undefined
+                        text: "Choose the game"
+                        help: "Opens this stream in YouTube Studio"
+                        onClicked: Qt.openUrlExternally("https://studio.youtube.com/video/" + encodeURIComponent(youtubeCategory.stream.id) + "/edit")
+                    }
+                }
+
+                Caption {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    quiet: true
+                    font.pixelSize: Theme.small
+                    text: "Apps can only set the category on YouTube, not the game. " + (youtubeCategory.stream ? "Choose the game on its website." : "To choose the game, pick a scheduled stream above first.")
                 }
             }
 

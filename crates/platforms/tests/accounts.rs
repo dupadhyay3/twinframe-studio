@@ -205,6 +205,35 @@ fn sends_youtube_only_its_fields() {
 }
 
 #[test]
+fn sends_the_category_of_youtube() {
+    let server = StandIn::start(0);
+    let mut account = signed_in(&server, Platform::YouTube, &Kept::default());
+    let categories = account.find_categories("").unwrap();
+    let names: Vec<_> = categories.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Music", "Gaming"],
+        "only those that a stream can have"
+    );
+    let entry = &account.upcoming().unwrap()[0];
+    assert_eq!(entry.category.as_ref(), Some(&categories[1]));
+
+    let details = StreamDetails {
+        youtube_category: Some(categories[0].clone()),
+        ..details()
+    };
+    account.send_details(&details, Some("soon")).unwrap();
+    account.schedule(&details, "2031-01-01T18:00:00Z").unwrap();
+    account.ingest(Layout::Vertical, None, &details).unwrap();
+    let sent = server.sent("liveBroadcasts?part=id,snippet,status");
+    let written = sent.iter().filter(|(method, _)| method != "GET");
+    let written: Vec<_> = written
+        .map(|(_, body)| &body["snippet"]["categoryId"])
+        .collect();
+    assert_eq!(written, ["10", "10", "10"]);
+}
+
+#[test]
 fn sends_twitch_and_kick_only_their_fields() {
     let server = StandIn::start(0);
     let mut account = signed_in(&server, Platform::Twitch, &Kept::default());

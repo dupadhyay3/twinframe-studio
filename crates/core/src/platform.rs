@@ -88,6 +88,8 @@ pub struct StreamDetails {
     pub privacy: Privacy,
     pub made_for_children: bool,
     pub picture: Option<PathBuf>,
+    /// YouTube has no games for apps, only broad categories such as Gaming.
+    pub youtube_category: Option<Category>,
     pub twitch_category: Option<Category>,
     pub kick_category: Option<Category>,
     /// Titles of single channels at Restream, by their number there.

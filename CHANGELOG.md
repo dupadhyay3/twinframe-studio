@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- Choose the YouTube category of a stream, such as Gaming, from the list of YouTube. Apps cannot set the game there, so a button opens the picked stream in YouTube Studio for that (ACC-06).
 - Terms of Service and Privacy Policy pages on the project website.
 
 ### Changed

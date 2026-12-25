@@ -484,6 +484,9 @@ impl App {
         } else {
             details.description.clone_from(&entry.description);
         }
+        if platform == Platform::YouTube {
+            details.youtube_category.clone_from(&entry.category);
+        }
         if let Some(privacy) = entry.privacy {
             details.privacy = privacy;
         }

@@ -1,7 +1,7 @@
 //! YouTube: <https://developers.google.com/youtube/v3/live/docs>
 
 use serde_json::{Value, json};
-use twinframe_core::{Layout, Platform, StreamDetails};
+use twinframe_core::{Category, Layout, Platform, StreamDetails};
 use ureq::http::Method;
 
 use crate::{Account, Ingest, Problem, Upcoming, account::text, http::escape, time};
@@ -24,6 +24,8 @@ pub fn upcoming(account: &mut Account) -> Result<Vec<Upcoming>, Problem> {
         "{API}/liveBroadcasts?part=snippet,status&broadcastStatus=upcoming&maxResults=50"
     ))?;
     let broadcasts = answer["items"].as_array().ok_or(UNKNOWN)?;
+    // The list is of use without them.
+    let categories = categories(account).unwrap_or_default();
     Ok(broadcasts
         .iter()
         .filter_map(|broadcast| {
@@ -38,8 +40,31 @@ pub fn upcoming(account: &mut Account) -> Result<Vec<Upcoming>, Problem> {
                 description: text(&about["description"]).unwrap_or_default(),
                 time: text(&about["scheduledStartTime"]),
                 picture,
-                category: None,
+                category: text(&about["categoryId"]).and_then(|id| {
+                    categories
+                        .iter()
+                        .find(|category| category.id == id)
+                        .cloned()
+                }),
                 privacy: serde_json::from_value(broadcast["status"]["privacyStatus"].clone()).ok(),
+            })
+        })
+        .collect())
+}
+
+/// What a stream can be filed under. The API has no field for the game: only the
+/// website can set it.
+pub fn categories(account: &mut Account) -> Result<Vec<Category>, Problem> {
+    // The list needs a country. These are the same in nearly all of them.
+    let answer = account.get(&format!("{API}/videoCategories?part=snippet&regionCode=US"))?;
+    let categories = answer["items"].as_array().ok_or(UNKNOWN)?;
+    Ok(categories
+        .iter()
+        .filter(|category| category["snippet"]["assignable"] == true)
+        .filter_map(|category| {
+            Some(Category {
+                id: text(&category["id"])?,
+                name: text(&category["snippet"]["title"])?,
             })
         })
         .collect())
@@ -152,15 +177,19 @@ fn find(account: &mut Account, id: &str, part: &str) -> Result<Value, Problem> {
 }
 
 fn create(account: &mut Account, details: &StreamDetails, time: &str) -> Result<String, Problem> {
+    let mut about = json!({
+        "title": title(details).unwrap_or("Live stream"),
+        "description": details.description,
+        "scheduledStartTime": time,
+    });
+    if let Some(category) = &details.youtube_category {
+        about["categoryId"] = category.id.as_str().into();
+    }
     let answer = account.send(
         Method::POST,
         &format!("{API}/liveBroadcasts?part=id,snippet,status,contentDetails"),
         json!({
-            "snippet": {
-                "title": title(details).unwrap_or("Live stream"),
-                "description": details.description,
-                "scheduledStartTime": time,
-            },
+            "snippet": about,
             "status": {
                 "privacyStatus": details.privacy,
                 "selfDeclaredMadeForKids": details.made_for_children,
@@ -201,6 +230,9 @@ pub fn send_details(
         if let Some(value) = text(&old["snippet"][name]) {
             about[name] = value.into();
         }
+    }
+    if let Some(category) = &details.youtube_category {
+        about["categoryId"] = category.id.as_str().into();
     }
     about["title"] = match title(details) {
         Some(title) => title.into(),

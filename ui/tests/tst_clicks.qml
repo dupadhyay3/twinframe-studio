@@ -36,7 +36,7 @@ TestCase {
     readonly property var pages: ["palette", "source", "sound", "details", "outputs", "settings", "hotkeys", "plugins", "log", "performance", "pages"]
     readonly property Main main: window.item as Main
     // These open the browser or the file manager, or are already as they are.
-    readonly property var quiet: ["Open the website", "Show me how", "Get version 0.2.0", "Open the folder", "Open the recordings", "Open the plugin folder", "Open the browser again", "Export scenes", "Copy all", "Version 0.2.0 is available"]
+    readonly property var quiet: ["Open the website", "Choose the game", "Show me how", "Get version 0.2.0", "Open the folder", "Open the recordings", "Open the plugin folder", "Open the browser again", "Export scenes", "Copy all", "Version 0.2.0 is available"]
     // A button for the page that is already open.
     readonly property var here: ({
             "Settings": "settings",
@@ -590,6 +590,20 @@ TestCase {
         verify(onScreen().includes(note));
         press("Save");
         verify(last("saveSettings").settings.destinations[0].account);
+    }
+
+    function test_youtube_category(): void {
+        restart("idle", "details");
+        const choice = find(main, item => item instanceof Choice && described(item) === "YouTube category", [])[0] as Choice;
+        verify(choice);
+        reveal(choice);
+        choice.activated(2);
+        press("Send now");
+        const {
+            details
+        } = last("saveDetails");
+        compare(details.youtube_category.id, "20");
+        compare(details.youtube_category.name, "Gaming");
     }
 
     function test_named_files_data(): var {

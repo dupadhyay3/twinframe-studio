@@ -21,6 +21,7 @@
 Press **Title and schedule** at the top after signing in.
 
 - **Title, description, category, tags and thumbnail** are in one form. Each platform gets only what it knows, when you go live or press **Send now**.
+- **Game:** search for it under **Twitch category** or **Kick category**. YouTube lets apps set only a category, such as Gaming. For the game itself, pick a scheduled stream and press **Choose the game**, which opens YouTube Studio.
 - **Scheduled streams** of YouTube and Restream are in a list. Click one, then press **Go Live**. This also sets up the channel to use your account. **Refresh** looks for new ones. On Twitch, picking one fills in the title and category.
 - Facebook, Instagram and Restream channels without this keep the title that you set on their website.
 

@@ -364,6 +364,17 @@ impl State {
                 200,
                 json!({"items": [{"id": "UC1", "snippet": {"title": "My channel"}}]}),
             ),
+            ("GET", "www.googleapis.com/youtube/v3/videoCategories") => {
+                let category = |id: &str, title: &str, assignable: bool| json!({"id": id, "snippet": {"title": title, "assignable": assignable}});
+                (
+                    200,
+                    json!({"items": [
+                        category("10", "Music", true),
+                        category("18", "Short Movies", false),
+                        category("20", "Gaming", true),
+                    ]}),
+                )
+            }
             ("GET", "www.googleapis.com/youtube/v3/liveBroadcasts") => {
                 let all = self.broadcasts.values();
                 let items: Vec<_> = match query["id"].as_str() {

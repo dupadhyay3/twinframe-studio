@@ -132,11 +132,13 @@ impl Account {
         }
     }
 
+    /// All of them for YouTube, which has only a few.
     pub fn find_categories(&mut self, text: &str) -> Result<Vec<Category>, Problem> {
         match self.platform {
             Platform::Twitch => twitch::find_categories(self, text),
             Platform::Kick => kick::find_categories(self, text),
-            Platform::YouTube | Platform::Restream => Ok(Vec::new()),
+            Platform::YouTube => youtube::categories(self),
+            Platform::Restream => Ok(Vec::new()),
         }
     }
 
