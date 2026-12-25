@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Terms of Service and Privacy Policy pages on the project website.
+
 ## [0.1.0] - 2026-12-25
 
 The first version. It is an early one: few people have used it on their own computers.
