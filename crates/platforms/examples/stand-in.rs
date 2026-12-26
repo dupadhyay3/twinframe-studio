@@ -5,7 +5,9 @@
 //! twinframe-studio --platform-server http://127.0.0.1:47900
 //! ```
 //!
-//! Streams go to `rtmp://127.0.0.1:19360/live`.
+//! Streams go to `rtmp://127.0.0.1:19360/live`. Open the page `/stand-in/end` to end
+//! them as on the websites, and `/stand-in/start` to show them on those other than
+//! YouTube.
 
 #[path = "../tests/stand_in/mod.rs"]
 mod stand_in;

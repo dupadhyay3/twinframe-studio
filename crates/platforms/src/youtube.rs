@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use twinframe_core::{Category, Layout, Platform, StreamDetails};
 use ureq::http::Method;
 
-use crate::{Account, Ingest, Problem, Upcoming, account::text, http::escape, time};
+use crate::{Account, Ingest, Problem, Showing, Upcoming, account::text, http::escape, time};
 
 const API: &str = "https://www.googleapis.com/youtube/v3";
 const UPLOAD: &str = "https://www.googleapis.com/upload/youtube/v3";
@@ -91,14 +91,12 @@ pub fn advice(reason: &str) -> Option<&'static str> {
 
 /// Whether viewers can see a broadcast that gets the stream. YouTube normally
 /// starts it alone; with `start`, this asks for it.
-pub fn is_live(account: &mut Account, id: &str, start: bool) -> Result<bool, Problem> {
+pub fn showing(account: &mut Account, id: &str, start: bool) -> Result<Showing, Problem> {
     let broadcast = find(account, id, "status,contentDetails")?;
     match broadcast["status"]["lifeCycleStatus"].as_str() {
-        Some("live") => return Ok(true),
-        Some("liveStarting" | "testStarting") => return Ok(false),
-        Some("complete" | "revoked") => {
-            return Err(Problem::Invalid("YouTube has ended this stream."));
-        }
+        Some("live") => return Ok(Showing::Live(Some(id.into()))),
+        Some("liveStarting" | "testStarting") => return Ok(Showing::Hidden),
+        Some("complete" | "revoked") => return Ok(Showing::Ended),
         _ => {}
     }
     let stream = text(&broadcast["contentDetails"]["boundStreamId"]).ok_or(UNKNOWN)?;
@@ -114,7 +112,7 @@ pub fn is_live(account: &mut Account, id: &str, start: bool) -> Result<bool, Pro
         );
         account.send(Method::POST, &page, json!({}))?;
     }
-    Ok(false)
+    Ok(Showing::Hidden)
 }
 
 /// Binds the scheduled broadcast, or a new one, to the stream of this app.
@@ -217,6 +215,14 @@ fn stream(account: &mut Account, layout: Layout) -> Result<(String, String, Stri
 fn start_with_stream(account: &mut Account, id: &str) -> Result<(), Problem> {
     let broadcast = find(account, id, "contentDetails,status")?;
     let mut options = broadcast["contentDetails"].clone();
+    if ["complete", "revoked"]
+        .iter()
+        .any(|status| broadcast["status"]["lifeCycleStatus"] == *status)
+    {
+        return Err(Problem::Invalid(
+            "This stream has ended on YouTube. Refresh the list.",
+        ));
+    }
     // YouTube refuses changes once it has started, as after a crash of the app.
     let has_started = ["testStarting", "testing", "liveStarting", "live"]
         .iter()

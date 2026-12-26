@@ -266,6 +266,11 @@ impl Engine {
         self.outputs.stop(id);
     }
 
+    /// Ends a stream at once for a reason, which its last state then has.
+    pub fn end(&mut self, id: OutputId, reason: String) {
+        self.outputs.end(id, reason);
+    }
+
     /// Handles what happened since the last call. Call it regularly; returns the
     /// outputs whose state changed.
     pub fn poll(&mut self) -> Vec<OutputStatus> {

@@ -37,6 +37,8 @@ Each scene has two layouts. They share the sources and the sound, but each has i
 - An empty vertical layout can be made from the horizontal one with one click.
 - **Settings, What to stream and record** decides which layouts run. Each channel gets one of the two.
 - **Streams and recordings** starts and stops each one by itself.
+- When a stream is ended on the website of YouTube or Restream, the app stops sending it and says so, normally within a minute. This needs you to be signed in. Twitch and Kick only say whether you are live, so the app tells you when they show you as offline and you decide.
+- When the connection is lost, the app tries to connect again for up to 5 minutes. Then it ends the stream and tells you.
 
 Two layouts are more work than one. On a computer with a weak graphics card, start with 720p and 30 frames per second.
 

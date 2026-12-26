@@ -6,7 +6,7 @@ use twinframe_core::{Category, Layout, Platform, Service, StreamDetails};
 use ureq::http::Method;
 
 use crate::{
-    Channel, Client, Ingest, Problem, Saved, Servers, Upcoming,
+    Channel, Client, Ingest, Problem, Saved, Servers, Showing, Upcoming,
     http::{self, Answer, Call, Send},
     kick, restream, twitch, youtube,
 };
@@ -95,10 +95,18 @@ impl Account {
         }
     }
 
-    /// Whether viewers can see a broadcast on YouTube that gets the stream. With
-    /// `start`, this asks YouTube to show it.
-    pub fn is_live(&mut self, broadcast: &str, start: bool) -> Result<bool, Problem> {
-        youtube::is_live(self, broadcast, start)
+    /// Whether viewers can see what the app sends. With `start`, this asks YouTube to
+    /// show it. `broadcast` is the one on YouTube, or the one that Restream named.
+    pub fn showing(&mut self, broadcast: Option<&str>, start: bool) -> Result<Showing, Problem> {
+        match self.platform {
+            Platform::Twitch => twitch::showing(self),
+            Platform::YouTube => match broadcast {
+                Some(id) => youtube::showing(self, id, start),
+                None => Ok(Showing::Hidden),
+            },
+            Platform::Kick => kick::showing(self),
+            Platform::Restream => restream::showing(self, broadcast),
+        }
     }
 
     /// The upcoming streams, the next one first (ACC-05, ACC-07).

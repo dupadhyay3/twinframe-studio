@@ -4,7 +4,9 @@ use serde_json::{Map, json};
 use twinframe_core::{Platform, Service, StreamDetails};
 use ureq::http::Method;
 
-use crate::{Account, Channel, Ingest, Problem, Upcoming, account::text, http::escape, time};
+use crate::{
+    Account, Channel, Ingest, Problem, Showing, Upcoming, account::text, http::escape, time,
+};
 
 const API: &str = "https://api.restream.io/v2/user";
 const UNKNOWN: Problem = Problem::Unknown(Platform::Restream);
@@ -28,6 +30,27 @@ pub fn ingest(account: &mut Account, event: Option<&str>) -> Result<Ingest, Prob
         key: text(&answer["streamKey"]).ok_or(UNKNOWN)?,
         broadcast: None,
         warning: None,
+    })
+}
+
+/// Restream makes an event for each stream, also for one that nobody scheduled.
+pub fn showing(account: &mut Account, event: Option<&str>) -> Result<Showing, Problem> {
+    if let Some(event) = event {
+        let about = account.get(&format!("{API}/events/{}", escape(event)))?;
+        if about["status"] != "finished" {
+            return Ok(Showing::Live(Some(event.into())));
+        }
+    }
+    // A stream that connects again can get another one.
+    let answer = account.get(&format!("{API}/events/in-progress"))?;
+    let events = answer.as_array().ok_or(UNKNOWN)?;
+    let newest = events
+        .iter()
+        .max_by_key(|event| event["startedAt"].as_u64());
+    Ok(match newest.and_then(|event| text(&event["id"])) {
+        Some(id) => Showing::Live(Some(id)),
+        None if event.is_some() => Showing::Ended,
+        None => Showing::Hidden,
     })
 }
 

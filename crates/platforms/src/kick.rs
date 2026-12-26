@@ -4,7 +4,7 @@ use serde_json::{Map, json};
 use twinframe_core::{Category, Platform, StreamDetails};
 use ureq::http::Method;
 
-use crate::{Account, Ingest, Problem, account::text, http::escape, twitch::category};
+use crate::{Account, Ingest, Problem, Showing, account::text, http::escape, twitch::category};
 
 const API: &str = "https://api.kick.com/public/v1";
 const UNKNOWN: Problem = Problem::Unknown(Platform::Kick);
@@ -33,6 +33,16 @@ pub fn ingest(account: &mut Account) -> Result<Ingest, Problem> {
         key: filled("key").ok_or(UNKNOWN)?,
         broadcast: None,
         warning: None,
+    })
+}
+
+pub fn showing(account: &mut Account) -> Result<Showing, Problem> {
+    let answer = account.get(&format!("{API}/channels"))?;
+    let is_live = answer["data"][0]["stream"]["is_live"].as_bool();
+    Ok(if is_live.ok_or(UNKNOWN)? {
+        Showing::Live(None)
+    } else {
+        Showing::Hidden
     })
 }
 

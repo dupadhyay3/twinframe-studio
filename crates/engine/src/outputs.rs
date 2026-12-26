@@ -88,6 +88,8 @@ struct Running {
     /// When a stream that ends must be gone.
     deadline: Option<Instant>,
     delay: Duration,
+    /// Why the app ends it, unless the user asked for it.
+    reason: Option<String>,
     output: Output,
 }
 
@@ -247,6 +249,7 @@ impl Outputs {
                 state: OutputState::Starting,
                 deadline: None,
                 delay: Duration::ZERO,
+                reason: None,
                 output,
             },
         );
@@ -372,7 +375,7 @@ impl Outputs {
         };
         let is_stream = matches!(id, OutputId::Stream(_));
         if is_stream && !running.output.is_active() {
-            running.state = OutputState::Stopped(None);
+            running.state = OutputState::Stopped(running.reason.take());
             self.left.push(running.status(id));
             self.leaving.extend(self.running.remove_entry(&id));
         } else if running.state != OutputState::Stopping {
@@ -381,6 +384,17 @@ impl Outputs {
             running.output.stop();
         } else if is_stream {
             running.output.stop_now();
+        }
+    }
+
+    pub(crate) fn end(&mut self, id: OutputId, reason: String) {
+        if let Some(running) = self.running.get_mut(&id)
+            && running.state != OutputState::Stopping
+        {
+            running.reason = Some(reason);
+            self.stop(id);
+            // What still waits has nowhere to go.
+            self.stop(id);
         }
     }
 
@@ -444,7 +458,7 @@ impl Outputs {
                         Some(details) => format!("{reason} {details}"),
                         None => reason.to_string(),
                     });
-                    running.state = OutputState::Stopped(problem);
+                    running.state = OutputState::Stopped(running.reason.take().or(problem));
                 }
             }
             changed.push(running.status(id));
@@ -588,6 +602,7 @@ impl Outputs {
                         state: OutputState::Starting,
                         deadline: None,
                         delay: Duration::from_secs(u64::from(delay)),
+                        reason: None,
                         output,
                     },
                 );

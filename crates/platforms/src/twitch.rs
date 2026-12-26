@@ -5,7 +5,7 @@ use twinframe_core::{Category, Platform, Service, StreamDetails};
 use ureq::http::Method;
 
 use crate::{
-    Account, Ingest, Problem, Upcoming,
+    Account, Ingest, Problem, Showing, Upcoming,
     account::{Json, text},
     http::escape,
 };
@@ -30,6 +30,17 @@ pub fn ingest(account: &mut Account) -> Result<Ingest, Problem> {
         key: text(&answer["data"][0]["stream_key"]).ok_or(UNKNOWN)?,
         broadcast: None,
         warning: None,
+    })
+}
+
+pub fn showing(account: &mut Account) -> Result<Showing, Problem> {
+    let page = format!("{API}/streams?user_id={}", escape(account.id()));
+    let answer = account.get(&page)?;
+    let streams = answer["data"].as_array().ok_or(UNKNOWN)?;
+    Ok(if streams.is_empty() {
+        Showing::Hidden
+    } else {
+        Showing::Live(None)
     })
 }
 

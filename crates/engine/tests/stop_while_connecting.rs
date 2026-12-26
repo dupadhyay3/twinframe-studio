@@ -88,6 +88,13 @@ fn ends_a_stream_that_still_connects() {
     server.wait().unwrap();
 
     end_while_connecting(&mut engine, &settings);
+
+    // The app can end it as well, and says why.
+    engine.start_stream(1, &settings, "key").unwrap();
+    engine.end(STREAM, "The platform ended it.".into());
+    let states = wait(&mut engine, Duration::from_millis(500));
+    let reason = OutputState::Stopped(Some("The platform ended it.".into()));
+    assert_eq!(states, [(STREAM, reason)]);
     drop(engine);
     drop(core);
     relay.join().unwrap();
