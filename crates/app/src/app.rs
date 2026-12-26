@@ -1,7 +1,7 @@
 //! The state behind the main window, and what each command does to it.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env,
     ffi::c_void,
     fs,
@@ -51,6 +51,9 @@ const STILL_RUNNING: &str = "Stop streaming, recording, the replay buffer and th
                              before you change the profile.";
 /// In window pixels.
 const HANDLE_REACH: f32 = 10.0;
+
+/// How long a stream can be without a connection before it ends.
+const LONGEST_LOSS: Duration = Duration::from_secs(5 * 60);
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SNAP_DISTANCE: f32 = 8.0;
 
@@ -66,6 +69,8 @@ pub struct App {
     network_watch: FrameWatch,
     /// Whether each problem was told since everything last stopped.
     told_slow: [bool; 2],
+    /// Since when streams have no connection.
+    pub lost: BTreeMap<u64, Instant>,
     pub displays: Option<[Display; 2]>,
     keep_awake: Option<KeepAwake>,
     pub disk: DiskWatch,
@@ -319,6 +324,7 @@ impl App {
             computer_watch: FrameWatch::default(),
             network_watch: FrameWatch::default(),
             told_slow: [false; 2],
+            lost: BTreeMap::new(),
             displays: None,
             keep_awake: KeepAwake::new("TwinFrame Studio streams or records"),
             disk: DiskWatch::default(),
@@ -1819,7 +1825,8 @@ impl App {
             return Ok(());
         }
         let service = entry.map(|entry| entry.service);
-        let key = keys::load(destination).unwrap_or_default();
+        let channel = self.settings.channel_of(destination);
+        let key = keys::load(channel.map_or(destination, |channel| channel.id)).unwrap_or_default();
         // Signed in, but the settings were closed without Save.
         if key.trim().is_empty()
             && let Some(platform) = service.and_then(Platform::of_service)
@@ -1831,6 +1838,20 @@ impl App {
         self.engine
             .start_stream(destination, &self.settings, &key)
             .map_err(text)
+    }
+
+    /// `libobs` tries for more than an hour, while the app looks as if it was live.
+    fn end_lost_streams(&mut self) {
+        let is_over = |lost: &Instant| lost.elapsed() > LONGEST_LOSS;
+        let over: Vec<_> = self.lost.extract_if(.., |_, lost| is_over(lost)).collect();
+        for (id, _) in over {
+            self.engine.end(
+                OutputId::Stream(id),
+                "The connection was lost and did not come back. Check your internet, then press Go \
+                 Live."
+                    .into(),
+            );
+        }
     }
 
     fn stop_stream(&mut self, destination: u64) {
@@ -2434,8 +2455,27 @@ impl App {
             }
             if let OutputId::Stream(id) = status.id {
                 match status.state {
-                    OutputState::Running => self.stream_runs(id),
-                    OutputState::Stopped(_) => self.stream_stopped(id),
+                    OutputState::Running => {
+                        if self.lost.remove(&id).is_some() {
+                            self.tell(format!("{name}: connected again."), false);
+                        }
+                        self.stream_runs(id);
+                    }
+                    // It comes again for each try.
+                    OutputState::Reconnecting if !self.lost.contains_key(&id) => {
+                        self.lost.insert(id, Instant::now());
+                        self.tell(
+                            format!(
+                                "{name}: the connection was lost. The app tries to connect again \
+                                 for up to 5 minutes."
+                            ),
+                            false,
+                        );
+                    }
+                    OutputState::Stopped(_) => {
+                        self.lost.remove(&id);
+                        self.stream_stopped(id);
+                    }
                     _ => {}
                 }
             }
@@ -2458,6 +2498,7 @@ impl App {
                 _ => {}
             }
         }
+        self.end_lost_streams();
         // Settings that were changed meanwhile apply now.
         if stopped
             && self.require_no_test().is_ok()
@@ -2469,7 +2510,7 @@ impl App {
             self.save_model();
         }
         self.keep_pictures();
-        self.look_at_broadcasts();
+        self.look_at_streams();
         self.state_changed |= self.keep_answers();
         self.state_changed |= self.state.keep_keys();
         self.watch_computer();

@@ -13,7 +13,9 @@ use std::{
 
 use stand_in::StandIn;
 use twinframe_core::{Category, Layout, Platform, Privacy, StreamDetails};
-use twinframe_platforms::{Account, Client, Keep, Problem, Prompt, Saved, Servers, sign_in};
+use twinframe_platforms::{
+    Account, Client, Keep, Problem, Prompt, Saved, Servers, Showing, sign_in,
+};
 
 /// Two tests cannot wait for the browser at the same time.
 static BROWSER: Mutex<()> = Mutex::new(());
@@ -182,12 +184,18 @@ fn shows_a_broadcast_to_viewers() {
     assert_eq!(monitor["enableMonitorStream"], false);
 
     server.set_silent(true);
-    assert!(account.is_live(&id, true).is_err(), "it gets no video");
+    assert!(
+        account.showing(Some(&id), true).is_err(),
+        "it gets no video"
+    );
     server.set_silent(false);
-    assert_eq!(account.is_live(&id, false), Ok(false));
+    assert_eq!(account.showing(Some(&id), false), Ok(Showing::Hidden));
     assert!(server.sent("transition").is_empty());
-    assert_eq!(account.is_live(&id, true), Ok(false));
-    assert_eq!(account.is_live(&id, true), Ok(true));
+    assert_eq!(account.showing(Some(&id), true), Ok(Showing::Hidden));
+    assert_eq!(
+        account.showing(Some(&id), true),
+        Ok(Showing::Live(Some(id.clone())))
+    );
 
     // The next one takes the stream from one that never started.
     let old = account.ingest(Layout::Horizontal, Some("soon"), &details());
@@ -212,8 +220,42 @@ fn streams_both_layouts_of_one_channel() {
     for id in ids {
         // The second one leaves the stream of the first one alone.
         assert_eq!(server.sent(&format!("bind?part=id&id={id}")).len(), 1);
-        assert_eq!(account.is_live(&id, true), Ok(false));
-        assert_eq!(account.is_live(&id, false), Ok(true));
+        assert_eq!(account.showing(Some(&id), true), Ok(Showing::Hidden));
+        assert_eq!(
+            account.showing(Some(&id), false),
+            Ok(Showing::Live(Some(id.clone())))
+        );
+    }
+}
+
+#[test]
+fn notices_the_end_of_a_stream() {
+    let server = StandIn::start(0);
+    let mut youtube = signed_in(&server, Platform::YouTube, &Kept::default());
+    let ingest = youtube.ingest(Layout::Vertical, None, &details()).unwrap();
+    let id = ingest.broadcast.unwrap();
+    youtube.showing(Some(&id), true).unwrap();
+    server.end_streams();
+    assert_eq!(youtube.showing(Some(&id), true), Ok(Showing::Ended));
+    let again = youtube.ingest(Layout::Vertical, Some(&id), &details());
+    assert!(matches!(again.err(), Some(Problem::Invalid(_))));
+
+    let mut restream = signed_in(&server, Platform::Restream, &Kept::default());
+    assert_eq!(restream.showing(None, false), Ok(Showing::Hidden));
+    server.set_on_air(true);
+    let live = Ok(Showing::Live(Some("now".into())));
+    assert_eq!(restream.showing(None, false), live);
+    assert_eq!(restream.showing(Some("now"), false), live);
+    server.set_on_air(false);
+    assert_eq!(restream.showing(Some("now"), false), Ok(Showing::Ended));
+
+    // These only say whether there is a stream.
+    for platform in [Platform::Twitch, Platform::Kick] {
+        let mut account = signed_in(&server, platform, &Kept::default());
+        server.set_on_air(true);
+        assert_eq!(account.showing(None, false), Ok(Showing::Live(None)));
+        server.set_on_air(false);
+        assert_eq!(account.showing(None, false), Ok(Showing::Hidden));
     }
 }
 

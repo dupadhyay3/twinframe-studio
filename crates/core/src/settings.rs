@@ -146,18 +146,19 @@ pub struct Destination {
     /// (ACC-01).
     #[serde(default)]
     pub account: bool,
-    /// The ID of its second stream, with the other layout. Only an account can give
-    /// the two keys for it, see [`Settings::streams`] (ORI-10).
+    /// The ID of its second stream, with the other layout, see
+    /// [`Settings::streams`] (ORI-10).
     #[serde(default)]
     pub second_id: Option<u64>,
 }
 
 impl Destination {
     fn second(&self) -> Option<Self> {
-        // Only YouTube shows two streams of a channel at the same time.
-        let id = self
-            .second_id
-            .filter(|_| self.platform() == Some(Platform::YouTube))?;
+        // YouTube needs two keys, which only an account gives. Restream takes both
+        // with one key. The others show one stream of a channel.
+        let is_possible =
+            self.platform() == Some(Platform::YouTube) || self.service == Service::Restream;
+        let id = self.second_id.filter(|_| is_possible)?;
         Some(Self {
             id,
             layout: self.layout.other(),
@@ -308,6 +309,30 @@ impl Settings {
 
     pub fn stream(&self, id: u64) -> Option<Destination> {
         self.streams().find(|stream| stream.id == id)
+    }
+
+    /// The channel that a stream belongs to. Both of its streams have its stream key
+    /// and, at Restream, its scheduled stream.
+    pub fn channel_of(&self, stream: u64) -> Option<&Destination> {
+        let mut channels = self.destinations.iter();
+        channels.find(|channel| channel.id == stream || channel.second_id == Some(stream))
+    }
+
+    /// Where a stream goes, when the channel goes to `server`. Restream tells the
+    /// layouts apart by the end of the address, as its plugin for OBS shows:
+    /// <https://github.com/restreamio/obs-vertical-canvas> (ORI-10).
+    pub fn server_of(&self, stream: u64, server: &str) -> String {
+        let is_dual = self.mode == OutputMode::Both
+            && self.channel_of(stream).is_some_and(|channel| {
+                channel.service == Service::Restream && channel.second().is_some()
+            });
+        match (self.stream(stream), server.rsplit_once('/')) {
+            (Some(entry), Some((start, _))) if is_dual => match entry.layout {
+                Layout::Horizontal => format!("{start}/horizontal"),
+                Layout::Vertical => format!("{start}/vertical"),
+            },
+            _ => server.into(),
+        }
     }
 
     /// Makes a channel go live with the account of its platform, and returns its
@@ -589,6 +614,30 @@ mod tests {
         settings.destinations[0].account = true;
         settings.destinations[0].service = Service::Twitch;
         assert_eq!(settings.streams().count(), 1);
+    }
+
+    #[test]
+    fn restream_gets_both_layouts_with_one_key() {
+        let mut settings = Settings::default();
+        settings.use_account(Platform::Restream, None, 7);
+        settings.destinations[0].account = false;
+        settings.destinations[0].second_id = Some(8);
+        assert_eq!(settings.streams().count(), 2);
+        assert_eq!(settings.channel_of(8).unwrap().id, 7);
+        let server = Service::Restream.server().unwrap();
+        // Without the other one, it stays a normal stream.
+        assert_eq!(settings.server_of(7, server), server);
+        settings.mode = OutputMode::Both;
+        let servers = [7, 8].map(|id| settings.server_of(id, server));
+        assert_eq!(
+            servers,
+            [
+                "rtmp://live.restream.io/horizontal",
+                "rtmp://live.restream.io/vertical"
+            ]
+        );
+        settings.destinations[0].second_id = None;
+        assert_eq!(settings.server_of(7, server), server);
     }
 
     #[test]

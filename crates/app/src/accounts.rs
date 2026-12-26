@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use twinframe_core::{Category, Destination, Platform, Settings, StreamDetails};
 use twinframe_engine::OutputId;
 use twinframe_platforms::{
-    Account, Channel, Client, Ingest, Keep, Problem, Prompt, Servers, Upcoming, sign_in,
+    Account, Channel, Client, Ingest, Keep, Problem, Prompt, Servers, Showing, Upcoming, sign_in,
 };
 
 use crate::{
@@ -71,8 +71,8 @@ enum Answer {
         turn: u64,
         result: Result<Ingest, Problem>,
     },
-    /// Whether viewers can see the broadcast of a channel.
-    Shown(u64, String, Result<bool, Problem>),
+    /// What viewers get of a stream, with the broadcast that was asked for.
+    Shown(u64, Option<String>, Result<Showing, Problem>),
     Sent(Platform, Result<(), Problem>),
     Scheduled(Result<(), Problem>),
     Categories(Platform, String, Result<Vec<Category>, Problem>),
@@ -99,8 +99,8 @@ pub struct Accounts {
     picked: BTreeMap<u64, Upcoming>,
     /// The broadcasts on YouTube that are live.
     broadcasts: BTreeMap<u64, String>,
-    /// Those of them that viewers may not see yet.
-    hidden: BTreeMap<u64, Hidden>,
+    /// The streams that are looked at on their platform.
+    watches: BTreeMap<u64, Watch>,
     sent: BTreeMap<Platform, Sent>,
     is_scheduling: bool,
     categories: BTreeMap<Platform, (String, Vec<Category>)>,
@@ -114,19 +114,33 @@ struct SigningIn {
     is_cancelled: Arc<AtomicBool>,
 }
 
-/// A broadcast that gets the stream, until YouTube shows it to viewers.
-struct Hidden {
-    broadcast: String,
+/// A stream that the app sends, as its platform shows it.
+struct Watch {
+    platform: Platform,
+    /// The one on YouTube, or the one that Restream named.
+    broadcast: Option<String>,
     /// When to look again. `None` while the answer is on its way.
     next: Option<Instant>,
     looks: u32,
-    until: Instant,
+    /// When the user hears that YouTube does not show it. `None` afterwards.
+    until: Option<Instant>,
+    was_live: bool,
+    /// How many looks in a row found it ended or offline.
+    gone: u32,
 }
 
-/// Between two looks at a broadcast.
+/// Between two looks at a stream that must start or has ended.
 const LOOK: Duration = Duration::from_secs(5);
-/// YouTube normally starts a broadcast alone within the looks before this one.
+/// Between two looks at a stream that is live. The platforms limit how many an app
+/// can have in a day.
+const SLOW_LOOK: Duration = Duration::from_secs(30);
+/// YouTube normally starts a broadcast alone within the looks before this one. The
+/// app asks for it again after as many.
 const STARTING_LOOK: u32 = 4;
+/// So many looks come fast, until the stream is live.
+const FIRST_LOOKS: u32 = 24;
+/// Twitch and Kick can show a good stream as offline for a moment.
+const OFFLINE_LOOKS: u32 = 6;
 /// How long YouTube can take before the user hears about it.
 const SHOWN: Duration = Duration::from_secs(120);
 
@@ -159,7 +173,7 @@ impl Default for Accounts {
             schedules: BTreeMap::new(),
             picked: BTreeMap::new(),
             broadcasts: BTreeMap::new(),
-            hidden: BTreeMap::new(),
+            watches: BTreeMap::new(),
             sent: BTreeMap::new(),
             is_scheduling: false,
             categories: BTreeMap::new(),
@@ -373,7 +387,7 @@ impl App {
             return;
         };
         let layout = entry.layout;
-        let scheduled = self.accounts.picked.get(&destination);
+        let scheduled = self.accounts.picked.get(&self.picked_at(destination));
         let scheduled = scheduled.map(|entry| entry.id.clone());
         // Made for a stream that did not start or lost its connection.
         let unfinished = self.accounts.broadcasts.get(&destination).cloned();
@@ -445,84 +459,176 @@ impl App {
         self.accounts.broadcasts.retain(|&id, _| stays(id));
     }
 
-    /// A stream has its connection. That YouTube takes it does not mean yet that
-    /// viewers can see it (ORI-10).
+    /// A stream has its connection. That a platform takes it does not mean yet that
+    /// viewers can see it, or that it does not end there (ORI-10, OUT-06).
     pub fn stream_runs(&mut self, destination: u64) {
-        if let Some(broadcast) = self.accounts.broadcasts.get(&destination) {
-            let delay = Duration::from_secs(self.settings.delay_seconds.into());
-            let now = Instant::now();
-            let hidden = Hidden {
-                broadcast: broadcast.clone(),
-                next: Some(now + delay + LOOK),
-                looks: 0,
-                until: now + delay + SHOWN,
-            };
-            self.accounts.hidden.insert(destination, hidden);
+        let stream = self.settings.stream(destination);
+        let Some(platform) = stream.and_then(|stream| stream.platform()) else {
+            return;
+        };
+        let broadcast = self.accounts.broadcasts.get(&destination).cloned();
+        if platform == Platform::YouTube {
+            let old = self.accounts.watches.get(&destination);
+            let is_same = old.is_some_and(|watch| watch.broadcast == broadcast);
+            // It connected again to the same broadcast.
+            if broadcast.is_none() || is_same {
+                return;
+            }
         }
+        let delay = Duration::from_secs(self.settings.delay_seconds.into());
+        let now = Instant::now();
+        let watch = Watch {
+            platform,
+            broadcast,
+            next: Some(now + delay + LOOK),
+            looks: 0,
+            until: (platform == Platform::YouTube).then_some(now + delay + SHOWN),
+            was_live: false,
+            gone: 0,
+        };
+        self.accounts.watches.insert(destination, watch);
     }
 
     /// The stream of a channel is not running any more.
     pub fn stream_stopped(&mut self, destination: u64) {
-        self.accounts.hidden.remove(&destination);
+        self.accounts.watches.remove(&destination);
     }
 
-    pub fn look_at_broadcasts(&mut self) {
+    pub fn look_at_streams(&mut self) {
         let now = Instant::now();
-        let due = |hidden: &Hidden| hidden.next.is_some_and(|next| next <= now);
-        let hidden = self.accounts.hidden.iter_mut();
-        let due: Vec<_> = hidden
-            .filter(|(_, hidden)| due(hidden))
-            .map(|(&destination, hidden)| {
-                hidden.next = None;
-                hidden.looks += 1;
-                let start = hidden.looks >= STARTING_LOOK;
-                (destination, hidden.broadcast.clone(), start)
+        let due = |watch: &Watch| watch.next.is_some_and(|next| next <= now);
+        let watches = self.accounts.watches.iter_mut();
+        let due: Vec<_> = watches
+            .filter(|(_, watch)| due(watch))
+            .map(|(&destination, watch)| {
+                watch.next = None;
+                watch.looks += 1;
+                let start = watch.looks % STARTING_LOOK == 0;
+                (destination, watch.platform, watch.broadcast.clone(), start)
             })
             .collect();
-        for (destination, broadcast, start) in due {
+        for (destination, platform, broadcast, start) in due {
             let id = broadcast.clone();
             self.ask(
-                Platform::YouTube,
-                move |account| account.is_live(&id, start),
+                platform,
+                move |account| account.showing(id.as_deref(), start),
                 move |result| Answer::Shown(destination, broadcast, result),
             );
         }
     }
 
-    fn keep_shown(&mut self, destination: u64, broadcast: &str, result: Result<bool, Problem>) {
-        let hidden = self.accounts.hidden.get_mut(&destination);
-        let Some(hidden) = hidden.filter(|hidden| hidden.broadcast == broadcast) else {
+    fn keep_shown(
+        &mut self,
+        destination: u64,
+        broadcast: Option<&str>,
+        result: Result<Showing, Problem>,
+    ) {
+        let watch = self.accounts.watches.get_mut(&destination);
+        let Some(watch) = watch.filter(|watch| watch.broadcast.as_deref() == broadcast) else {
             return;
         };
-        let is_shown = matches!(result, Ok(true));
-        if !is_shown && Instant::now() < hidden.until {
-            hidden.next = Some(Instant::now() + LOOK);
+        let platform = watch.platform;
+        let now = Instant::now();
+        // While the app connects again, the others show the stream as over, although
+        // it can go on. What YouTube has ended stays so.
+        let is_final = platform == Platform::YouTube && result == Ok(Showing::Ended);
+        if self.lost.contains_key(&destination) && !is_final {
+            watch.next = Some(now + LOOK);
             return;
         }
-        self.accounts.hidden.remove(&destination);
-        let name = self.output_name(OutputId::Stream(destination));
-        if is_shown {
-            self.tell(
-                format!("{name}: your stream is live on YouTube now."),
-                false,
-            );
+        let is_new = !watch.was_live;
+        let mut wait = if is_new && watch.looks < FIRST_LOOKS {
+            LOOK
         } else {
+            SLOW_LOOK
+        };
+        watch.gone = match &result {
+            Ok(Showing::Live(id)) => {
+                watch.was_live = true;
+                watch.until = None;
+                watch.broadcast.clone_from(id);
+                wait = SLOW_LOOK;
+                0
+            }
+            Ok(Showing::Ended) => watch.gone + 1,
+            Ok(Showing::Hidden) if watch.was_live => watch.gone + 1,
+            // It says nothing about the stream.
+            _ => watch.gone,
+        };
+        let gone = watch.gone;
+        // One wrong answer must not end a good stream. Restream can also end its event
+        // when the connection breaks, which the app may notice later.
+        let needed = if platform == Platform::YouTube { 2 } else { 4 };
+        let has_ended = result == Ok(Showing::Ended) && gone >= needed;
+        if result == Ok(Showing::Ended) {
+            wait = LOOK;
+        }
+        watch.next = Some(now + wait);
+        let is_late = watch.until.is_some_and(|until| until < now);
+        if is_late {
+            watch.until = None;
+        }
+
+        let id = OutputId::Stream(destination);
+        let name = self.output_name(id);
+        let platform = platform.name();
+        if let Err(Problem::SignedOut(_)) = &result {
+            self.stream_stopped(destination);
+            let problem = self.problem(result.as_ref().err()).unwrap_or_default();
+            self.tell(format!("{name}: {problem} Your stream goes on."), true);
+        } else if has_ended {
+            self.stream_stopped(destination);
+            self.stream_ended(destination);
+            let reason = format!("It was ended on {platform}. To stream again, press Go Live.");
+            self.engine.end(id, reason);
+        } else if is_late && result != Ok(Showing::Ended) {
             let problem = self.problem(result.as_ref().err());
             let problem = problem.unwrap_or_else(|| "YouTube does not say why.".into());
             self.tell(
                 format!(
-                    "{name}: your stream is not live on YouTube yet. {problem} Look at the stream in YouTube \
-                     Studio, or end it and go live again."
+                    "{name}: your stream is not live on YouTube yet. {problem} Look at the stream in \
+                     YouTube Studio, or end it and go live again."
                 ),
                 true,
             );
+        } else if gone == OFFLINE_LOOKS && result == Ok(Showing::Hidden) {
+            // These platforms do not say whether they ended it, and are wrong at
+            // times. The user decides.
+            self.tell(
+                format!(
+                    "{name}: {platform} shows you as offline, although the app still sends your \
+                     stream. Look at your channel. If viewers cannot see you, end the stream and go \
+                     live again."
+                ),
+                true,
+            );
+        } else if is_new && matches!(result, Ok(Showing::Live(_))) {
+            self.tell(
+                format!("{name}: your stream is live on {platform} now."),
+                false,
+            );
         }
+    }
+
+    /// The stream that has the scheduled entry of this one. Restream takes both
+    /// layouts for one entry, YouTube has one entry for each.
+    fn picked_at(&self, destination: u64) -> u64 {
+        let channel = self.settings.channel_of(destination);
+        channel
+            .filter(|channel| channel.platform() == Some(Platform::Restream))
+            .map_or(destination, |channel| channel.id)
     }
 
     /// The user ended a stream, so its scheduled entry is over.
     pub fn stream_ended(&mut self, destination: u64) {
         self.accounts.broadcasts.remove(&destination);
-        if self.accounts.picked.remove(&destination).is_some() {
+        let picked_at = self.picked_at(destination);
+        let shares = |id| matches!(id, OutputId::Stream(other) if other != destination && self.picked_at(other) == picked_at);
+        // The other layout still goes to it.
+        if self.is_running(shares) {
+            return;
+        }
+        if self.accounts.picked.remove(&picked_at).is_some() {
             self.accounts.schedules.clear();
         }
     }
@@ -579,7 +685,9 @@ impl App {
         if let Some(destination) = destination {
             // One event goes to one destination.
             self.accounts.picked.retain(|_, other| other.id != entry.id);
-            self.accounts.picked.insert(destination, entry);
+            self.accounts
+                .picked
+                .insert(self.picked_at(destination), entry);
             // It has all of this already.
             self.preferences.unsent.remove(&platform);
             self.save_preferences();
@@ -739,7 +847,7 @@ impl App {
                 }
             }
             Answer::Shown(destination, broadcast, result) => {
-                self.keep_shown(destination, &broadcast, result);
+                self.keep_shown(destination, broadcast.as_deref(), result);
             }
             Answer::Sent(platform, result) => {
                 let sent = match self.problem(result.as_ref().err()) {

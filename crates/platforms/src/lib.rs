@@ -93,6 +93,17 @@ pub struct Ingest {
     pub warning: Option<String>,
 }
 
+/// What viewers get of a stream that the app sends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Showing {
+    /// Nothing, or nothing yet.
+    Hidden,
+    /// The stream, with its broadcast if the platform has them.
+    Live(Option<String>),
+    /// The platform ended the broadcast, whatever the app still sends.
+    Ended,
+}
+
 /// An entry of a schedule (ACC-05, ACC-07).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Upcoming {

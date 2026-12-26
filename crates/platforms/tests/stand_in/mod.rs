@@ -32,6 +32,8 @@ struct State {
     device_asked: u32,
     broadcasts: BTreeMap<String, Value>,
     is_silent: bool,
+    /// Whether Twitch, Kick and Restream have a stream.
+    is_on_air: bool,
     is_not_allowed: bool,
     streams: Vec<Value>,
 }
@@ -87,6 +89,17 @@ impl StandIn {
     /// Whether YouTube gets no video.
     pub fn set_silent(&self, is_silent: bool) {
         self.state.lock().unwrap().is_silent = is_silent;
+    }
+
+    /// Whether Twitch, Kick and Restream have a stream.
+    pub fn set_on_air(&self, is_on_air: bool) {
+        self.state.lock().unwrap().is_on_air = is_on_air;
+    }
+
+    /// Ends every stream, as on the websites. The pages
+    /// `stand-in/start` and `stand-in/end` do these too.
+    pub fn end_streams(&self) {
+        self.state.lock().unwrap().end_streams();
     }
 
     /// As for a channel that never turned on live streaming.
@@ -203,6 +216,13 @@ fn plain(text: &str) -> String {
 }
 
 impl State {
+    fn end_streams(&mut self) {
+        self.is_on_air = false;
+        for broadcast in self.broadcasts.values_mut() {
+            broadcast["status"]["lifeCycleStatus"] = "complete".into();
+        }
+    }
+
     fn tokens(&mut self) -> (u16, Value) {
         self.count += 1;
         let (access, refresh) = (
@@ -228,6 +248,14 @@ impl State {
 
         // Signing in, without a token.
         match path {
+            "stand-in/start" => {
+                self.is_on_air = true;
+                return (200, json!({}));
+            }
+            "stand-in/end" => {
+                self.end_streams();
+                return (200, json!({}));
+            }
             "id.twitch.tv/oauth2/device" => {
                 return (
                     200,
@@ -304,6 +332,14 @@ impl State {
                 200,
                 json!({"data": [{"id": "77", "login": "streamer", "display_name": "Streamer"}]}),
             ),
+            ("GET", "api.twitch.tv/helix/streams") => {
+                let streams = if self.is_on_air {
+                    json!([{"id": "1", "type": "live"}])
+                } else {
+                    json!([])
+                };
+                (200, json!({"data": streams}))
+            }
             ("GET", "api.twitch.tv/helix/streams/key") => (200, key("twitch-key")),
             ("PATCH", "api.twitch.tv/helix/channels") => {
                 let is_bad = body["tags"].as_array().is_some_and(|tags| {
@@ -336,7 +372,8 @@ impl State {
             ("GET", "api.kick.com/public/v1/channels") => (
                 200,
                 json!({"data": [{"slug": "kicker", "stream_title": "",
-                    "stream": {"url": "rtmp://127.0.0.1:19361", "key": "kick-key"}}]}),
+                    "stream": {"url": "rtmp://127.0.0.1:19361", "key": "kick-key",
+                        "is_live": self.is_on_air}}]}),
             ),
             ("PATCH", "api.kick.com/public/v1/channels") => (204, Value::Null),
             ("GET", "api.kick.com/public/v1/categories") => (
@@ -349,6 +386,26 @@ impl State {
             }
             ("GET", "api.restream.io/v2/user/streamKey") => {
                 (200, json!({"streamKey": "restream-key", "srtUrl": null}))
+            }
+            ("GET", "api.restream.io/v2/user/events/in-progress") => {
+                let event =
+                    json!({"id": "now", "status": "in-progress", "startedAt": 1_790_000_000});
+                (
+                    200,
+                    if self.is_on_air {
+                        json!([event])
+                    } else {
+                        json!([])
+                    },
+                )
+            }
+            ("GET", "api.restream.io/v2/user/events/now") => {
+                let status = if self.is_on_air {
+                    "in-progress"
+                } else {
+                    "finished"
+                };
+                (200, json!({"id": "now", "status": status}))
             }
             ("GET", "api.restream.io/v2/user/events/show/streamKey") => {
                 (200, json!({"streamKey": "event-key", "srtUrl": null}))

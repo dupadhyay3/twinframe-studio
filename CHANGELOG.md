@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 
 - A YouTube channel can stream both layouts at once: choose "Both" in its row in Settings. Both streams get the title, thumbnail and category, each can have its own scheduled stream, and a problem with one does not stop the other (ORI-10, ORI-11, ACC-01).
+- A Restream channel can stream both layouts at once, with your account or one stream key: choose "Both" in its row in Settings. Set on the website of Restream which of your channels gets which layout (ORI-10, ORI-11).
 - Choose the YouTube category of a stream, such as Gaming, from the list of YouTube. Apps cannot set the game there, so a button opens the picked stream in YouTube Studio for that (ACC-06).
 - Terms of Service and Privacy Policy pages on the project website.
 - Project website sitemap and canonical homepage link.
@@ -21,6 +22,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- The app notices when a stream is ended on YouTube or Restream while you are signed in, stops sending it and shows "Not live" with the reason. Before, "End stream" stayed. For Twitch and Kick it warns you when they show you as offline (OUT-06, ACC-01).
+- When the connection is lost, the app says so, tries to connect again for 5 minutes and then ends the stream. Before, it could try for more than an hour (OUT-06).
 - Go Live works after you sign in, also when Settings was closed without Save. Before, the channel still asked for a stream key (ACC-01).
 - Streams with a YouTube account no longer stay hidden there: the app checks that YouTube shows the stream, starts it if YouTube does not, and tells you when it is live there or what is wrong (ACC-01, ORI-10).
 - An older stream that never started no longer goes live on YouTube together with the new one (ACC-01).
