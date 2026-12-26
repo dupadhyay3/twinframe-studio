@@ -219,7 +219,15 @@ jobs:
             choco install nsis --yes --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
 
+      # A certificate for Windows (docs/signing.md) is only used for releases, and
+      # when someone starts this by hand, because some allow few signatures.
       - name: Package
+        env:
+          TWINFRAME_SIGN_STORE: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.TWINFRAME_SIGN_STORE || '' }}
+          TWINFRAME_SIGN_KEYSTORE: ${{ secrets.TWINFRAME_SIGN_KEYSTORE }}
+          TWINFRAME_SIGN_PASSWORD: ${{ secrets.TWINFRAME_SIGN_PASSWORD }}
+          TWINFRAME_SIGN_KEY_PASSWORD: ${{ secrets.TWINFRAME_SIGN_KEY_PASSWORD }}
+          TWINFRAME_SIGN_ALIAS: ${{ secrets.TWINFRAME_SIGN_ALIAS }}
         run: scripts/package.sh
 
       # As it is, not in a ZIP file (PLT-07). It keeps its own name.
@@ -283,6 +291,14 @@ jobs:
               "(Get-Item '$(cygpath -w "$app")').VersionInfo | Format-List")
             echo "$details"
             grep -q 'FileDescription *: TwinFrame Studio' <<< "$details"
+            publisher=$(< packaging/publisher.txt)
+            for file in "$app" build/package/*-setup.exe; do
+              powershell -NoProfile -Command \
+                "(Get-Item '$(cygpath -w "$file")').VersionInfo.CompanyName" | grep -Fx "$publisher"
+            done
+            MSYS2_ARG_CONV_EXCL='*' reg query \
+              'HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\TwinFrameStudio' \
+              /v Publisher /reg:64 | grep -F "$publisher"
           else
             hdiutil attach build/package/*.dmg -mountpoint "$RUNNER_TEMP/disk"
             cp -R "$RUNNER_TEMP/disk/TwinFrame Studio.app" /Applications/

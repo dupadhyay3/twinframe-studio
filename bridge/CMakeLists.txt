@@ -82,8 +82,10 @@ if(WIN32)
   file(STRINGS ../Cargo.toml version_line REGEX "^version = " LIMIT_COUNT 1)
   string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" APP_VERSION "${version_line}")
   string(REPLACE "." "," APP_VERSION_NUMBERS "${APP_VERSION}")
+  file(STRINGS ../packaging/publisher.txt APP_PUBLISHER LIMIT_COUNT 1)
   cmake_path(SET PACKAGING_DIR NORMALIZE "${CMAKE_CURRENT_SOURCE_DIR}/../packaging")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ../Cargo.toml)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ../Cargo.toml ../packaging/publisher.txt)
   configure_file(../packaging/windows.rc.in app.rc @ONLY)
   add_custom_command(
     OUTPUT app.res

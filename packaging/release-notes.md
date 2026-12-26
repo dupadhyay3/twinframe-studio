@@ -13,7 +13,7 @@ Stream and record horizontal and vertical from one scene. Free and open source.
 
 The files are not signed, so the system warns before the first start:
 
-- **Windows:** choose **More info**, then **Run anyway**.
+- **Windows:** if your browser says that the file is not commonly downloaded, choose to keep it. Then choose **More info** and **Run anyway**.
 - **macOS:** start the app once, then open **System Settings, Privacy & Security** and choose **Open Anyway**.
 - **Ubuntu:** `sudo apt install ./TwinFrame-Studio-*.deb`
 

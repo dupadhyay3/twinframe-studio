@@ -1,5 +1,7 @@
 ; The Windows installer (PLT-05). Built by scripts/package.sh, which passes
-; VERSION, ARCH (x64 or arm64), SOURCE (the folder to install) and OUTPUT.
+; VERSION, PUBLISHER, ARCH (x64 or arm64), SOURCE (the folder to install) and
+; OUTPUT. SIGN is the command that signs a file, if there is a certificate. Files
+; are named from the folder of the repository.
 Unicode true
 !include MUI2.nsh
 !include x64.nsh
@@ -13,10 +15,15 @@ OutFile "${OUTPUT}"
 InstallDir "$PROGRAMFILES64\${NAME}"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-!define MUI_ICON "icon.ico"
-!define MUI_UNICON "icon.ico"
+BrandingText "${NAME} ${VERSION}, ${PUBLISHER}"
+!ifdef SIGN
+  !uninstfinalize '${SIGN} "%1"' = 0
+!endif
+!define MUI_ICON "packaging/icon.ico"
+!define MUI_UNICON "packaging/icon.ico"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${NAME}"
+VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${NAME} installer"
@@ -140,6 +147,8 @@ Section
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\bin\64bit\twinframe-studio.exe"
   WriteRegStr HKLM "${UNINSTALL}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${UNINSTALL}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKLM "${UNINSTALL}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKLM "${UNINSTALL}" "URLInfoAbout" "https://github.com/dupadhyay3/twinframe-studio"
   WriteRegStr HKLM "${UNINSTALL}" "DisplayIcon" "$INSTDIR\bin\64bit\twinframe-studio.exe"
   WriteRegStr HKLM "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALL}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'

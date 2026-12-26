@@ -59,6 +59,7 @@ case "$(uname -s)" in
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
   <key>CFBundleIconFile</key><string>icon</string>
+  <key>NSHumanReadableCopyright</key><string>Published by $(< packaging/publisher.txt). GPL-2.0-or-later.</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSAppNapIsDisabled</key><true/>
