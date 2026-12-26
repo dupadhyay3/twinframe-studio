@@ -1,8 +1,9 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     fmt, fs,
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
+    thread::sleep,
     time::{Duration, Instant},
 };
 
@@ -24,6 +25,11 @@ const ALAC: &str = "ffmpeg_alac";
 const CAMERA: &str = "virtualcam_output";
 /// How long a stream may take to send its last pictures.
 const LAST_PICTURES: Duration = Duration::from_secs(10);
+const RTMP: &str = "rtmp_output";
+/// The thread that connects an RTMP stream reports the result shortly before it
+/// ends. `libobs` crashes if the stream is stopped or freed in between, because it
+/// then waits for a thread that is gone. So events wait this long.
+const SETTLE: Duration = Duration::from_millis(50);
 
 /// Identifies something that can be started and stopped on its own (ORI-10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -76,11 +82,15 @@ pub(crate) struct Outputs {
     next_token: u64,
     sender: Sender<(u64, OutputEvent)>,
     events: Receiver<(u64, OutputEvent)>,
+    /// Events that wait for [`SETTLE`].
+    settling: VecDeque<(Instant, u64, OutputEvent)>,
 }
 
 #[derive(Debug)]
 struct Running {
     token: u64,
+    /// Whether it is an RTMP stream.
+    rtmp: bool,
     layout: Layout,
     /// Whether it uses the shared video encoder of its layout.
     shares: bool,
@@ -123,6 +133,7 @@ impl Default for Outputs {
             next_token: 0,
             sender,
             events,
+            settling: VecDeque::new(),
         }
     }
 }
@@ -244,6 +255,7 @@ impl Outputs {
             OutputId::Camera(layout),
             Running {
                 token: self.next_token,
+                rtmp: false,
                 layout,
                 shares: false,
                 state: OutputState::Starting,
@@ -352,7 +364,7 @@ impl Outputs {
             id: OutputId::Stream(destination.id),
             layout: destination.layout,
             kind: match protocol {
-                Protocol::Rtmp => "rtmp_output",
+                Protocol::Rtmp => RTMP,
                 Protocol::MpegTs => "ffmpeg_mpegts_muxer",
                 Protocol::Whip => "whip_output",
             },
@@ -374,7 +386,9 @@ impl Outputs {
             return;
         };
         let is_stream = matches!(id, OutputId::Stream(_));
-        if is_stream && !running.output.is_active() {
+        // Without a delay, this means that `poll` has not told of the connection yet.
+        let connects = running.state == OutputState::Starting && running.delay.is_zero();
+        if is_stream && (connects || !running.output.is_active()) {
             running.state = OutputState::Stopped(running.reason.take());
             self.left.push(running.status(id));
             self.leaving.extend(self.running.remove_entry(&id));
@@ -407,6 +421,16 @@ impl Outputs {
         }
     }
 
+    fn next_event(&mut self) -> Option<(u64, OutputEvent)> {
+        let now = Instant::now();
+        let new = self.events.try_iter();
+        self.settling
+            .extend(new.map(|(token, event)| (now, token, event)));
+        let settled = |(since, ..): &mut (Instant, _, _)| now.duration_since(*since) >= SETTLE;
+        let (_, token, event) = self.settling.pop_front_if(settled)?;
+        Some((token, event))
+    }
+
     /// Handles an event of a stream that ended before it had a connection.
     fn leave(&mut self, index: usize, event: &OutputEvent) {
         let output = &self.leaving[index].1.output;
@@ -434,7 +458,7 @@ impl Outputs {
     pub(crate) fn poll(&mut self) -> Vec<OutputStatus> {
         self.end_late();
         let mut changed = std::mem::take(&mut self.left);
-        while let Ok((token, event)) = self.events.try_recv() {
+        while let Some((token, event)) = self.next_event() {
             if let Some(index) = self.leaving.iter().position(|(_, r)| r.token == token) {
                 self.leave(index, &event);
                 continue;
@@ -597,6 +621,7 @@ impl Outputs {
                     request.id,
                     Running {
                         token: self.next_token,
+                        rtmp: request.kind == RTMP,
                         layout,
                         shares,
                         state: OutputState::Starting,
@@ -629,13 +654,32 @@ impl Outputs {
 
 impl Drop for Outputs {
     fn drop(&mut self) {
-        // `libobs` crashes if a connection comes while it frees the output, and only
-        // this waits for it.
+        // `libobs` crashes if a connection comes while it frees the output.
         let running = self.running.values();
-        for running in running.chain(self.leaving.iter().map(|(_, running)| running)) {
-            if !running.output.is_active() {
-                running.output.stop_now();
-            }
+        let all = running.chain(self.leaving.iter().map(|(_, running)| running));
+        let (rtmp, others): (Vec<_>, Vec<_>) = all
+            .filter(|running| !running.output.is_active())
+            .partition(|running| running.rtmp);
+        // This waits for the connection.
+        for running in others {
+            running.output.stop_now();
+        }
+        // This does so as well for RTMP, but is not safe (see `SETTLE`). A stream
+        // without a connection always reports how it ends.
+        let mut connecting: Vec<_> = rtmp.iter().map(|running| running.token).collect();
+        connecting.retain(|token| {
+            !self
+                .settling
+                .iter()
+                .any(|(_, settling, _)| settling == token)
+        });
+        while !connecting.is_empty()
+            && let Ok((ended, _)) = self.events.recv()
+        {
+            connecting.retain(|&token| token != ended);
+        }
+        if !rtmp.is_empty() {
+            sleep(SETTLE);
         }
     }
 }

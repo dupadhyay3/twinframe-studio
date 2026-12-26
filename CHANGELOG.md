@@ -26,6 +26,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- The app no longer crashes now and then when you close it while a stream is still trying to connect (OUT-06).
 - The app notices when a stream is ended on YouTube or Restream while you are signed in, stops sending it and shows "Not live" with the reason. Before, "End stream" stayed. For Twitch and Kick it warns you when they show you as offline (OUT-06, ACC-01).
 - When the connection is lost, the app says so, tries to connect again for 5 minutes and then ends the stream. Before, it could try for more than an hour (OUT-06).
 - Go Live works after you sign in, also when Settings was closed without Save. Before, the channel still asked for a stream key (ACC-01).
