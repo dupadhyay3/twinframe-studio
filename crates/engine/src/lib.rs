@@ -256,9 +256,10 @@ impl Engine {
         self.configure(settings).map_err(OutputError::Engine)?;
         let entry = settings.stream(destination);
         let entry = entry.ok_or(OutputError::NoDestination)?;
+        let server = settings.server_of(destination, server);
         let canvas = &self.canvases[entry.layout as usize];
         self.outputs
-            .start_stream(canvas, &entry, settings, server, key)
+            .start_stream(canvas, &entry, settings, &server, key)
     }
 
     /// Stops an output without touching the others (ORI-11).

@@ -46,7 +46,7 @@ QtObject {
             destinations: []
         })
     // As `Settings::streams`: a channel for both layouts has two.
-    readonly property var channels: [].concat(...settings.destinations.map(channel => channel.second_id && channel.account && channel.service === "youtube" ? [channel, Object.assign({}, channel, {
+    readonly property var channels: [].concat(...settings.destinations.map(channel => channel.second_id && (channel.service === "restream" || channel.service === "youtube" && channel.account) ? [channel, Object.assign({}, channel, {
                 id: channel.second_id,
                 layout: channel.layout === "vertical" ? "horizontal" : "vertical"
             })] : [channel]))

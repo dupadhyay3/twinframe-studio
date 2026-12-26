@@ -132,7 +132,7 @@ Sheet {
             account: true
         } : {
             account: false,
-            second_id: null
+            second_id: draft.destinations[index].service === "restream" ? draft.destinations[index].second_id : null
         });
         const entry = draft.destinations[index];
         const saved = Backend.settings.destinations;
@@ -165,12 +165,12 @@ Sheet {
         return Math.max(Date.now(), ...used.map(id => id + 1));
     }
 
-    // Both layouts are two streams, for which only the account has the keys.
+    // Both layouts are two streams. At YouTube only the account has the keys.
     function changeLayout(index: int, layout: string): void {
         const isBoth = layout === "both";
         changeDestination(index, isBoth ? {
             second_id: draft.destinations[index].second_id ?? newId(),
-            account: true
+            account: draft.destinations[index].service === "youtube" || draft.destinations[index].account
         } : {
             second_id: null,
             layout: layout
@@ -379,7 +379,7 @@ Sheet {
                                 }
 
                                 Choice {
-                                    options: card.entry.service === "youtube" ? root.modes : root.layouts
+                                    options: ["youtube", "restream"].includes(card.entry.service) ? root.modes : root.layouts
                                     value: card.entry.second_id ? "both" : card.entry.layout
                                     Accessible.name: "Layout"
                                     onChosen: value => root.changeLayout(card.index, value)
@@ -409,7 +409,7 @@ Sheet {
                                 wrapMode: Text.WordWrap
                                 quiet: root.draft.mode === "both"
                                 color: quiet ? Theme.quiet : Theme.warning
-                                text: quiet ? "Goes live twice on this channel, once for each layout. This needs twice the upload speed." : "Only the " + root.draft.mode + " layout goes live. Choose \u201cBoth\u201d at the top of this page to stream the two."
+                                text: quiet ? (card.entry.service === "restream" ? "Sends both layouts to Restream. Choose on its website, before you go live, whether each channel gets the landscape stream, the portrait one or both." : "Goes live twice on this channel, once for each layout.") + " This needs twice the upload speed." : "Only the " + root.draft.mode + " layout goes live. Choose \u201cBoth\u201d at the top of this page to stream the two."
                             }
 
                             RowLayout {

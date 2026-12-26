@@ -260,7 +260,8 @@ Sheet {
                     readonly property var account: Backend.accounts.find(account => account.platform === modelData)
                     readonly property var state: Backend.schedules[modelData]
                     readonly property var entries: state?.entries ?? []
-                    readonly property var channels: Backend.channels.filter(destination => destination.service === modelData)
+                    // Restream takes both layouts for one entry, YouTube has one for each.
+                    readonly property var channels: (modelData === "restream" ? Backend.settings.destinations : Backend.channels).filter(destination => destination.service === modelData)
                     // Without one that uses the account, picking changes one that
                     // has a stream key, or adds a channel.
                     readonly property var destinations: channels.some(channel => channel.account) ? channels.filter(channel => channel.account) : channels
@@ -326,7 +327,7 @@ Sheet {
                                 return "Picking one fills in its title and category below.";
                             }
                             const change = schedule.channels.length > 0 && schedule.channels.every(channel => !channel.account) ? " Your channel then uses your account instead of its stream key." : "";
-                            const isBoth = schedule.channels.length > 1 && Backend.settings.destinations.some(channel => channel.second_id && channel.service === schedule.modelData);
+                            const isBoth = schedule.modelData === "youtube" && schedule.channels.length > 1 && Backend.settings.destinations.some(channel => channel.second_id && channel.service === schedule.modelData);
                             const both = isBoth ? " Each layout can have its own. One without gets a new stream with the form below." : "";
                             return "Pick the one that Go Live starts." + change + both;
                         }
@@ -389,7 +390,7 @@ Sheet {
                                     Caption {
                                         Layout.fillWidth: true
                                         quiet: true
-                                        text: root.time(row.modelData.time) + (row.modelData.category ? ", " + row.modelData.category.name : "") + (row.picked ? ". Go Live starts it on " + row.picked.name + " (" + row.picked.layout + ")." : "")
+                                        text: root.time(row.modelData.time) + (row.modelData.category ? ", " + row.modelData.category.name : "") + (row.picked ? ". Go Live starts it on " + row.picked.name + " (" + (schedule.modelData === "restream" && row.picked.second_id ? "both layouts" : row.picked.layout) + ")." : "")
                                     }
                                 }
 

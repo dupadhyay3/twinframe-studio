@@ -665,6 +665,41 @@ TestCase {
         compare(last("saveSettings").settings.destinations[0].second_id, null);
     }
 
+    // Restream takes both with one key and one scheduled stream.
+    function test_restream_channel_for_both_layouts(): void {
+        restart("idle", "settings");
+        const restream = {
+            id: 7,
+            name: "Restream",
+            layout: "horizontal",
+            service: "restream",
+            custom_server: "",
+            enabled: true,
+            account: false,
+            second_id: null
+        };
+        Backend.receive(JSON.stringify({
+            settings: Object.assign({}, State.idle.settings, {
+                destinations: [restream]
+            })
+        }));
+        settle();
+        const layout = find(main, item => item instanceof Choice && described(item) === "Layout", [])[0] as Choice;
+        reveal(layout);
+        layout.activated(2);
+        verify(onScreen().includes("Sends both layouts to Restream."));
+        press("Save");
+        const saved = last("saveSettings").settings;
+        compare(saved.mode, "both");
+        const [channel] = saved.destinations;
+        verify(!channel.account, "the stream key stays");
+        verify(channel.second_id > 7);
+        Backend.receive(JSON.stringify({
+            settings: saved
+        }));
+        compare(Backend.channels.map(stream => stream.layout), ["horizontal", "vertical"]);
+    }
+
     function test_youtube_category(): void {
         restart("idle", "details");
         const choice = find(main, item => item instanceof Choice && described(item) === "YouTube category", [])[0] as Choice;

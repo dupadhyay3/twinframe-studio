@@ -1825,7 +1825,8 @@ impl App {
             return Ok(());
         }
         let service = entry.map(|entry| entry.service);
-        let key = keys::load(destination).unwrap_or_default();
+        let channel = self.settings.channel_of(destination);
+        let key = keys::load(channel.map_or(destination, |channel| channel.id)).unwrap_or_default();
         // Signed in, but the settings were closed without Save.
         if key.trim().is_empty()
             && let Some(platform) = service.and_then(Platform::of_service)

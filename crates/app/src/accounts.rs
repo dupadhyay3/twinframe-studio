@@ -387,7 +387,7 @@ impl App {
             return;
         };
         let layout = entry.layout;
-        let scheduled = self.accounts.picked.get(&destination);
+        let scheduled = self.accounts.picked.get(&self.picked_at(destination));
         let scheduled = scheduled.map(|entry| entry.id.clone());
         // Made for a stream that did not start or lost its connection.
         let unfinished = self.accounts.broadcasts.get(&destination).cloned();
@@ -610,10 +610,25 @@ impl App {
         }
     }
 
+    /// The stream that has the scheduled entry of this one. Restream takes both
+    /// layouts for one entry, YouTube has one entry for each.
+    fn picked_at(&self, destination: u64) -> u64 {
+        let channel = self.settings.channel_of(destination);
+        channel
+            .filter(|channel| channel.platform() == Some(Platform::Restream))
+            .map_or(destination, |channel| channel.id)
+    }
+
     /// The user ended a stream, so its scheduled entry is over.
     pub fn stream_ended(&mut self, destination: u64) {
         self.accounts.broadcasts.remove(&destination);
-        if self.accounts.picked.remove(&destination).is_some() {
+        let picked_at = self.picked_at(destination);
+        let shares = |id| matches!(id, OutputId::Stream(other) if other != destination && self.picked_at(other) == picked_at);
+        // The other layout still goes to it.
+        if self.is_running(shares) {
+            return;
+        }
+        if self.accounts.picked.remove(&picked_at).is_some() {
             self.accounts.schedules.clear();
         }
     }
@@ -670,7 +685,9 @@ impl App {
         if let Some(destination) = destination {
             // One event goes to one destination.
             self.accounts.picked.retain(|_, other| other.id != entry.id);
-            self.accounts.picked.insert(destination, entry);
+            self.accounts
+                .picked
+                .insert(self.picked_at(destination), entry);
             // It has all of this already.
             self.preferences.unsent.remove(&platform);
             self.save_preferences();
