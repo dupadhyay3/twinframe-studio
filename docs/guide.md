@@ -5,7 +5,7 @@
 ## Install
 
 1. Download the file for your computer from the [releases page](https://github.com/dupadhyay3/twinframe-studio/releases): `windows-x64-setup.exe` for most Windows computers, `windows-arm64-setup.exe` for those with an ARM processor such as Snapdragon, `macos-arm64.dmg` or `ubuntu-26.04-amd64.deb`.
-2. **Windows 10 or 11:** start the installer. The files are not signed, so Windows shows a warning: choose **More info**, then **Run anyway**.
+2. **Windows 10 or 11:** if Edge or Chrome say that the file is not commonly downloaded, choose to keep it. Start the installer. It is not signed, so Windows shows a warning: choose **More info**, then **Run anyway**. [Why Windows warns](signing.md).
 3. **macOS 26 or later, Apple Silicon:** open the disk image and drag the app to Applications. At the first start macOS refuses: open **System Settings, Privacy & Security** and choose **Open Anyway**. Allow the screen recording, the camera and the microphone when macOS asks. Screen recording needs a restart of the app.
 4. **Ubuntu 26.04 or later:** open a terminal in the folder with the package and enter `sudo apt install ./TwinFrame-Studio-*.deb`. Start the app from the list of apps. To show your screen, add **Screen or window**: the desktop asks what to share. The virtual camera also needs `sudo apt install v4l2loopback-dkms`.
 

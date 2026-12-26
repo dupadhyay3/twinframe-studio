@@ -65,6 +65,7 @@ The tools are those of the pinned OBS release: Visual Studio 2026 on Windows, Xc
 
 ## Run instructions
 
+- `packaging/publisher.txt` is the name that all packages show as the publisher. `scripts/sign-windows.sh` signs the Windows files if the secrets of `docs/signing.md` are set.
 - `twinframe-studio --plugin FILE [--plugin-data DIR]` loads one OBS plugin. Add `--smoke-test 5000` to add a scene, close by itself and fail if the plugin added no dock, `--safe-mode` to load no installed plugins, and `--settings-folder DIR` to leave your own settings alone. `bridge/tests/test-dock` is a plugin for this.
 - `scripts/test-app.sh APP [PLUGIN]` starts the built app, records both layouts and checks that the window is drawn, that a Lua script runs, the picture and the scene switch in the files, and that the app notices a crash. It needs FFmpeg, or `FFMPEG` set to its path. GitHub Actions runs it on Windows, macOS and a clean Ubuntu.
 - `scripts/stress-app.sh APP` sends 700 random commands to the built app, and fails if it crashes, hangs or has an error in the interface. Run `scripts/test-ui.sh` first, and repeat it a few times after a large change. Ubuntu only.

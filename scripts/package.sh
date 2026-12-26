@@ -3,12 +3,13 @@
 # macOS, a .deb package for Ubuntu 26.04 on Linux. Run scripts/build-app.sh first.
 # The result is in build/package.
 #
-# The files are not signed with a paid certificate, so Windows and macOS warn
-# before the first start.
+# The installer for Windows is signed if a certificate is set up (docs/signing.md).
+# Otherwise Windows warns before the first start, as macOS always does.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+publisher=$(< packaging/publisher.txt)
 out=build/package
 rm -rf "$out"
 mkdir -p "$out"
@@ -74,7 +75,7 @@ package_for_ubuntu() {
 Package: twinframe-studio
 Version: $version
 Architecture: $(dpkg --print-architecture)
-Maintainer: TwinFrame Studio contributors <https://github.com/dupadhyay3/twinframe-studio>
+Maintainer: $publisher <https://github.com/dupadhyay3/twinframe-studio>
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)
 Depends: $depends
 Recommends: gnome-keyring | kwalletmanager, pipewire, xdg-desktop-portal, xwayland
@@ -101,10 +102,18 @@ case "$(uname -s)" in
     cp -R build/obs/rundir/RelWithDebInfo "$stage"
     find "$stage" -name '*.pdb' -delete
     add_licences "$stage/licences"
+    scripts/sign-windows.sh "$stage/bin/64bit/"{twinframe-studio.exe,twinframe-bridge.dll}
+    # The uninstaller can only be signed while the installer is made.
+    sign=()
+    if [[ -n "${TWINFRAME_SIGN_STORE:-}" ]]; then
+      sign=("-DSIGN=\"$(cygpath -w "$BASH")\" scripts/sign-windows.sh")
+    fi
     # Without this, Git Bash changes the options into paths.
-    MSYS2_ARG_CONV_EXCL='*' makensis -V2 "-DVERSION=$version" "-DARCH=$arch" \
+    MSYS2_ARG_CONV_EXCL='*' makensis -V2 -NOCD "-DVERSION=$version" "-DARCH=$arch" \
+      "-DPUBLISHER=$publisher" "${sign[@]}" \
       "-DSOURCE=$(cygpath -w "$PWD/$stage")" \
       "-DOUTPUT=$(cygpath -w "$PWD/$out/$name-setup.exe")" packaging/windows.nsi
+    scripts/sign-windows.sh "$out/$name-setup.exe"
     rm -rf "$stage"
     ;;
   Darwin)
