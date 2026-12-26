@@ -39,7 +39,7 @@ The build is ready for a certificate. Add these under **Settings, Secrets and va
 | `TWINFRAME_SIGN_ALIAS` | the name in the certificate | the ID of the credential |
 | `TWINFRAME_SIGN_KEYSTORE` | the number of the card, only if there is more than one | leave out |
 
-Other services have other values: see [Jsign](https://github.com/ebourg/jsign), which `scripts/sign-windows.sh` uses. Then start **Build** by hand under **Actions** to try it. A tag for a release signs its installers as well. Other builds stay unsigned, because some services allow only a few signatures.
+Other services have other values: see [Jsign](https://github.com/ebourg/jsign), which `scripts/sign-windows.sh` uses. Then start **Build** by hand under **Actions** to try it. Releases are signed as well. Other builds stay unsigned, because some services allow only a few signatures.
 
 The app, its Qt part, the installer and the uninstaller get a signature. The files of OBS Studio in the package do not.
 

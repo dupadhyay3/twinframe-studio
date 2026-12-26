@@ -16,6 +16,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- Each improvement comes out as its own version, with the installers for Windows, macOS and Ubuntu and the list of changes on its page (PLT-07).
 - The app and its installers name spyD3R and Sohal007 as the publisher, also in the list of installed apps on Windows. Windows still warns, because this is not a signature (PLT-05).
 - The guide says why Windows and browsers warn about the installer, and what to choose (PLT-05).
 - The page of each release on GitHub lists what changed in that version, and has the installers for Windows, macOS and Ubuntu to download (PLT-07).

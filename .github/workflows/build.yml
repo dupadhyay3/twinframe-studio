@@ -2,19 +2,27 @@ name: Build
 
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
     inputs:
       closings:
         description: How often to close the app soon after its start, to find rare crashes
         default: "4"
+      release:
+        description: Make a release when all builds are green (only on main)
+        type: boolean
+        default: false
+      version:
+        description: The version of the release, such as 0.2.0. Leave it empty for the next one
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main, where it could stop a release halfway.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -22,7 +30,41 @@ env:
   CAMERA: HKCR\CLSID\{A3FCE0F5-3493-419F-958A-ABA1250EC20B}
 
 jobs:
+  # A push to main becomes a release if CHANGELOG.md has a change for users.
+  plan:
+    name: Look for a release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      time: ${{ steps.plan.outputs.time }}
+    steps:
+      - name: Look for a release
+        id: plan
+        if: >-
+          !github.event.repository.fork && (inputs.release ||
+          github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          BY_HAND: ${{ inputs.release }}
+        run: |
+          if [[ $GITHUB_REF != refs/heads/main ]]; then
+            echo "error: releases are made from main" >&2
+            exit 1
+          fi
+          gh auth setup-git
+          git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git checkout --detach "$GITHUB_SHA"
+          version=$(scripts/next-version.sh "$VERSION")
+          if [[ -z $version && $BY_HAND == true ]]; then
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "Release: ${version:-none}" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: plan
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -52,6 +94,17 @@ jobs:
           git clone --no-checkout "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
           git fetch origin "$GITHUB_REF"
           git checkout --detach "$GITHUB_SHA"
+
+      # On each system, because each makes the commit of a release itself.
+      - name: Test the scripts of the release
+        run: scripts/test-release.sh
+
+      - name: Set the version of the release
+        if: needs.plan.outputs.version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TIME: ${{ needs.plan.outputs.time }}
+        run: scripts/bump-version.sh "$VERSION" "$TIME"
 
       # Before the long build: a release needs its text.
       - name: Check the text of the release
@@ -223,7 +276,7 @@ jobs:
       # when someone starts this by hand, because some allow few signatures.
       - name: Package
         env:
-          TWINFRAME_SIGN_STORE: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.TWINFRAME_SIGN_STORE || '' }}
+          TWINFRAME_SIGN_STORE: ${{ (needs.plan.outputs.version || github.event_name == 'workflow_dispatch') && secrets.TWINFRAME_SIGN_STORE || '' }}
           TWINFRAME_SIGN_KEYSTORE: ${{ secrets.TWINFRAME_SIGN_KEYSTORE }}
           TWINFRAME_SIGN_PASSWORD: ${{ secrets.TWINFRAME_SIGN_PASSWORD }}
           TWINFRAME_SIGN_KEY_PASSWORD: ${{ secrets.TWINFRAME_SIGN_KEY_PASSWORD }}
@@ -393,38 +446,33 @@ jobs:
         if: ${{ !cancelled() }}
         run: cat build/test-app/logs/* || true
 
-  # A tag such as v0.2.0 makes a draft, which a person checks and publishes.
   release:
-    name: Draft release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    name: Release
+    if: needs.plan.outputs.version
+    needs: [plan, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out
         env:
-          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TIME: ${{ needs.plan.outputs.time }}
         run: |
           gh auth setup-git
-          git clone --branch "$GITHUB_REF_NAME" --depth 1 \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git checkout --detach "$GITHUB_SHA"
+          scripts/bump-version.sh "$VERSION" "$TIME"
 
       - name: Download the packages
         uses: actions/download-artifact@v8
         with:
           pattern: TwinFrame-Studio-*
-          path: packages
+          path: build/release
           merge-multiple: true
 
-      - name: Make the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Fails if an installer is missing, or has another version than the tag.
-          ls packages/*-"${GITHUB_REF_NAME#v}"-*
-          scripts/release-notes.sh packages > notes.md
-          cd packages
-          sha256sum -- * > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "TwinFrame Studio ${GITHUB_REF_NAME#v}" --notes-file ../notes.md -- *
+      # A push with this token starts no other build.
+      - name: Publish the release
+        run: scripts/publish-release.sh build/release
