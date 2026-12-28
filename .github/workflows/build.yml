@@ -1,8 +1,11 @@
 name: Build
 
+# Builds only when code lands on main (a merged pull request), on a v* tag for a
+# release, or by hand from the Actions tab.
 on:
   push:
-  pull_request:
+    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       closings:
@@ -428,3 +431,36 @@ jobs:
           sha256sum -- * > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "TwinFrame Studio ${GITHUB_REF_NAME#v}" --notes-file ../notes.md -- *
+
+  # Keeps only the newest build: once this run's artifacts are up, the artifacts of
+  # earlier runs of this workflow on the same branch are deleted. Other workflows'
+  # artifacts and releases are left alone.
+  delete-old-artifacts:
+    name: Delete older artifacts
+    needs: [build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete artifacts from earlier runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          workflow=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .workflow_id)
+          # List everything first, then delete, so deleting doesn't shift the pages.
+          gh api --paginate "repos/$REPO/actions/workflows/$workflow/runs?branch=$BRANCH&per_page=100" \
+            --jq '.workflow_runs[].id' > runs.txt
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | "\(.id) \(.workflow_run.id) \(.name)"' > artifacts.txt
+          while read -r id run name; do
+            if [ "$run" != "$RUN_ID" ] && grep -qx "$run" runs.txt; then
+              echo "Deleting $name (run $run)"
+              gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+            fi
+          done < artifacts.txt
