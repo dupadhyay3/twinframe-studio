@@ -28,6 +28,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Go Live and Record wait until the first setup is done or skipped (UI-02).
 - The title form says "Thumbnail" instead of "Picture" (ACC-06).
 - Development: a leftover file of a test is gone.
+- Development: `docs/progress.md` says which findings of the interface review are done and which are left.
 - Development: GitHub Actions builds only when code lands on `main` or when someone starts it, and keeps only the newest packages.
 - Development: the build can sign the Windows files as soon as there is a certificate (PLT-05).
 
