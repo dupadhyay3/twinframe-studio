@@ -33,6 +33,7 @@ TestCase {
                 italic: false
             }
         })
+    readonly property var sections: ["quality", "recording", "scenes", "look", "app"].map(section => "settings " + section)
     readonly property var pages: ["palette", "source", "sound", "details", "outputs", "settings", "hotkeys", "plugins", "log", "performance", "pages"]
     readonly property Main main: window.item as Main
     // These open the browser or the file manager, or are already as they are.
@@ -199,7 +200,7 @@ TestCase {
             main.open(page);
             verify(main.page !== null, page);
             if (more) {
-                sheet().showAdvanced = true;
+                sheet().section = more;
             }
         }
         settle();
@@ -357,7 +358,7 @@ TestCase {
     function test_buttons_data(): var {
         const rows = [];
         for (const state of ["idle", "live"]) {
-            for (const page of ["", ...pages, "settings advanced"]) {
+            for (const page of ["", ...pages, ...sections]) {
                 rows.push([state, page]);
             }
         }
@@ -393,7 +394,7 @@ TestCase {
         const problems = [];
         room = row.size;
         for (const state of ["idle", "live"]) {
-            for (const page of row.isCompact ? [""] : ["", ...pages, "settings advanced", "setup", "setup 1", "setup 2", "setup 3"]) {
+            for (const page of row.isCompact ? [""] : ["", ...pages, ...sections, "setup", "setup 1", "setup 2", "setup 3"]) {
                 restart(state, page);
                 Backend.receive(JSON.stringify({
                     compact: row.isCompact,
@@ -416,7 +417,7 @@ TestCase {
     }
 
     function test_choices(): void {
-        for (const page of ["", "settings advanced", "details", "pages"]) {
+        for (const page of ["", "settings", ...sections, "details", "pages"]) {
             useAll("idle", page, item => item instanceof Choice, (item, place) => {
                 const other = item.options.findIndex((_, index) => index !== item.currentIndex);
                 verify(other >= 0, place);
@@ -427,7 +428,7 @@ TestCase {
     }
 
     function test_fields(): void {
-        for (const page of ["", "settings advanced", "details", "pages", "palette"]) {
+        for (const page of ["", "settings", ...sections, "details", "pages", "palette"]) {
             useAll("idle", page, item => item instanceof T.TextField, (item, place) => {
                 mouseClick(item);
                 verify(item.activeFocus, place);
@@ -479,7 +480,9 @@ TestCase {
         write("Name", "Mine");
         write("Server", "rtmp://localhost/x");
         write("Stream key", "test");
+        press("Quality");
         write("Horizontal bitrate", "4500");
+        press("Stream");
         press("Remove Kick and its stream key");
         press("Add Twitch");
         press("Save");
@@ -508,6 +511,9 @@ TestCase {
             if (row.tag === "Escape") {
                 keyClick(Qt.Key_Escape);
             } else {
+                if (!["Cancel", "Close"].includes(row.tag)) {
+                    press("App");
+                }
                 press(row.tag);
             }
         };
@@ -517,6 +523,9 @@ TestCase {
 
         for (const [name, text] of [["Stream key", "test"], ["Horizontal bitrate", "4500"]]) {
             restart("idle", "settings");
+            if (name !== "Stream key") {
+                press("Quality");
+            }
             write(name, text);
             forget();
             leave();
@@ -537,6 +546,43 @@ TestCase {
         press("Do not save");
         verify(!commands.some(command => command.do === "saveSettings"));
         verify(!(sheet() instanceof SettingsPage));
+    }
+
+    // Another profile has other settings, so what is typed here would go.
+    function test_another_profile_asks_first(): void {
+        const choose = () => {
+            press("Scenes and profile");
+            const choice = find(main, item => item instanceof Choice && described(item) === "Profile", [])[0] as Choice;
+            const other = Backend.profiles.findIndex(name => name !== Backend.profile);
+            choice.currentIndex = other;
+            choice.activated(other);
+        };
+        restart("idle", "settings");
+        write("Stream key", "test");
+        forget();
+        choose();
+        compare(commands.length, 0);
+        press("Keep editing");
+        compare(sheet().keys[1], "test");
+        choose();
+        press("Do not save");
+        compare(commands.map(command => command.do), ["openProfile"]);
+    }
+
+    // A search looks through all sections (UI-04).
+    function test_settings_search(): void {
+        restart("idle", "settings");
+        const shows = text => find(main, item => item.text === text, []).length > 0;
+        for (const [words, label] of [["encoder", "Video encoder"], ["obs", "Move from OBS Studio"], ["dark", "Colours"], ["hotkeys", "Keyboard shortcuts"]]) {
+            verify(!shows(label), label);
+            write("Search the settings", words);
+            settle();
+            verify(shows(label), label);
+            write("Search the settings", "");
+        }
+        write("Search the settings", "encoder");
+        press("Look");
+        verify(shows("Colours") && !shows("Video encoder"));
     }
 
     // Also in the smallest window with the largest text (AUD-01).
@@ -651,7 +697,9 @@ TestCase {
             })
         }));
         settle();
+        press("Quality");
         write("Horizontal bitrate", "4500");
+        press("Stream");
         const note = "Press Save to use it for this channel.";
         verify(!onScreen().includes(note));
         press("Use " + State.idle.accounts.find(account => account.platform === "youtube").account);
@@ -856,7 +904,7 @@ TestCase {
     }
 
     function test_named_files(row: var): void {
-        restart("idle", "settings advanced");
+        restart("idle", "settings scenes");
         const files = find(main, item => item instanceof NamedFiles, [])[row.index];
         const use = text => {
             settle();

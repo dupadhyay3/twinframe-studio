@@ -23,6 +23,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The app and its installers name spyD3R and Sohal007 as the publisher, also in the list of installed apps on Windows. Windows still warns, because this is not a signature (PLT-05).
 - The guide says why Windows and browsers warn about the installer, and what to choose (PLT-05).
 - The page of each release on GitHub lists what changed in that version, and has the installers for Windows, macOS and Ubuntu to download (PLT-07).
+- Settings has sections at the side: Stream, Quality, Recording, Scenes and profile, Look, and App. The search still looks through all of them (UI-04, UI-07).
 - Go Live and Record stand together at the right end, and Record has a red circle. Lost frames are a percentage that turns yellow or red, and the app names the stream that is reconnecting while the others go on (UI-05, UI-11).
 - The name of a preview is right above its picture, and the previews no longer touch each other (UI-06).
 - Go Live and Record wait until the first setup is done or skipped (UI-02).

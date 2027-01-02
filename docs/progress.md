@@ -11,14 +11,14 @@ The branch also has the newest `main`. GitHub Actions builds only for `main` or 
 | No. | Finding | State |
 |---|---|---|
 | 1 | Search (Ctrl+K) lost the text after a click in the preview, and Enter started a recording | Done |
-| 2 | Settings dropped unsaved changes without a question | Done. Left: opening another profile in Settings still drops them |
+| 2 | Settings dropped unsaved changes without a question | Done, also before another profile opens |
 | 3 | Sound levels vanished in small windows and with large text | Done |
 | 4 | Buttons of the light theme turned white under the mouse | Done |
 | 5 | Empty checkboxes and small coloured text were hard to see | Done |
 | 6 | The first setup added no screen or camera | Done |
 | 7 | It was unclear which layout goes live | Done with a label on each preview. Left: three places still have a switch for the layout |
 | 8 | No status for each stream | Done |
-| 9 | Settings is one long page | To do: sections, with the import from OBS Studio in sight |
+| 9 | Settings is one long page | Done: six sections at the side, and the search looks through all of them |
 | 10 | Title and schedule starts with the schedule, and the time has to be typed | To do: title first, a date and time picker |
 | 11 | A selected source shows its position before its own settings | To do |
 | 12 | Small questions cover the whole window and hide the previews | To do |

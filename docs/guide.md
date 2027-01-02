@@ -36,7 +36,7 @@ Each scene has two layouts. They share the sources and the sound, but each has i
 - To stream both on one YouTube channel, choose **Both** in its row under **Where to stream** in **Settings**. This needs your YouTube account, starts two streams there with the same title and thumbnail, and needs twice the upload speed. In **Streams and recordings** you can stop each on its own.
 - To send both to Restream, choose **Both** in its row. This works with your account and with a stream key, but not with Restream WHIP. The app cannot choose which channel gets which layout: before you go live, open each channel on the website of Restream and set its stream orientation to landscape, portrait or both.
 - An empty vertical layout can be made from the horizontal one with one click.
-- **Settings, What to stream and record** decides which layouts run. Each channel gets one of the two.
+- **Settings, Stream** decides which layouts run. Each channel gets one of the two.
 - **Streams and recordings** starts and stops each one by itself.
 - When a stream is ended on the website of YouTube or Restream, the app stops sending it and says so, normally within a minute. This needs you to be signed in. Twitch and Kick only say whether you are live, so the app tells you when they show you as offline and you decide.
 - When the connection is lost, the app tries to connect again for up to 5 minutes. Then it ends the stream and tells you.
@@ -56,21 +56,21 @@ Two layouts are more work than one. On a computer with a weak graphics card, sta
 | Use a source in another scene or layout | Right-click, **Copy**, then **Paste** there. A separate copy has its own settings |
 | Prepare a scene while viewers see another | **Studio Mode** |
 | Show chat beside the scenes | **Docks, Chat and Web Pages** |
-| Save the last minutes | Set **Replay length** in the advanced settings, then **Start replay** |
-| Keep the sound of recordings without any loss | **Settings, Advanced settings, Record the sound without loss** |
+| Save the last minutes | Set **Replay length** in **Settings, Recording**, then **Start replay** |
+| Keep the sound of recordings without any loss | **Settings, Recording, Record the sound without loss** |
 | Appear in video calls (Windows) | Start the camera under **Streams and recordings** and choose "OBS Virtual Camera" in the other program |
 | Use a Stream Deck or phone app made for OBS | **Tools, WebSocket Server Settings** |
 | Run Lua or Python scripts | **Tools, Scripts** |
-| Set keyboard shortcuts | **Settings, Keyboard shortcuts** |
-| Move your scenes to another computer | **Settings, Advanced settings, Export scenes** |
+| Set keyboard shortcuts | **Settings, App, Keyboard shortcuts** |
+| Move your scenes to another computer | **Settings, Scenes and profile, Export scenes** |
 
 Plugins for OBS Studio are explained in [plugins.md](plugins.md).
 
 ## If something is wrong
 
 - **Lost frames:** the bar at the bottom shows whether drawing or encoding is too slow. Click it to see which source takes the most time. Lower the frames per second first, or turn on **Weak computer** in the advanced settings.
-- **The screen capture is black:** on a laptop with two graphics cards, choose the other one in the advanced settings. On a Mac, check the permission for screen recording.
+- **The screen capture is black:** on a laptop with two graphics cards, choose the other one in **Settings, Quality**. On a Mac, check the permission for screen recording.
 - **"(missing file)" beside a source:** its picture or video was moved. Select the source and choose the file again.
-- **The app closes at the start:** start it again. A plugin that caused this is turned off and named. **Settings, Plugins** can also start the app without any.
+- **The app closes at the start:** start it again. A plugin that caused this is turned off and named. **Settings, App, Plugins** can also start the app without any.
 - **Scenes look wrong after a power cut:** the app keeps a copy from its last start and uses it if a file is damaged.
-- **Anything else:** **Settings, Show the log** has a button for the folder with the logs. Stream keys are not in them. Add the newest log when you [report a problem](https://github.com/dupadhyay3/twinframe-studio/issues).
+- **Anything else:** **Settings, App, Show the log** has a button for the folder with the logs. Stream keys are not in them. Add the newest log when you [report a problem](https://github.com/dupadhyay3/twinframe-studio/issues).
