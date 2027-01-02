@@ -475,6 +475,9 @@ impl App {
             Command::MoveScene { scene, up } => {
                 self.edit(None, |model| model.move_scene(scene, up))
             }
+            Command::PlaceScene { scene, index } => {
+                self.edit(None, |model| model.place_scene(scene, index))
+            }
             Command::RenameScene { scene, name } => {
                 self.edit(None, |model| model.rename_scene(scene, &name))
             }
@@ -579,6 +582,13 @@ impl App {
             Command::Reorder { item, to } => {
                 self.edit(None, |model| model.reorder(scene, item, to))
             }
+            Command::PlaceBeside {
+                item,
+                other,
+                in_front,
+            } => self.edit(None, |model| {
+                model.place_beside(scene, item, other, in_front)
+            }),
             Command::SetRect { item, rect } => {
                 let key = Some(format!("rect {}", item.0));
                 match self.bundle_box(item) {

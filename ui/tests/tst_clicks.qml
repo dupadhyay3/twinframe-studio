@@ -551,6 +551,54 @@ TestCase {
         verify(!(sheet() instanceof SettingsPage));
     }
 
+    // Drags a row of a list to another place (EDT-11).
+    function test_drag_rows(): void {
+        const drag = (name, rows) => {
+            const row = find(main, item => item instanceof ListRow && described(item).startsWith(name), [])[0];
+            verify(row, name);
+            forget();
+            mouseDrag(row, row.width / 2, row.height / 2, 0, rows * 1.1 * row.height, Qt.LeftButton, Qt.NoModifier, 10);
+            settle();
+        };
+        restart("idle", "");
+        Backend.receive(JSON.stringify({
+            scenes: State.idle.scenes.concat([
+                {
+                    id: 12,
+                    name: "End"
+                }
+            ])
+        }));
+        settle();
+        const [first, second, third] = Backend.scenes;
+        drag(first.name, 2);
+        compare(JSON.parse(JSON.stringify(last("placeScene"))), {
+            do: "placeScene",
+            scene: first.id,
+            index: 2
+        });
+        drag(third.name, -2);
+        compare(last("placeScene").index, 0);
+        drag(second.name, -9);
+        compare(last("placeScene").index, 0);
+
+        const [top, under, next] = Backend.items;
+        drag(top.name, 1);
+        compare(JSON.parse(JSON.stringify(last("placeBeside"))), {
+            do: "placeBeside",
+            item: top.id,
+            other: under.id,
+            inFront: false
+        });
+        drag(next.name, -2);
+        compare(JSON.parse(JSON.stringify(last("placeBeside"))), {
+            do: "placeBeside",
+            item: next.id,
+            other: top.id,
+            inFront: true
+        });
+    }
+
     // The top bar stays usable while a page is open.
     function test_other_page_asks_first(): void {
         for (const button of ["Title and schedule", "Streams and recordings"]) {

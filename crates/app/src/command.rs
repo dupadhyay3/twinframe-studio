@@ -58,6 +58,11 @@ pub enum Command {
         scene: SceneId,
         up: bool,
     },
+    /// Moves a scene to a position in the list.
+    PlaceScene {
+        scene: SceneId,
+        index: usize,
+    },
 
     EditLayout {
         layout: Layout,
@@ -129,6 +134,12 @@ pub enum Command {
     Reorder {
         item: ItemId,
         to: Move,
+    },
+    /// Moves an item directly in front of another one, or behind it.
+    PlaceBeside {
+        item: ItemId,
+        other: ItemId,
+        in_front: bool,
     },
     SetRect {
         item: ItemId,

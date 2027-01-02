@@ -27,6 +27,9 @@ Section {
         clip: true
         model: Backend.scenes.length
         boundsBehavior: Flickable.StopAtBounds
+        // Rows are dragged. The wheel scrolls.
+        acceptedButtons: Qt.NoButton
+        cacheBuffer: 4000
         ScrollBar.vertical: ScrollBar {}
 
         delegate: ListRow {
@@ -45,6 +48,16 @@ Section {
                 scene: scene.id
             })
             onDoubleClicked: name.edit()
+            canMove: !name.editing
+            onDropped: before => {
+                const to = before > index ? before - 1 : before;
+                if (before >= 0 && to !== index) {
+                    Backend.run("placeScene", {
+                        scene: scene.id,
+                        index: to
+                    });
+                }
+            }
             onMenuRequested: Backend.openMenu(Menus.scene(scene, () => name.edit(), () => root.removeRequested(scene)))
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_F2) {
