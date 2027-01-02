@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-02
+
 ### Added
 
 - The first setup adds your screen, game and camera with a live preview, puts the camera in a corner, shows which step you are at, and starts your channel with one click on its service (UI-02, UX-01).

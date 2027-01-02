@@ -876,14 +876,14 @@ dependencies = [
 
 [[package]]
 name = "obs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "obs-sys",
 ]
 
 [[package]]
 name = "obs-sys"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bindgen",
 ]
@@ -1410,7 +1410,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "twinframe-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1418,7 +1418,7 @@ dependencies = [
 
 [[package]]
 name = "twinframe-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "obs",
  "obs-sys",
@@ -1428,7 +1428,7 @@ dependencies = [
 
 [[package]]
 name = "twinframe-platforms"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.4",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "twinframe-studio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "keyring",
  "obs",
