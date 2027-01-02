@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -12,9 +14,22 @@ AbstractButton {
     readonly property bool isWide: width >= Theme.size(560)
 
     signal opened
+    signal streamsRequested
 
     function share(part: var, all: var): string {
         return all > 0 ? (100 * part / all).toFixed(1) + "%" : "0%";
+    }
+
+    function streamState(stream: var): string {
+        if (stream.state !== "running") {
+            return ({
+                    starting: "connecting",
+                    reconnecting: "reconnecting",
+                    stopping: "ending"
+                })[stream.state] ?? "";
+        }
+        const lost = Backend.lost(stream);
+        return (stream.kbps / 1000).toFixed(1) + " Mbps" + (lost >= 0.05 ? ", " + lost.toFixed(1) + "% dropped" : "");
     }
 
     implicitHeight: Theme.size(26)
@@ -43,11 +58,77 @@ AbstractButton {
         }
 
         Caption {
-            visible: root.isWide
+            visible: root.isWide && Backend.streams.length === 0
             Layout.fillWidth: true
-            text: Backend.collection + ", " + Backend.profile
+            text: "Scenes: " + Backend.collection + "   Profile: " + Backend.profile
             quiet: true
             font.pixelSize: Theme.small
+        }
+
+        // How each stream does (UI-05, ORI-11).
+        AbstractButton {
+            id: streams
+
+            visible: root.isWide && Backend.streams.length > 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Accessible.name: "Streams: " + Backend.streams.map(stream => stream.name + " " + root.streamState(stream)).join(", ")
+            ToolTip.visible: hovered
+            ToolTip.text: "Start and stop each stream on its own"
+            ToolTip.delay: 600
+            Keys.onReturnPressed: clicked()
+            onClicked: root.streamsRequested()
+
+            background: Rectangle {
+                color: "transparent"
+                border.width: streams.visualFocus ? 2 : 0
+                border.color: Theme.text
+            }
+
+            contentItem: RowLayout {
+                spacing: 6
+
+                Repeater {
+                    // Only the number, because the values change each second.
+                    model: Backend.streams.length
+
+                    RowLayout {
+                        id: stream
+
+                        required property int index
+                        readonly property var output: Backend.streams[index] ?? {
+                            name: "",
+                            state: "",
+                            kbps: 0,
+                            dropped: 0,
+                            frames: 0
+                        }
+
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: implicitWidth
+                        Layout.rightMargin: 10
+                        spacing: 6
+
+                        Rectangle {
+                            Layout.preferredWidth: 8
+                            Layout.preferredHeight: 8
+                            radius: 4
+                            color: stream.output.state !== "running" || Backend.lost(stream.output) >= 1 ? Theme.warning : Theme.good
+                        }
+
+                        Caption {
+                            Layout.fillWidth: true
+                            text: stream.output.name + " " + root.streamState(stream.output)
+                            font.pixelSize: Theme.small
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 0
+                }
+            }
         }
 
         AbstractButton {
@@ -91,14 +172,14 @@ AbstractButton {
 
         Caption {
             visible: root.isWide || !update.visible
-            text: "Drawn late " + root.share(root.numbers.lagged, root.numbers.drawn)
+            text: "Late frames " + root.share(root.numbers.lagged, root.numbers.drawn)
             quiet: true
             font.pixelSize: Theme.small
         }
 
         Caption {
             visible: root.isWide || !update.visible
-            text: "Not encoded " + root.share(root.numbers.skipped, root.numbers.encoded)
+            text: "Skipped frames " + root.share(root.numbers.skipped, root.numbers.encoded)
             quiet: true
             font.pixelSize: Theme.small
         }

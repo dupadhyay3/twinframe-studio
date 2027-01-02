@@ -128,6 +128,24 @@ QtObject {
     readonly property var cameras: outputs.filter(output => output.kind === "camera")
     readonly property var replays: outputs.filter(output => output.kind === "replay")
 
+    // What happens with a layout: live, problem, wanted, noChannel or off.
+    function streamsOf(layout: string): string {
+        const ids = channels.filter(channel => channel.layout === layout).map(channel => channel.id);
+        const here = streams.filter(stream => ids.includes(stream.destination));
+        if (here.length > 0) {
+            return here.some(stream => stream.state === "running") ? "live" : "problem";
+        }
+        if (settings.mode !== "both" && settings.mode !== layout) {
+            return "off";
+        }
+        return channels.some(channel => channel.enabled && channel.layout === layout) ? "wanted" : "noChannel";
+    }
+
+    // The share of the frames that a stream lost, in percent.
+    function lost(stream: var): real {
+        return stream.frames > 0 ? 100 * stream.dropped / stream.frames : 0;
+    }
+
     // Stands in for a form row while the form changes.
     readonly property var noField: ({
             kind: "",

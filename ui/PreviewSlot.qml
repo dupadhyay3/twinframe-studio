@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 
 // Keeps a place free for one native preview, in the shape of its layout. QML
 // cannot draw over it.
@@ -37,15 +38,38 @@ Item {
         }
     }
 
-    Caption {
+    // Right above the picture.
+    RowLayout {
         id: caption
 
-        width: parent.width
-        height: 24
-        text: (root.layoutIndex === 0 ? "Horizontal 16:9" : "Vertical 9:16") + (Backend.studio?.viewed ? ", on air" : Backend.previewsLocked ? ", locked" : root.isEdited ? ", editing" : "") + (root.zoom > 1 ? ", " + Math.round(root.zoom * 100) + "%" : "")
-        quiet: !root.isEdited
-        font.pixelSize: Theme.small
-        horizontalAlignment: Text.AlignHCenter
+        readonly property string streaming: Backend.streamsOf(root.layoutName)
+
+        x: (parent.width - width) / 2
+        y: screen.y - height - 2
+        width: Math.min(implicitWidth, parent.width)
+        height: Theme.size(22)
+        spacing: 8
+
+        Caption {
+            Layout.fillWidth: true
+            text: (root.layoutIndex === 0 ? "Horizontal" : "Vertical") + (Backend.studio?.viewed ? ", on air" : Backend.previewsLocked ? ", locked" : root.isEdited && root.width >= Theme.size(260) ? ", editing" : "") + (root.zoom > 1 ? ", " + Math.round(root.zoom * 100) + "%" : "")
+            quiet: !root.isEdited
+            font.pixelSize: Theme.small
+        }
+
+        Caption {
+            text: ({
+                    live: "Live",
+                    problem: "Connecting",
+                    wanted: "Goes live",
+                    noChannel: "No channel yet",
+                    off: "Not streamed"
+                })[caption.streaming]
+            color: caption.streaming === "live" ? Theme.liveText : caption.streaming === "problem" ? Theme.warning : caption.streaming === "wanted" ? Theme.text : Theme.quiet
+            font.pixelSize: Theme.small
+            font.weight: caption.streaming === "live" ? Font.DemiBold : Font.Normal
+            Accessible.name: (root.layoutIndex === 0 ? "Horizontal: " : "Vertical: ") + text
+        }
     }
 
     Rectangle {
@@ -71,12 +95,12 @@ Item {
         id: screen
 
         readonly property real roomWidth: root.width - 4
-        readonly property real roomHeight: root.height - caption.height - 4
+        readonly property real roomHeight: root.height - caption.height - 6
 
         width: Math.floor(Math.min(roomWidth, roomHeight * root.ratio))
         height: Math.floor(Math.min(roomHeight, roomWidth / root.ratio))
         x: Math.floor((root.width - width) / 2)
-        y: caption.height + Math.floor((roomHeight - height) / 2) + 2
+        y: caption.height + Math.floor((roomHeight - height) / 2) + 4
         onWidthChanged: Qt.callLater(root.place)
         onHeightChanged: Qt.callLater(root.place)
         onXChanged: Qt.callLater(root.place)

@@ -61,6 +61,7 @@ QtObject {
             paste: "M8 5H5V21H19V5H16M8 3H16V7H8Z",
             pause: "M8 5V19M16 5V19",
             resume: "M8 5L19 12L8 19Z",
+            record: "M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12",
             replay: "M5 12A7 7 0 1 0 8 6.3M8 2V7H13",
             edit: "M5 19L6 15L16 5L19 8L9 18Z"
         })

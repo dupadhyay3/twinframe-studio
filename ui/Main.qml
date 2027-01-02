@@ -246,6 +246,7 @@ Rectangle {
             Layout.fillWidth: true
             canOpen: root.page === null
             onOpened: root.page = performancePage
+            onStreamsRequested: root.page = outputsPage
         }
     }
 

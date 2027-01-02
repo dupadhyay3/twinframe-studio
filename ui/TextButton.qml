@@ -7,6 +7,7 @@ Button {
     property color colour: Theme.control
     readonly property color ink: Qt.colorEqual(colour, Theme.accent) || Qt.colorEqual(colour, Theme.live) ? Theme.onStrong : Theme.text
     property string iconName
+    property color iconColour: ink
     property string help
     // While Enter means something else than a click.
     property bool takesKeys: false
@@ -43,7 +44,7 @@ Button {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.iconName !== ""
                 name: root.iconName
-                color: root.ink
+                color: root.iconColour
             }
 
             Caption {

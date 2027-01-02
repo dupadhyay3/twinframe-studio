@@ -343,9 +343,11 @@ TestCase {
     }
 
     function click(item: Item, place: string): void {
-        const middle = item.mapToItem(main, item.width / 2, item.height / 2);
+        // The status bar has other buttons in it, but not at its end.
+        const x = item instanceof StatusBar ? item.width - 10 : item.width / 2;
+        const middle = item.mapToItem(main, x, item.height / 2);
         verify(middle.x > 0 && middle.y > 0 && middle.x < main.width && middle.y < main.height, "outside: " + place);
-        mouseClick(item);
+        mouseClick(item, x, item.height / 2);
     }
 
     function isButton(item: Item): bool {
@@ -762,6 +764,66 @@ TestCase {
             settings: saved
         }));
         compare(Backend.channels.map(stream => stream.layout), ["horizontal", "vertical"]);
+    }
+
+    // One of several streams has trouble (ORI-11, UI-05).
+    function test_each_stream_shows_how_it_does(): void {
+        restart("idle", "");
+        const channel = State.idle.settings.destinations[0];
+        const stream = live.outputs[0];
+        const receive = (mode, outputs) => {
+            Backend.receive(JSON.stringify({
+                settings: Object.assign({}, State.idle.settings, {
+                    mode: mode,
+                    destinations: [["A", "horizontal"], ["B", "vertical"]].map(([name, layout], index) => Object.assign({}, channel, {
+                            id: index + 1,
+                            name: name,
+                            layout: layout,
+                            enabled: true,
+                            second_id: null
+                        }))
+                }),
+                outputs: outputs.map((output, index) => Object.assign({}, stream, {
+                        destination: index + 1,
+                        name: "AB"[index]
+                    }, output))
+            }));
+            settle();
+        };
+        const shows = text => verify(find(main, item => item.text === text, []).length > 0, text);
+        receive("horizontal", []);
+        compare(["horizontal", "vertical"].map(Backend.streamsOf), ["wanted", "off"]);
+        shows("Goes live");
+        shows("Not streamed");
+        receive("both", [
+            {},
+            {
+                state: "reconnecting"
+            }
+        ]);
+        compare(["horizontal", "vertical"].map(Backend.streamsOf), ["live", "problem"]);
+        shows("Live 0:00:05");
+        shows("B is reconnecting");
+        shows("A 6.0 Mbps");
+        shows("B reconnecting");
+        receive("both", [
+            {
+                state: "reconnecting"
+            },
+            {
+                state: "reconnecting"
+            }
+        ]);
+        shows("Reconnecting");
+        receive("both", [
+            {},
+            {
+                dropped: 3
+            }
+        ]);
+        shows("12.0 Mbps, 3.0% dropped");
+        press("Streams: A 6.0 Mbps, B 6.0 Mbps, 3.0% dropped");
+        verify(sheet() instanceof OutputsPage);
     }
 
     function test_youtube_category(): void {

@@ -148,7 +148,7 @@ Item {
         visible: root.sideBySide || Backend.layout === "horizontal"
         x: 0
         y: root.slotTop
-        width: root.sideBySide ? Math.max(root.width * root.horizontalShare, root.width - height * 9 / 16 - 12) : root.width
+        width: root.sideBySide ? Math.max(root.width * root.horizontalShare, root.width - height * 9 / 16 - 12) - 10 : root.width
         height: root.height - y
     }
 
