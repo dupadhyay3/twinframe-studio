@@ -129,7 +129,7 @@ fn start(
         saved.problem.get_or_insert_with(|| {
             format!(
                 "TwinFrame Studio did not close properly last time. If this happens again, turn \
-                 on safe mode in Settings, Plugins. The reason can be in {}.",
+                 on safe mode in Settings, App, Plugins. The reason can be in {}.",
                 log.display()
             )
         });

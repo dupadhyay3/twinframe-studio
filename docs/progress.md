@@ -19,7 +19,7 @@ The branch also has the newest `main`. GitHub Actions builds only for `main` or 
 | 7 | It was unclear which layout goes live | Done with a label on each preview. Left: three places still have a switch for the layout |
 | 8 | No status for each stream | Done |
 | 9 | Settings is one long page | Done: six sections at the side, and the search looks through all of them |
-| 10 | Title and schedule starts with the schedule, and the time has to be typed | To do: title first, a date and time picker |
+| 10 | Title and schedule starts with the schedule, and the time has to be typed | Done: title first, and lists for the day and time |
 | 11 | A selected source shows its position before its own settings | To do |
 | 12 | Small questions cover the whole window and hide the previews | To do |
 | 13 | Studio Mode never shows both scenes side by side | To do |

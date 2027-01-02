@@ -286,7 +286,7 @@ pub struct Message {
 impl Message {
     /// The page with the fix, for a button. Texts name the page they mean.
     pub fn page(&self) -> Option<&'static str> {
-        if self.text.contains("Settings, Plugins") {
+        if self.text.contains("Settings, App, Plugins") {
             Some("plugins")
         } else if self.text.contains("Settings") {
             Some("settings")
@@ -380,7 +380,7 @@ impl App {
         if let Some(name) = &app.plugins.crashed {
             let problem = format!(
                 "The app closed while the plugin {name} started, so the plugin is off now. Update \
-                 it, or turn it on again in Settings, Plugins."
+                 it, or turn it on again in Settings, App, Plugins."
             );
             app.tell(problem, true);
             app.save_preferences();

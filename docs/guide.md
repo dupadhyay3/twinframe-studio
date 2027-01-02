@@ -68,7 +68,7 @@ Plugins for OBS Studio are explained in [plugins.md](plugins.md).
 
 ## If something is wrong
 
-- **Lost frames:** the bar at the bottom shows whether drawing or encoding is too slow. Click it to see which source takes the most time. Lower the frames per second first, or turn on **Weak computer** in the advanced settings.
+- **Lost frames:** the bar at the bottom shows whether drawing or encoding is too slow. Click it to see which source takes the most time. Lower the frames per second first, or turn on **Weak computer** in **Settings, Quality**.
 - **The screen capture is black:** on a laptop with two graphics cards, choose the other one in **Settings, Quality**. On a Mac, check the permission for screen recording.
 - **"(missing file)" beside a source:** its picture or video was moved. Select the source and choose the file again.
 - **The app closes at the start:** start it again. A plugin that caused this is turned off and named. **Settings, App, Plugins** can also start the app without any.

@@ -622,8 +622,14 @@ TestCase {
         press("Find");
         compare(last("findCategories").text, "chess");
         press("Just Chatting");
+        for (const [name, value] of [["Day", 3], ["Hour", 19], ["Minute", 5]]) {
+            const choice = find(main, item => item instanceof Choice && described(item) === name, [])[0] as Choice;
+            choice.currentIndex = choice.options.findIndex(option => option.value === value);
+            choice.activated(choice.currentIndex);
+        }
         press("Schedule");
-        verify(last("scheduleStream").time > "2026");
+        const now = new Date();
+        compare(new Date(last("scheduleStream").time), new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3, 19, 5));
         press("Send now");
         last("sendDetails");
     }
