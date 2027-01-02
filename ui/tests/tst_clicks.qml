@@ -278,12 +278,13 @@ TestCase {
     // Answers yes, if the app asks something.
     function agree(place: string): void {
         settle();
-        const sheet = find(main, item => item instanceof ConfirmPage, [])[0];
-        if (sheet) {
+        const question = find(main, item => item instanceof Question, [])[0] as Question;
+        if (question) {
             const before = commands.length;
-            mouseClick(find(sheet, item => item instanceof TextButton && item.text === sheet.action, [])[0]);
-            verify(commands.length > before, place + ": " + sheet.action);
-            tryVerify(() => main.page === null);
+            const action = question.action;
+            mouseClick(find(question, item => item instanceof TextButton && item.text === action, [])[0]);
+            verify(commands.length > before, place + ": " + action);
+            compare(main.question, null);
         }
     }
 
@@ -548,6 +549,63 @@ TestCase {
         press("Do not save");
         verify(!commands.some(command => command.do === "saveSettings"));
         verify(!(sheet() instanceof SettingsPage));
+    }
+
+    // The top bar stays usable while a page is open.
+    function test_other_page_asks_first(): void {
+        for (const button of ["Title and schedule", "Streams and recordings"]) {
+            restart("idle", "settings");
+            write("Stream key", "test");
+            press(button);
+            verify(sheet() instanceof SettingsPage);
+            press("Do not save");
+            verify(!(sheet() instanceof SettingsPage));
+        }
+    }
+
+    // The question leaves the previews and an open page as they are.
+    function test_question(): void {
+        for (const page of ["", "settings"]) {
+            restart("live", page);
+            if (page) {
+                write("Stream key", "test");
+            }
+            const open = main.page;
+            for (const way of ["Cancel", "Escape", "Enter"]) {
+                forget();
+                press("End stream");
+                verify(main.question, way);
+                if (way === "Cancel") {
+                    press("Cancel");
+                } else {
+                    keyClick(way === "Escape" ? Qt.Key_Escape : Qt.Key_Return);
+                }
+                compare(main.question, null, way);
+                compare(commands.length, 0, way);
+                compare(main.page, open);
+            }
+            press("End stream");
+            agree("end");
+            compare(commands.map(command => command.do), ["endLive"]);
+            if (page) {
+                compare(sheet().keys[1], "test");
+            }
+        }
+    }
+
+    // Two actions with the same keys both happen.
+    function test_shortcut_used_twice(): void {
+        restart("idle", "hotkeys");
+        const note = "Also used for";
+        verify(!onScreen().includes(note));
+        Backend.receive(JSON.stringify({
+            hotkeys: State.idle.hotkeys.map((row, index) => index === 1 ? Object.assign({}, row, {
+                    keys: State.idle.hotkeys[0].keys
+                }) : row)
+        }));
+        settle();
+        verify(onScreen().includes(note + " \u201cEnd the stream\u201d"));
+        verify(onScreen().includes(note + " \u201cGo live\u201d"));
     }
 
     // Another profile has other settings, so what is typed here would go.
@@ -1096,7 +1154,7 @@ TestCase {
     function test_a_refused_choice_goes_back(): void {
         restart("idle", "place");
         const all = find(main, item => item instanceof Choice, []);
-        const choice = all.find(item => described(item) === "Change between scenes") as Choice;
+        const choice = all.find(item => described(item) === "Transition between scenes") as Choice;
         const shown = choice.displayText;
         choice.currentIndex = 0;
         choice.activated(0);

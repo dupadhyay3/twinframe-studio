@@ -21,11 +21,11 @@ The branch also has the newest `main`. GitHub Actions builds only for `main` or 
 | 9 | Settings is one long page | Done: six sections at the side, and the search looks through all of them |
 | 10 | Title and schedule starts with the schedule, and the time has to be typed | Done: title first, and lists for the day and time |
 | 11 | A selected source shows its position before its own settings | Done: "Settings" and "Place" beside each other |
-| 12 | Small questions cover the whole window and hide the previews | To do |
+| 12 | Small questions cover the whole window and hide the previews | Done: a bar below the previews |
 | 13 | Studio Mode never shows both scenes side by side | To do |
 | 14 | "Add a source" has no icons or explanations | Done |
 | 15 | Unusual words and missing units | Done |
-| 16 | The same shortcut can be set twice without a warning | To do |
+| 16 | The same shortcut can be set twice without a warning | Done |
 | 17 | Scenes and sources cannot be dragged into another order | To do |
 | 18 | Record had no red circle, and the previews touched each other | Done |
 
