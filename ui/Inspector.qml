@@ -11,10 +11,14 @@ Section {
     readonly property var item: Backend.selected
     readonly property var about: Backend.about
     readonly property var filter: about?.filters.find(entry => entry.id === Backend.form?.filter) ?? null
-    readonly property bool showPlace: item !== null && filter === null
+    // Stays when another source is selected.
+    property string tab: "settings"
+    readonly property bool hasTabs: item !== null && about !== null && filter === null
+    // A group has only a place.
+    readonly property bool showPlace: item !== null && filter === null && (!hasTabs || tab === "place")
     readonly property bool isGroup: item?.isGroup ?? false
 
-    title: filter?.name ?? about?.name ?? item?.name ?? "Change between scenes"
+    title: filter?.name ?? about?.name ?? item?.name ?? "Transition between scenes"
     actions: IconButton {
         iconName: "close"
         help: "Close"
@@ -63,6 +67,17 @@ Section {
             width: scroll.availableWidth - 10
             spacing: 10
 
+            Segments {
+                visible: root.hasTabs
+                Layout.fillWidth: true
+                options: [["Settings", "settings"], ["Place", "place"]].map(([label, value]) => ({
+                            label: label,
+                            value: value
+                        }))
+                value: root.tab
+                onChosen: value => root.tab = value
+            }
+
             TextButton {
                 visible: root.filter !== null
                 text: "Back to " + (root.about?.name ?? "")
@@ -72,7 +87,7 @@ Section {
             }
 
             Flow {
-                visible: root.filter === null && (root.about?.hasPicture ?? false)
+                visible: !root.showPlace && root.filter === null && (root.about?.hasPicture ?? false)
                 Layout.fillWidth: true
                 spacing: 6
 
@@ -115,7 +130,7 @@ Section {
                         Layout.fillWidth: true
 
                         Caption {
-                            Layout.preferredWidth: Theme.size(44)
+                            Layout.preferredWidth: Theme.size(50)
                             text: place.modelData[0]
                             quiet: true
                         }
@@ -135,7 +150,7 @@ Section {
                     visible: !root.isGroup
                     Layout.columnSpan: 4
                     Layout.fillWidth: true
-                    text: "Cut off (left, top, right, bottom)"
+                    text: "Crop (left, top, right, bottom)"
                     quiet: true
                     wrapMode: Text.WordWrap
                 }
@@ -151,7 +166,7 @@ Section {
                         Layout.preferredWidth: Theme.size(50)
                         number: root.item?.crop?.[modelData] ?? 0
                         minimum: 0
-                        Accessible.name: "Cut off " + modelData
+                        Accessible.name: "Crop " + modelData
                         onEntered: number => root.setCrop(modelData, number)
                     }
                 }
@@ -162,8 +177,8 @@ Section {
                     Layout.fillWidth: true
 
                     Caption {
-                        Layout.preferredWidth: Theme.size(44)
-                        text: "Turn"
+                        Layout.preferredWidth: Theme.size(50)
+                        text: "Rotate"
                         quiet: true
                     }
 
@@ -171,7 +186,8 @@ Section {
                         Layout.fillWidth: true
                         Layout.preferredWidth: Theme.size(60)
                         number: root.item?.rotation ?? 0
-                        Accessible.name: "Turn in degrees"
+                        unit: "°"
+                        Accessible.name: "Rotate in degrees"
                         onEntered: number => Backend.run("setRotation", {
                                 item: root.item.id,
                                 degrees: number
@@ -221,7 +237,7 @@ Section {
                     visible: !root.isGroup
                     iconName: "flipAcross"
                     help: "Flip left and right"
-                    colour: root.item?.flip?.across ? Theme.accent : Theme.text
+                    colour: root.item?.flip?.across ? Theme.accentText : Theme.text
                     onClicked: root.flip("across")
                 }
 
@@ -229,14 +245,14 @@ Section {
                     visible: !root.isGroup
                     iconName: "flipDown"
                     help: "Flip top and bottom"
-                    colour: root.item?.flip?.down ? Theme.accent : Theme.text
+                    colour: root.item?.flip?.down ? Theme.accentText : Theme.text
                     onClicked: root.flip("down")
                 }
 
                 IconButton {
                     visible: !root.isGroup
                     iconName: "copy"
-                    help: "Copy this place, size, crop and turn"
+                    help: "Copy this place, size, crop and rotation"
                     onClicked: Backend.run("copyPlace", {
                         item: root.item.id
                     })
@@ -258,7 +274,7 @@ Section {
                 Layout.fillWidth: true
 
                 Caption {
-                    Layout.preferredWidth: Theme.size(44)
+                    Layout.preferredWidth: Theme.size(50)
                     text: "Group"
                     quiet: true
                 }
@@ -320,7 +336,7 @@ Section {
                     Layout.fillWidth: true
 
                     Caption {
-                        Layout.preferredWidth: Theme.size(44)
+                        Layout.preferredWidth: Theme.size(50)
                         text: change.modelData[0]
                         quiet: true
                     }
@@ -339,9 +355,10 @@ Section {
                     }
 
                     NumberField {
-                        Layout.preferredWidth: Theme.size(52)
+                        Layout.preferredWidth: Theme.size(74)
                         visible: change.current !== null
                         number: change.current?.durationMs ?? 300
+                        unit: "ms"
                         minimum: 50
                         maximum: 20000
                         Accessible.name: change.modelData[0] + " time in milliseconds"
@@ -368,15 +385,8 @@ Section {
                 })
             }
 
-            Rectangle {
-                visible: root.showPlace && Backend.form !== null
-                Layout.fillWidth: true
-                Layout.preferredHeight: 1
-                color: Theme.line
-            }
-
             Repeater {
-                model: Backend.form?.fields.length ?? 0
+                model: root.showPlace ? 0 : Backend.form?.fields.length ?? 0
 
                 PropertyRow {
                     required property int index
@@ -387,7 +397,7 @@ Section {
             }
 
             FiltersPanel {
-                visible: root.about !== null && root.filter === null
+                visible: root.about !== null && root.filter === null && !root.showPlace
                 Layout.fillWidth: true
             }
         }

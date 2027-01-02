@@ -16,6 +16,8 @@ Rectangle {
     implicitHeight: Theme.controlHeight
     radius: Theme.radius
     color: Theme.window
+    border.width: 1
+    border.color: Theme.edge
 
     Row {
         id: row
@@ -45,7 +47,7 @@ Rectangle {
 
                 contentItem: Caption {
                     text: segment.modelData.label
-                    color: segment.isCurrent ? Theme.onStrong : Theme.quiet
+                    color: segment.isCurrent ? Theme.onStrong : Theme.text
                     horizontalAlignment: Text.AlignHCenter
                 }
 

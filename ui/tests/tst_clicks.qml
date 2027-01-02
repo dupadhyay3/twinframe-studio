@@ -33,6 +33,7 @@ TestCase {
                 italic: false
             }
         })
+    readonly property var sections: ["quality", "recording", "scenes", "look", "app"].map(section => "settings " + section)
     readonly property var pages: ["palette", "source", "sound", "details", "outputs", "settings", "hotkeys", "plugins", "log", "performance", "pages"]
     readonly property Main main: window.item as Main
     // These open the browser or the file manager, or are already as they are.
@@ -95,7 +96,7 @@ TestCase {
                 onAir: 11,
                 name: "Pause",
                 changed: true,
-                isViewed: false
+                view: "beside"
             },
             transition: Object.assign({}, State.idle.transition, {
                 hasForm: true
@@ -190,15 +191,18 @@ TestCase {
         window.active = false;
         show(name);
         window.active = true;
-        if (page === "setup") {
+        if (page === "place") {
+            (find(main, item => item instanceof Inspector, [])[0] as Inspector).tab = "place";
+        } else if (page === "setup") {
             Backend.receive('{"setupDone": false}');
             Backend.started = false;
             Backend.start();
+            (sheet() as SetupPage).step = Number(more ?? 0);
         } else if (page !== "") {
             main.open(page);
             verify(main.page !== null, page);
             if (more) {
-                sheet().showAdvanced = true;
+                sheet().section = more;
             }
         }
         settle();
@@ -274,12 +278,13 @@ TestCase {
     // Answers yes, if the app asks something.
     function agree(place: string): void {
         settle();
-        const sheet = find(main, item => item instanceof ConfirmPage, [])[0];
-        if (sheet) {
+        const question = find(main, item => item instanceof Question, [])[0] as Question;
+        if (question) {
             const before = commands.length;
-            mouseClick(find(sheet, item => item instanceof TextButton && item.text === sheet.action, [])[0]);
-            verify(commands.length > before, place + ": " + sheet.action);
-            tryVerify(() => main.page === null);
+            const action = question.action;
+            mouseClick(find(question, item => item instanceof TextButton && item.text === action, [])[0]);
+            verify(commands.length > before, place + ": " + action);
+            compare(main.question, null);
         }
     }
 
@@ -342,9 +347,11 @@ TestCase {
     }
 
     function click(item: Item, place: string): void {
-        const middle = item.mapToItem(main, item.width / 2, item.height / 2);
+        // The status bar has other buttons in it, but not at its end.
+        const x = item instanceof StatusBar ? item.width - 10 : item.width / 2;
+        const middle = item.mapToItem(main, x, item.height / 2);
         verify(middle.x > 0 && middle.y > 0 && middle.x < main.width && middle.y < main.height, "outside: " + place);
-        mouseClick(item);
+        mouseClick(item, x, item.height / 2);
     }
 
     function isButton(item: Item): bool {
@@ -354,11 +361,11 @@ TestCase {
     function test_buttons_data(): var {
         const rows = [];
         for (const state of ["idle", "live"]) {
-            for (const page of ["", ...pages, "settings advanced"]) {
+            for (const page of ["", "place", ...pages, ...sections]) {
                 rows.push([state, page]);
             }
         }
-        rows.push(["signedOut", "settings"], ["signingIn", "settings"], ["signedOut", "details"], ["filter", ""], ["group", ""], ["compact", ""], ["empty", ""], ["idle", "setup"]);
+        rows.push(["signedOut", "settings"], ["signingIn", "settings"], ["signedOut", "details"], ["filter", ""], ["group", ""], ["compact", ""], ["empty", ""], ["idle", "setup"], ["idle", "setup 1"], ["idle", "setup 2"], ["idle", "setup 3"]);
         return rows.map(([state, page]) => ({
                     tag: state + ", " + (page || "main window"),
                     state: state,
@@ -390,7 +397,7 @@ TestCase {
         const problems = [];
         room = row.size;
         for (const state of ["idle", "live"]) {
-            for (const page of row.isCompact ? [""] : ["", ...pages, "settings advanced", "setup"]) {
+            for (const page of row.isCompact ? [""] : ["", "place", ...pages, ...sections, "setup", "setup 1", "setup 2", "setup 3"]) {
                 restart(state, page);
                 Backend.receive(JSON.stringify({
                     compact: row.isCompact,
@@ -413,7 +420,7 @@ TestCase {
     }
 
     function test_choices(): void {
-        for (const page of ["", "settings advanced", "details", "pages"]) {
+        for (const page of ["", "place", "settings", ...sections, "details", "pages"]) {
             useAll("idle", page, item => item instanceof Choice, (item, place) => {
                 const other = item.options.findIndex((_, index) => index !== item.currentIndex);
                 verify(other >= 0, place);
@@ -424,7 +431,7 @@ TestCase {
     }
 
     function test_fields(): void {
-        for (const page of ["", "settings advanced", "details", "pages", "palette"]) {
+        for (const page of ["", "place", "settings", ...sections, "details", "pages", "palette"]) {
             useAll("idle", page, item => item instanceof T.TextField, (item, place) => {
                 mouseClick(item);
                 verify(item.activeFocus, place);
@@ -476,7 +483,9 @@ TestCase {
         write("Name", "Mine");
         write("Server", "rtmp://localhost/x");
         write("Stream key", "test");
+        press("Quality");
         write("Horizontal bitrate", "4500");
+        press("Stream");
         press("Remove Kick and its stream key");
         press("Add Twitch");
         press("Save");
@@ -491,6 +500,265 @@ TestCase {
         compare(settings.destinations[settings.destinations.length - 1].service, "twitch");
         compare(keys, [[1, "test"]]);
         compare(main.page, null);
+    }
+
+    function test_unsaved_settings_data(): var {
+        return ["Cancel", "Close", "Escape", "Keyboard shortcuts", "Plugins", "Show the log", "Run the first setup again"].map(way => ({
+                    tag: way
+                }));
+    }
+
+    // Nothing that the user typed may go without a question.
+    function test_unsaved_settings(row: var): void {
+        const leave = () => {
+            if (row.tag === "Escape") {
+                keyClick(Qt.Key_Escape);
+            } else {
+                if (!["Cancel", "Close"].includes(row.tag)) {
+                    press("App");
+                }
+                press(row.tag);
+            }
+        };
+        restart("idle", "settings");
+        leave();
+        verify(!(sheet() instanceof SettingsPage), "nothing to ask");
+
+        for (const [name, text] of [["Stream key", "test"], ["Horizontal bitrate", "4500"]]) {
+            restart("idle", "settings");
+            if (name !== "Stream key") {
+                press("Quality");
+            }
+            write(name, text);
+            forget();
+            leave();
+            verify(sheet() instanceof SettingsPage);
+            press("Keep editing");
+            compare(commands.length, 0);
+            leave();
+            press("Save changes");
+            const saved = last("saveSettings");
+            compare(name === "Stream key" ? saved.keys[0][1] : String(saved.settings.horizontal.bitrate_kbps), text);
+            verify(!(sheet() instanceof SettingsPage));
+        }
+
+        restart("idle", "settings");
+        write("Stream key", "test");
+        forget();
+        leave();
+        press("Do not save");
+        verify(!commands.some(command => command.do === "saveSettings"));
+        verify(!(sheet() instanceof SettingsPage));
+    }
+
+    // What is edited is left of the same layout on air (VID-04).
+    function test_studio_side_by_side(): void {
+        const slots = () => {
+            settle();
+            return find(main, item => item instanceof PreviewSlot, []).map(slot => slot as PreviewSlot).sort((a, b) => a.x - b.x);
+        };
+        restart("idle", "");
+        for (const layout of ["horizontal", "vertical"]) {
+            Backend.receive(JSON.stringify({
+                layout: layout,
+                studio: {
+                    onAir: 11,
+                    name: "Pause",
+                    changed: true,
+                    view: "beside"
+                }
+            }));
+            const [edited, air] = slots();
+            verify(edited.isEdited && air.isMirror);
+            compare([edited.layoutName, air.layoutName], [layout, layout]);
+            compare(edited.width, air.width);
+            verify(edited.x + edited.width <= air.x);
+        }
+        press("Edited");
+        compare(last("viewStudio").view, "edited");
+        Backend.receive(JSON.stringify({
+            studio: {
+                onAir: 11,
+                name: "Pause",
+                changed: true,
+                view: "edited"
+            }
+        }));
+        compare(slots().map(slot => slot.layoutName), ["horizontal", "vertical"]);
+        room = Qt.size(480, 400);
+        Backend.receive(JSON.stringify({
+            compact: true,
+            studio: {
+                onAir: 11,
+                name: "Pause",
+                changed: true,
+                view: "beside"
+            }
+        }));
+        compare(slots().length, 1);
+        verify(slots()[0].isEdited);
+    }
+
+    // Drags a row of a list to another place (EDT-11).
+    function test_drag_rows(): void {
+        const drag = (name, rows) => {
+            const row = find(main, item => item instanceof ListRow && described(item).startsWith(name), [])[0];
+            verify(row, name);
+            forget();
+            mouseDrag(row, row.width / 2, row.height / 2, 0, rows * 1.1 * row.height, Qt.LeftButton, Qt.NoModifier, 10);
+            settle();
+        };
+        restart("idle", "");
+        Backend.receive(JSON.stringify({
+            scenes: State.idle.scenes.concat([
+                {
+                    id: 12,
+                    name: "End"
+                }
+            ])
+        }));
+        settle();
+        const [first, second, third] = Backend.scenes;
+        drag(first.name, 2);
+        compare(JSON.parse(JSON.stringify(last("placeScene"))), {
+            do: "placeScene",
+            scene: first.id,
+            index: 2
+        });
+        drag(third.name, -2);
+        compare(last("placeScene").index, 0);
+        drag(second.name, -9);
+        compare(last("placeScene").index, 0);
+
+        const [top, under, next] = Backend.items;
+        drag(top.name, 1);
+        compare(JSON.parse(JSON.stringify(last("placeBeside"))), {
+            do: "placeBeside",
+            item: top.id,
+            other: under.id,
+            inFront: false
+        });
+        drag(next.name, -2);
+        compare(JSON.parse(JSON.stringify(last("placeBeside"))), {
+            do: "placeBeside",
+            item: next.id,
+            other: top.id,
+            inFront: true
+        });
+    }
+
+    // The top bar stays usable while a page is open.
+    function test_other_page_asks_first(): void {
+        for (const button of ["Title and schedule", "Streams and recordings"]) {
+            restart("idle", "settings");
+            write("Stream key", "test");
+            press(button);
+            verify(sheet() instanceof SettingsPage);
+            press("Do not save");
+            verify(!(sheet() instanceof SettingsPage));
+        }
+    }
+
+    // The question leaves the previews and an open page as they are.
+    function test_question(): void {
+        for (const page of ["", "settings"]) {
+            restart("live", page);
+            if (page) {
+                write("Stream key", "test");
+            }
+            const open = main.page;
+            for (const way of ["Cancel", "Escape", "Enter"]) {
+                forget();
+                press("End stream");
+                verify(main.question, way);
+                if (way === "Cancel") {
+                    press("Cancel");
+                } else {
+                    keyClick(way === "Escape" ? Qt.Key_Escape : Qt.Key_Return);
+                }
+                compare(main.question, null, way);
+                compare(commands.length, 0, way);
+                compare(main.page, open);
+            }
+            press("End stream");
+            agree("end");
+            compare(commands.map(command => command.do), ["endLive"]);
+            if (page) {
+                compare(sheet().keys[1], "test");
+            }
+        }
+    }
+
+    // Two actions with the same keys both happen.
+    function test_shortcut_used_twice(): void {
+        restart("idle", "hotkeys");
+        const note = "Also used for";
+        verify(!onScreen().includes(note));
+        Backend.receive(JSON.stringify({
+            hotkeys: State.idle.hotkeys.map((row, index) => index === 1 ? Object.assign({}, row, {
+                    keys: State.idle.hotkeys[0].keys
+                }) : row)
+        }));
+        settle();
+        verify(onScreen().includes(note + " \u201cEnd the stream\u201d"));
+        verify(onScreen().includes(note + " \u201cGo live\u201d"));
+    }
+
+    // Another profile has other settings, so what is typed here would go.
+    function test_another_profile_asks_first(): void {
+        const choose = () => {
+            press("Scenes and profile");
+            const choice = find(main, item => item instanceof Choice && described(item) === "Profile", [])[0] as Choice;
+            const other = Backend.profiles.findIndex(name => name !== Backend.profile);
+            choice.currentIndex = other;
+            choice.activated(other);
+        };
+        restart("idle", "settings");
+        write("Stream key", "test");
+        forget();
+        choose();
+        compare(commands.length, 0);
+        press("Keep editing");
+        compare(sheet().keys[1], "test");
+        choose();
+        press("Do not save");
+        compare(commands.map(command => command.do), ["openProfile"]);
+    }
+
+    // A search looks through all sections (UI-04).
+    function test_settings_search(): void {
+        restart("idle", "settings");
+        const shows = text => find(main, item => item.text === text, []).length > 0;
+        for (const [words, label] of [["encoder", "Video encoder"], ["obs", "Move from OBS Studio"], ["dark", "Colours"], ["hotkeys", "Keyboard shortcuts"]]) {
+            verify(!shows(label), label);
+            write("Search the settings", words);
+            settle();
+            verify(shows(label), label);
+            write("Search the settings", "");
+        }
+        write("Search the settings", "encoder");
+        press("Look");
+        verify(shows("Colours") && !shows("Video encoder"));
+    }
+
+    // Also in the smallest window with the largest text (AUD-01).
+    function test_sound_levels_have_room_data(): var {
+        return test_everything_fits_data();
+    }
+
+    function test_sound_levels_have_room(row: var): void {
+        room = row.size;
+        restart("idle", "");
+        Backend.receive(JSON.stringify({
+            compact: row.isCompact,
+            look: Object.assign({}, State.idle.look, {
+                textPercent: row.textPercent
+            })
+        }));
+        settle();
+        for (const level of find(main, item => item.objectName === "level", [])) {
+            verify(level.width >= 60, level.width);
+        }
     }
 
     function test_details_are_saved(): void {
@@ -510,8 +778,14 @@ TestCase {
         press("Find");
         compare(last("findCategories").text, "chess");
         press("Just Chatting");
+        for (const [name, value] of [["Day", 3], ["Hour", 19], ["Minute", 5]]) {
+            const choice = find(main, item => item instanceof Choice && described(item) === name, [])[0] as Choice;
+            choice.currentIndex = choice.options.findIndex(option => option.value === value);
+            choice.activated(choice.currentIndex);
+        }
         press("Schedule");
-        verify(last("scheduleStream").time > "2026");
+        const now = new Date();
+        compare(new Date(last("scheduleStream").time), new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3, 19, 5));
         press("Send now");
         last("sendDetails");
     }
@@ -585,7 +859,9 @@ TestCase {
             })
         }));
         settle();
+        press("Quality");
         write("Horizontal bitrate", "4500");
+        press("Stream");
         const note = "Press Save to use it for this channel.";
         verify(!onScreen().includes(note));
         press("Use " + State.idle.accounts.find(account => account.platform === "youtube").account);
@@ -700,6 +976,66 @@ TestCase {
         compare(Backend.channels.map(stream => stream.layout), ["horizontal", "vertical"]);
     }
 
+    // One of several streams has trouble (ORI-11, UI-05).
+    function test_each_stream_shows_how_it_does(): void {
+        restart("idle", "");
+        const channel = State.idle.settings.destinations[0];
+        const stream = live.outputs[0];
+        const receive = (mode, outputs) => {
+            Backend.receive(JSON.stringify({
+                settings: Object.assign({}, State.idle.settings, {
+                    mode: mode,
+                    destinations: [["A", "horizontal"], ["B", "vertical"]].map(([name, layout], index) => Object.assign({}, channel, {
+                            id: index + 1,
+                            name: name,
+                            layout: layout,
+                            enabled: true,
+                            second_id: null
+                        }))
+                }),
+                outputs: outputs.map((output, index) => Object.assign({}, stream, {
+                        destination: index + 1,
+                        name: "AB"[index]
+                    }, output))
+            }));
+            settle();
+        };
+        const shows = text => verify(find(main, item => item.text === text, []).length > 0, text);
+        receive("horizontal", []);
+        compare(["horizontal", "vertical"].map(Backend.streamsOf), ["wanted", "off"]);
+        shows("Goes live");
+        shows("Not streamed");
+        receive("both", [
+            {},
+            {
+                state: "reconnecting"
+            }
+        ]);
+        compare(["horizontal", "vertical"].map(Backend.streamsOf), ["live", "problem"]);
+        shows("Live 0:00:05");
+        shows("B is reconnecting");
+        shows("A 6.0 Mbps");
+        shows("B reconnecting");
+        receive("both", [
+            {
+                state: "reconnecting"
+            },
+            {
+                state: "reconnecting"
+            }
+        ]);
+        shows("Reconnecting");
+        receive("both", [
+            {},
+            {
+                dropped: 3
+            }
+        ]);
+        shows("12.0 Mbps, 3.0% dropped");
+        press("Streams: A 6.0 Mbps, B 6.0 Mbps, 3.0% dropped");
+        verify(sheet() instanceof OutputsPage);
+    }
+
     function test_youtube_category(): void {
         restart("idle", "details");
         const choice = find(main, item => item instanceof Choice && described(item) === "YouTube category", [])[0] as Choice;
@@ -730,7 +1066,7 @@ TestCase {
     }
 
     function test_named_files(row: var): void {
-        restart("idle", "settings advanced");
+        restart("idle", "settings scenes");
         const files = find(main, item => item instanceof NamedFiles, [])[row.index];
         const use = text => {
             settle();
@@ -785,6 +1121,30 @@ TestCase {
         compare(last("endHardwareTest").apply, true);
         press("Back");
         press("Use these settings");
+        Backend.receive('{"items": [], "layout": "horizontal"}');
+        press("My camera");
+        last("editLayout");
+        const added = last("addSource");
+        compare(added.kind, "v4l2_input");
+        verify(added.inCorner);
+        Backend.receive(JSON.stringify({
+            items: [Object.assign({}, State.idle.items[0], {
+                    kind: "v4l2_input",
+                    source: 77
+                })],
+            places: [
+                {
+                    scene: State.idle.scene,
+                    sceneName: "",
+                    layout: "vertical",
+                    item: 70,
+                    source: 77,
+                    name: "Camera"
+                }
+            ]
+        }));
+        press("My camera");
+        compare(last("removeItem").item, 70);
         press("Microphone");
         press("Bring my scenes from OBS Studio");
         Backend.finishPick("/tmp/scenes.json");
@@ -794,9 +1154,11 @@ TestCase {
         press("Bring my channel and quality from OBS Studio");
         Backend.finishPick("/tmp/basic.ini");
         last("importProfile");
-        press("Add my channel");
+        press("Add Twitch");
         last("finishSetup");
         verify(sheet() instanceof SettingsPage);
+        const channels = (sheet() as SettingsPage).draft.destinations;
+        compare(channels[channels.length - 1].service, "twitch");
     }
 
     function test_long_test(): void {
@@ -848,6 +1210,7 @@ TestCase {
     }
 
     function test_new_group(): void {
+        restart("idle", "place");
         const choice = find(main, item => item instanceof Choice && described(item) === "Group", [])[0] as Choice;
         choice.activated(choice.options.length - 1);
         last("addGroup");
@@ -885,8 +1248,9 @@ TestCase {
 
     // The app can refuse a choice, for example another profile during a stream.
     function test_a_refused_choice_goes_back(): void {
+        restart("idle", "place");
         const all = find(main, item => item instanceof Choice, []);
-        const choice = all.find(item => described(item) === "Change between scenes") as Choice;
+        const choice = all.find(item => described(item) === "Transition between scenes") as Choice;
         const shown = choice.displayText;
         choice.currentIndex = 0;
         choice.activated(0);

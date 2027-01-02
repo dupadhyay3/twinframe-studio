@@ -31,7 +31,8 @@ Rectangle {
         if (!isLive) {
             return "Not live";
         }
-        if (Backend.streams.some(stream => stream.state === "reconnecting")) {
+        // One that has trouble is named below, while the others go on.
+        if (!Backend.streams.some(stream => stream.state === "running") && Backend.streams.some(stream => stream.state === "reconnecting")) {
             return "Reconnecting";
         }
         if (Backend.streams.every(stream => stream.state === "starting")) {
@@ -43,10 +44,15 @@ Rectangle {
         return "Live " + duration(Backend.streams);
     }
 
+    readonly property var troubled: Backend.streams.length > 1 ? Backend.streams.find(stream => stream.state === "reconnecting") ?? null : null
+    readonly property real lost: Math.max(0, ...Backend.streams.map(stream => Backend.lost(stream)))
+
     function streamDetails(): string {
+        if (troubled) {
+            return troubled.name + " is reconnecting";
+        }
         const kbps = Backend.streams.reduce((sum, stream) => sum + stream.kbps, 0);
-        const dropped = Backend.streams.reduce((sum, stream) => sum + stream.dropped, 0);
-        return (kbps / 1000).toFixed(1) + " Mbps, " + dropped + " dropped";
+        return (kbps / 1000).toFixed(1) + " Mbps, " + lost.toFixed(1) + "% dropped";
     }
 
     implicitHeight: Theme.size(56)
@@ -78,7 +84,7 @@ Rectangle {
             Caption {
                 visible: root.isLive && !root.isSmall
                 text: root.streamDetails()
-                quiet: true
+                color: root.lost >= 5 ? Theme.liveText : root.troubled || root.lost >= 1 ? Theme.warning : Theme.quiet
                 font.pixelSize: Theme.small
             }
         }
@@ -86,12 +92,12 @@ Rectangle {
         Caption {
             visible: root.isRecording
             Layout.leftMargin: 8
-            text: (root.isPaused && !root.isTiny ? "Paused " : root.isTight ? "" : "Recording ") + root.duration(Backend.recordings)
-            color: root.isPaused ? Theme.warning : Theme.live
+            text: (root.isPaused && !root.isTiny ? "Paused " : root.isTiny ? "" : root.isTight ? "REC " : "Recording ") + root.duration(Backend.recordings)
+            color: root.isPaused ? Theme.warning : Theme.liveText
         }
 
         IconButton {
-            visible: root.isRecording && !root.isTiny
+            visible: root.isRecording && root.width >= Theme.size(660)
             iconName: root.isPaused ? "resume" : "pause"
             help: root.isPaused ? "Resume recording" : "Pause recording"
             onClicked: Backend.run("pauseRecording", {
@@ -118,20 +124,6 @@ Rectangle {
         }
 
         TextButton {
-            objectName: "record"
-            text: root.isRecording ? (root.isTight ? "Stop" : "Stop recording") : "Record"
-            help: root.isRecording ? "Stop recording" : ""
-            enabled: !Backend.recordings.some(recording => recording.state === "stopping")
-            onClicked: Backend.run(root.isRecording ? "stopRecording" : "startRecording")
-        }
-
-        TextButton {
-            text: !root.isLive ? "Go Live" : root.isEnding ? "End now" : root.isTiny ? "End" : "End stream"
-            colour: root.isLive ? Theme.live : Theme.accent
-            onClicked: root.isLive ? root.confirmEndRequested() : Backend.run("goLive")
-        }
-
-        TextButton {
             visible: !Backend.compact && !root.isSmall && Backend.canSignIn
             iconName: "edit"
             text: root.isNarrow ? "" : "Title and schedule"
@@ -151,6 +143,24 @@ Rectangle {
             iconName: "settings"
             help: "Settings"
             onClicked: root.settingsRequested()
+        }
+
+        TextButton {
+            objectName: "record"
+            iconName: root.isRecording || root.isTiny ? "" : "record"
+            iconColour: Theme.liveText
+            text: root.isRecording ? (root.isSmall ? "Stop" : root.isTight ? "Stop REC" : "Stop recording") : "Record"
+            help: root.isRecording ? "Stop recording" : ""
+            enabled: Backend.setupDone && !Backend.recordings.some(recording => recording.state === "stopping")
+            onClicked: Backend.run(root.isRecording ? "stopRecording" : "startRecording")
+        }
+
+        TextButton {
+            text: !root.isLive ? "Go Live" : root.isEnding ? "End now" : root.isTiny ? "End" : "End stream"
+            colour: root.isLive ? Theme.live : Theme.accent
+            // Nothing to show yet during the first setup.
+            enabled: Backend.setupDone
+            onClicked: root.isLive ? root.confirmEndRequested() : Backend.run("goLive")
         }
     }
 }

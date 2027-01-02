@@ -91,6 +91,23 @@ impl Rect {
         }
     }
 
+    /// At the bottom right, for a small wide picture over the rest.
+    pub fn corner(layout: Layout) -> Self {
+        let full = Self::full(layout);
+        let width = match layout {
+            Layout::Horizontal => full.width / 4.0,
+            Layout::Vertical => full.width / 2.0,
+        };
+        let height = width * 9.0 / 16.0;
+        let margin = width / 12.0;
+        Self {
+            x: full.width - width - margin,
+            y: full.height - height - margin,
+            width,
+            height,
+        }
+    }
+
     fn is_valid(self) -> bool {
         [self.x, self.y, self.width, self.height]
             .iter()
@@ -631,6 +648,14 @@ impl Collection {
         if let Some(other) = other {
             self.scenes.swap(index, other);
         }
+        Ok(())
+    }
+
+    /// Moves a scene to a position in the list, or to its end.
+    pub fn place_scene(&mut self, id: SceneId, index: usize) -> Result<(), ModelError> {
+        let from = self.scenes.iter().position(|scene| scene.id == id);
+        let scene = self.scenes.remove(from.ok_or(ModelError::NoScene)?);
+        self.scenes.insert(index.min(self.scenes.len()), scene);
         Ok(())
     }
 
@@ -1353,6 +1378,40 @@ impl Collection {
         Ok(())
     }
 
+    /// Draws an item or a group directly in front of another one, or behind it.
+    /// An item of a group stays in it. The other one stands for its group if that
+    /// is another group.
+    pub fn place_beside(
+        &mut self,
+        scene: SceneId,
+        item: ItemId,
+        other: ItemId,
+        in_front: bool,
+    ) -> Result<(), ModelError> {
+        let (layout, own) = self.find_range(scene, item)?;
+        let (other_layout, mut other) = self.find_range(scene, other)?;
+        if other_layout != layout {
+            return Err(ModelError::NoItem);
+        }
+        let group = self.scene_mut(scene)?.group_mut(layout);
+        match group.items[own.start].bundle.filter(|id| *id != item) {
+            Some(bundle) => {
+                let all = group.range(bundle).ok_or(ModelError::NoItem)?;
+                if !all.contains(&other.start) {
+                    return Ok(());
+                }
+            }
+            None => other = group.range_at(other.start),
+        }
+        let to = if in_front { other.end } else { other.start };
+        if to <= own.start {
+            group.items[to..own.end].rotate_right(own.len());
+        } else if to >= own.end {
+            group.items[own.start..to].rotate_left(own.len());
+        }
+        Ok(())
+    }
+
     pub fn rename_source(&mut self, id: SourceId, name: &str) -> Result<(), ModelError> {
         let name = self.free_source_name(clean_name(name)?, Some(id));
         let old = std::mem::replace(&mut self.source_mut(id)?.name, name.clone());
@@ -1762,6 +1821,18 @@ mod tests {
     }
 
     #[test]
+    fn a_corner_is_wide_and_inside_the_picture() {
+        for layout in Layout::ALL {
+            let (full, corner) = (Rect::full(layout), Rect::corner(layout));
+            assert!(corner.is_valid());
+            assert!((corner.width / corner.height - 16.0 / 9.0).abs() < 0.001);
+            assert!(corner.x > full.width / 3.0 && corner.y > full.height / 2.0);
+            assert!(corner.x + corner.width < full.width);
+            assert!(corner.y + corner.height < full.height);
+        }
+    }
+
+    #[test]
     fn a_picture_covers_the_layout_or_is_whole() {
         let place = Place {
             rect: Rect {
@@ -2055,6 +2126,52 @@ mod tests {
             .collect();
         assert_eq!(order, [camera, logo]);
         assert_eq!(collection.current().vertical, before);
+    }
+
+    #[test]
+    fn items_and_scenes_go_to_a_place() {
+        let (mut collection, scene, a) = with_camera();
+        let mut add = |name| {
+            collection
+                .add_source(scene, Horizontal, name, "image_source", Map::new())
+                .unwrap()
+        };
+        let (b, c, d) = (add("B"), add("C"), add("D"));
+        let order = |collection: &Collection| -> Vec<_> {
+            let items = &collection.current().horizontal.items;
+            items.iter().map(|item| item.id).collect()
+        };
+        collection.place_beside(scene, a, c, true).unwrap();
+        assert_eq!(order(&collection), [b, c, a, d]);
+        collection.place_beside(scene, d, b, false).unwrap();
+        assert_eq!(order(&collection), [d, b, c, a]);
+        collection.place_beside(scene, d, d, true).unwrap();
+        assert_eq!(order(&collection), [d, b, c, a]);
+
+        let bundle = collection.make_bundle(scene, b, "Group").unwrap();
+        collection.join_bundle(scene, c, bundle).unwrap();
+        // An item of the group stands for all of it.
+        collection.place_beside(scene, a, b, false).unwrap();
+        assert_eq!(order(&collection), [d, a, b, c]);
+        collection.place_beside(scene, bundle, d, false).unwrap();
+        assert_eq!(order(&collection), [b, c, d, a]);
+        collection.place_beside(scene, b, c, true).unwrap();
+        assert_eq!(order(&collection), [c, b, d, a]);
+        collection.place_beside(scene, b, a, true).unwrap();
+        assert_eq!(order(&collection), [c, b, d, a], "stays in its group");
+        collection.place_beside(scene, bundle, c, true).unwrap();
+        assert_eq!(order(&collection), [c, b, d, a]);
+
+        let second = collection.add_scene("Second").unwrap();
+        let third = collection.add_scene("Third").unwrap();
+        let scenes = |collection: &Collection| -> Vec<_> {
+            collection.scenes().iter().map(|scene| scene.id).collect()
+        };
+        collection.place_scene(scene, 2).unwrap();
+        assert_eq!(scenes(&collection), [second, third, scene]);
+        collection.place_scene(third, 0).unwrap();
+        collection.place_scene(third, 99).unwrap();
+        assert_eq!(scenes(&collection), [second, scene, third]);
     }
 
     #[test]

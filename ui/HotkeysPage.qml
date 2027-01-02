@@ -11,6 +11,13 @@ Sheet {
     // The row that waits for a key, or -1.
     property int waiting: -1
 
+    // What else has the keys of a row. Both would happen.
+    function others(index: int): string {
+        const all = Backend.hotkeys;
+        const keys = all[index]?.keys;
+        return keys ? all.filter((row, i) => i !== index && row.keys === keys).map(row => "\u201c" + (row.group === "Stream and recording" ? "" : row.group + ": ") + row.label + "\u201d").join(", ") : "";
+    }
+
     function set(index: int, press: var): void {
         Backend.run("setHotkey", {
             action: Backend.hotkeys[index].action,
@@ -128,6 +135,17 @@ Sheet {
                         help: "Remove this shortcut"
                         onClicked: root.set(row.index, null)
                     }
+                }
+
+                Caption {
+                    readonly property string others: root.others(row.index)
+
+                    visible: others !== ""
+                    Layout.fillWidth: true
+                    text: "Also used for " + others + ". The keys do both."
+                    color: Theme.warning
+                    font.pixelSize: Theme.small
+                    wrapMode: Text.WordWrap
                 }
             }
         }

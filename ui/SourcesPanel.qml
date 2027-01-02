@@ -87,6 +87,9 @@ Section {
             clip: true
             model: root.rows.length
             boundsBehavior: Flickable.StopAtBounds
+            // Rows are dragged. The wheel scrolls.
+            acceptedButtons: Qt.NoButton
+            cacheBuffer: 4000
             ScrollBar.vertical: ScrollBar {}
 
             delegate: ListRow {
@@ -114,6 +117,19 @@ Section {
                     item: item.id
                 })
                 onDoubleClicked: name.edit()
+                canMove: !name.editing
+                // The first row is in front of all others.
+                onDropped: before => {
+                    const isUp = before <= index;
+                    const other = root.rows[isUp ? before : before - 1];
+                    if (before >= 0 && other && other.id !== item.id) {
+                        Backend.run("placeBeside", {
+                            item: item.id,
+                            other: other.id,
+                            inFront: isUp
+                        });
+                    }
+                }
                 onMenuRequested: {
                     clicked();
                     Backend.openMenu(Menus.item(() => name.edit()));
@@ -182,7 +198,7 @@ Section {
                         visible: row.item.linked
                         iconName: "linked"
                         help: "Shared with the other layout. Click to make this a separate copy."
-                        colour: Theme.accent
+                        colour: Theme.accentText
                         onClicked: Backend.run("unlink", {
                             item: row.item.id
                         })

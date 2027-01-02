@@ -36,7 +36,7 @@ pub struct Outline {
 /// What [`draw`] needs, shared with the graphics thread.
 #[derive(Debug)]
 struct Drawing {
-    canvas: Canvas,
+    canvas: Mutex<Canvas>,
     /// Drawn instead of the picture of the canvas.
     scene: Mutex<Option<Shown>>,
     outline: Mutex<Option<Outline>>,
@@ -97,7 +97,7 @@ impl Display {
         let display = Self {
             raw,
             drawing: Box::new(Drawing {
-                canvas: canvas.clone(),
+                canvas: Mutex::new(canvas.clone()),
                 scene: Mutex::new(None),
                 outline: Mutex::new(None),
                 zoom: Mutex::new(Zoom::default()),
@@ -109,6 +109,16 @@ impl Display {
             obs_sys::obs_display_add_draw_callback(raw.as_ptr(), Some(draw), display.drawing());
         }
         Some(display)
+    }
+
+    /// Draws another canvas, and no longer the scene of the old one.
+    pub fn set_canvas(&self, canvas: &Canvas) {
+        if lock(&self.drawing.canvas).as_ptr() == canvas.as_ptr() {
+            return;
+        }
+        self.set_scene(None);
+        let old = std::mem::replace(&mut *lock(&self.drawing.canvas), canvas.clone());
+        drop(old);
     }
 
     /// Draws a scene that is not on air, or the picture of the canvas again. The
@@ -186,7 +196,9 @@ fn gs_window(window: NativeWindow) -> obs_sys::gs_window {
 extern "C" fn draw(drawing: *mut c_void, width: u32, height: u32) {
     // SAFETY: the display keeps the drawing until this callback is removed.
     let drawing = unsafe { &*drawing.cast::<Drawing>() };
-    let canvas = drawing.canvas.as_ptr();
+    // Until the end, so that nobody releases it meanwhile.
+    let canvas = lock(&drawing.canvas);
+    let canvas = canvas.as_ptr();
     let mut info = empty_info();
     // SAFETY: the display holds a reference to the canvas; `info` is writable.
     if !unsafe { obs_sys::obs_canvas_get_video_info(canvas, &mut info) } {

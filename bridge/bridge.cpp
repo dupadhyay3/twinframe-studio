@@ -43,7 +43,7 @@ constexpr Shade shades[] = {
 	{QPalette::Text, 0xf2f2f5, 0x1b1b21},        {QPalette::PlaceholderText, 0x9a9aa8, 0x5c5c69},
 	{QPalette::Button, 0x2a2a33, 0xe4e4ea},      {QPalette::ButtonText, 0xf2f2f5, 0x1b1b21},
 	{QPalette::ToolTipBase, 0x2a2a33, 0xffffff}, {QPalette::ToolTipText, 0xf2f2f5, 0x1b1b21},
-	{QPalette::Highlight, 0x6c63ff, 0x5b51f0},   {QPalette::HighlightedText, 0xffffff, 0xffffff},
+	{QPalette::Highlight, 0x675efa, 0x5b51f0},   {QPalette::HighlightedText, 0xffffff, 0xffffff},
 	{QPalette::Link, 0x9d97ff, 0x5b51f0},
 };
 

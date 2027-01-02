@@ -11,7 +11,10 @@ Rectangle {
     readonly property QtObject backend: Backend
     // The page over the main screen, or null.
     property Component page: null
-    property var question: ({})
+    // What the app asks, or null.
+    property var question: null
+    // The channel that the first setup starts in Settings, or null.
+    property var wantedService: null
     // The sizes of the panels when a drag started.
     property var before: []
     readonly property bool showInspector: Backend.selected !== null || Backend.form !== null
@@ -28,7 +31,26 @@ Rectangle {
             action: action,
             then: then
         };
-        page = confirmPage;
+    }
+
+    // Opens a page. An open one can hold something that is not saved.
+    function go(next: Component): void {
+        if (pages.item instanceof Sheet) {
+            (pages.item as Sheet).leave(() => page = next);
+        } else {
+            page = next;
+        }
+    }
+
+    function answer(confirmed: bool): void {
+        const then = question.then;
+        question = null;
+        if (page) {
+            (pages.item as FocusScope).forceActiveFocus();
+        }
+        if (confirmed) {
+            then();
+        }
     }
 
     function open(name: string): void {
@@ -96,9 +118,9 @@ Rectangle {
 
         TopBar {
             Layout.fillWidth: true
-            onSettingsRequested: root.page = settingsPage
-            onOutputsRequested: root.page = outputsPage
-            onDetailsRequested: root.page = detailsPage
+            onSettingsRequested: root.go(settingsPage)
+            onOutputsRequested: root.go(outputsPage)
+            onDetailsRequested: root.go(detailsPage)
             onConfirmEndRequested: root.confirmEnd()
         }
 
@@ -109,7 +131,7 @@ Rectangle {
             Panels {
                 anchors.fill: parent
                 anchors.margins: Theme.gap
-                enabled: root.page === null
+                enabled: root.page === null && root.question === null
                 onResizingChanged: root.keepSizes(resizing)
 
                 Panels {
@@ -169,12 +191,31 @@ Rectangle {
             }
 
             Loader {
+                id: pages
+
                 anchors.fill: parent
+                enabled: root.question === null
                 focus: active
                 active: root.page !== null
                 sourceComponent: root.page
                 onLoaded: (item as FocusScope).forceActiveFocus()
             }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            active: root.question !== null
+            visible: active
+            focus: active
+            sourceComponent: Question {
+                focus: true
+                title: root.question?.title ?? ""
+                text: root.question?.text ?? ""
+                action: root.question?.action ?? ""
+                onConfirmed: root.answer(true)
+                onClosed: root.answer(false)
+            }
+            onLoaded: (item as FocusScope).forceActiveFocus()
         }
 
         // Below the rest, so that nothing moves away from under the mouse. The
@@ -244,6 +285,7 @@ Rectangle {
             Layout.fillWidth: true
             canOpen: root.page === null
             onOpened: root.page = performancePage
+            onStreamsRequested: root.go(outputsPage)
         }
     }
 
@@ -294,7 +336,10 @@ Rectangle {
 
         PalettePage {
             onClosed: root.page = null
-            onConfirmEndRequested: root.confirmEnd()
+            onConfirmEndRequested: {
+                root.page = null;
+                root.confirmEnd();
+            }
             onPageRequested: name => root.open(name)
         }
     }
@@ -320,6 +365,8 @@ Rectangle {
         id: settingsPage
 
         SettingsPage {
+            wantedService: root.wantedService
+            Component.onDestruction: root.wantedService = null
             onClosed: root.page = null
             onSetupRequested: root.page = setupPage
             onLogRequested: root.page = logPage
@@ -390,19 +437,10 @@ Rectangle {
 
         SetupPage {
             onClosed: root.page = null
-            onSettingsRequested: root.page = settingsPage
-        }
-    }
-
-    Component {
-        id: confirmPage
-
-        ConfirmPage {
-            title: root.question.title
-            question: root.question.text
-            action: root.question.action
-            onClosed: root.page = null
-            onConfirmed: root.question.then()
+            onSettingsRequested: service => {
+                root.wantedService = service;
+                root.page = settingsPage;
+            }
         }
     }
 }

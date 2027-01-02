@@ -10,7 +10,11 @@ Item {
     property string show: "both"
     readonly property bool isWide: width >= Theme.size(520)
     readonly property bool isTight: width < Theme.size(620)
-    readonly property bool sideBySide: isWide && show === "both"
+    // Studio Mode with what is edited beside what is on air (VID-04). A narrow
+    // window shows only what is edited.
+    readonly property bool isStudio: Backend.studio?.view === "beside"
+    readonly property bool sideBySide: isWide && (show === "both" || isStudio)
+    readonly property real half: (width - 12) / 2
     readonly property real slotTop: tabs.height + 4 + (sceneChoice.visible ? sceneChoice.height + 6 : 0) + (studio.visible ? studio.height + 6 : 0)
     // Shares the width so that both previews get the same height.
     readonly property real horizontalShare: (16 / 9) / (16 / 9 + 9 / 16)
@@ -38,7 +42,7 @@ Item {
             Layout.fillWidth: true
             Layout.minimumWidth: implicitWidth
             Layout.maximumWidth: Theme.size(300)
-            options: (root.isWide ? [
+            options: (root.isWide && !root.isStudio ? [
                     {
                         label: "Both",
                         value: "both"
@@ -53,9 +57,11 @@ Item {
                     value: "vertical"
                 }
             ])
-            value: root.sideBySide ? "both" : Backend.layout
+            value: root.sideBySide && !root.isStudio ? "both" : Backend.layout
             onChosen: value => {
-                root.show = value;
+                if (!root.isStudio) {
+                    root.show = value;
+                }
                 if (value !== "both") {
                     Backend.run("editLayout", {
                         layout: value
@@ -110,25 +116,19 @@ Item {
         spacing: 8
 
         Segments {
-            options: [
-                {
-                    label: "Edited scene",
-                    value: false
-                },
-                {
-                    label: "On air",
-                    value: true
-                }
-            ]
-            value: Backend.studio?.viewed ?? false
-            onChosen: value => Backend.run("viewOnAir", {
-                    on: value
+            options: [[root.isWide ? "Side by side" : "Edited", "beside"], ...(root.isWide ? [["Edited", "edited"]] : []), ["On air", "onAir"]].map(([label, value]) => ({
+                        label: label,
+                        value: value
+                    }))
+            value: root.isWide || Backend.studio?.view !== "edited" ? Backend.studio?.view : "beside"
+            onChosen: value => Backend.run("viewStudio", {
+                    view: value
                 })
         }
 
         Caption {
             Layout.fillWidth: true
-            text: "Viewers see " + (Backend.studio?.name ?? "") + (Backend.studio?.changed ? "" : ", as it is here")
+            text: Backend.studio?.changed ? "Viewers still see " + Backend.studio.name : "Viewers see the same"
             quiet: true
             elide: Text.ElideRight
         }
@@ -146,9 +146,10 @@ Item {
         layoutIndex: 0
         covered: root.covered
         visible: root.sideBySide || Backend.layout === "horizontal"
-        x: 0
+        // What is edited is on the left.
+        x: root.isStudio && root.sideBySide && !isEdited ? root.width - width : 0
         y: root.slotTop
-        width: root.sideBySide ? Math.max(root.width * root.horizontalShare, root.width - height * 9 / 16 - 12) : root.width
+        width: root.isStudio && root.sideBySide ? root.half : root.sideBySide ? Math.max(root.width * root.horizontalShare, root.width - height * 9 / 16 - 12) - 10 : root.width
         height: root.height - y
     }
 
@@ -158,9 +159,9 @@ Item {
         layoutIndex: 1
         covered: root.covered
         visible: root.sideBySide || Backend.layout === "vertical"
-        x: root.width - width
+        x: root.isStudio && isEdited ? 0 : root.width - width
         y: root.slotTop
-        width: root.sideBySide ? Math.min(root.width * (1 - root.horizontalShare), height * 9 / 16 + 12) : root.width
+        width: root.isStudio && root.sideBySide ? root.half : root.sideBySide ? Math.min(root.width * (1 - root.horizontalShare), height * 9 / 16 + 12) : root.width
         height: root.height - y
     }
 }

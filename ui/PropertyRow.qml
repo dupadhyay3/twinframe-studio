@@ -157,7 +157,7 @@ Loader {
                 background: Rectangle {
                     radius: Theme.radius
                     color: Theme.window
-                    border.color: area.activeFocus ? Theme.accent : Theme.line
+                    border.color: area.activeFocus ? Theme.accent : Theme.edge
                 }
             }
         }
@@ -240,7 +240,7 @@ Loader {
                     radius: Theme.radius
                     color: root.toColour(root.value)
                     border.width: swatch.visualFocus ? 2 : 1
-                    border.color: swatch.visualFocus ? Theme.text : Theme.line
+                    border.color: swatch.visualFocus ? Theme.text : Theme.edge
                 }
             }
         }

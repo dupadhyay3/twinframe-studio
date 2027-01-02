@@ -13,10 +13,14 @@ RowLayout {
     property bool renames: false
     property bool deletes: false
 
+    // Waits for the page, which may have something that is not saved.
+    property bool waits: false
+
+    signal changeRequested(var then)
     // Another one is open now.
     signal opened
 
-    function run(verb: string, name: string): void {
+    function send(verb: string, name: string): void {
         const before = current;
         Backend.run(verb + kind, {
             name: name
@@ -24,6 +28,14 @@ RowLayout {
         // A new name changes nothing in it, and the app can refuse.
         if (verb !== "rename" && current !== before) {
             opened();
+        }
+    }
+
+    function run(verb: string, name: string): void {
+        if (waits && verb !== "rename") {
+            changeRequested(() => send(verb, name));
+        } else {
+            send(verb, name);
         }
     }
 

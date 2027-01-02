@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use twinframe_core::{
     Crop, FilterId, Flip, ItemId, Layout, Look, Move, Panels, Platform, Rect, SceneId, Settings,
@@ -8,6 +8,18 @@ use twinframe_core::{
 };
 
 use crate::hotkeys::Action;
+
+/// What the previews show in Studio Mode (VID-04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StudioView {
+    /// One layout of the edited scene, and beside it the same one on air.
+    Beside,
+    /// Both layouts of the edited scene.
+    Edited,
+    /// Both layouts as viewers see them.
+    OnAir,
+}
 
 /// What the interface can ask for. `ui/Backend.qml` sends these as JSON.
 #[derive(Debug, Deserialize)]
@@ -35,9 +47,9 @@ pub enum Command {
     },
     /// Shows viewers the edited scene.
     PutOnAir,
-    /// Lets the previews show what is on air.
-    ViewOnAir {
-        on: bool,
+    /// What the previews show in Studio Mode.
+    ViewStudio {
+        view: StudioView,
     },
     AddScene {
         name: String,
@@ -58,6 +70,11 @@ pub enum Command {
         scene: SceneId,
         up: bool,
     },
+    /// Moves a scene to a position in the list.
+    PlaceScene {
+        scene: SceneId,
+        index: usize,
+    },
 
     EditLayout {
         layout: Layout,
@@ -75,6 +92,9 @@ pub enum Command {
         label: String,
         /// Whether it also goes into the other layout.
         link: bool,
+        /// Small in a corner, such as a camera over a game.
+        #[serde(default)]
+        in_corner: bool,
     },
     /// Shows another scene in this layout (SRC-06).
     ShowScene {
@@ -126,6 +146,12 @@ pub enum Command {
     Reorder {
         item: ItemId,
         to: Move,
+    },
+    /// Moves an item directly in front of another one, or behind it.
+    PlaceBeside {
+        item: ItemId,
+        other: ItemId,
+        in_front: bool,
     },
     SetRect {
         item: ItemId,

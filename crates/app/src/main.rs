@@ -129,7 +129,7 @@ fn start(
         saved.problem.get_or_insert_with(|| {
             format!(
                 "TwinFrame Studio did not close properly last time. If this happens again, turn \
-                 on safe mode in Settings, Plugins. The reason can be in {}.",
+                 on safe mode in Settings, App, Plugins. The reason can be in {}.",
                 log.display()
             )
         });
@@ -184,7 +184,8 @@ fn start(
         unsafe { Display::new(canvas, window.preview(layout), width, height) }
             .ok_or("a preview could not start")
     };
-    app.displays = Some([display(Layout::Horizontal)?, display(Layout::Vertical)?]);
+    let displays = [display(Layout::Horizontal)?, display(Layout::Vertical)?];
+    app.show_in(displays);
 
     if args.record {
         app.record_both()?;

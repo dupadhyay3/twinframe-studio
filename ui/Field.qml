@@ -14,6 +14,6 @@ TextField {
         radius: Theme.radius
         color: Theme.window
         border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? Theme.accent : Theme.line
+        border.color: root.activeFocus ? Theme.accent : Theme.edge
     }
 }

@@ -8,6 +8,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- The first setup adds your screen, game and camera with a live preview, puts the camera in a corner, shows which step you are at, and starts your channel with one click on its service (UI-02, UX-01).
+- Each preview says whether it goes live, is live, or is not streamed (UI-05, ORI-01).
+- While you are live, the bar at the bottom shows each stream with its speed and lost frames. Click it to start or stop one (UI-05, ORI-11).
 - A YouTube channel can stream both layouts at once: choose "Both" in its row in Settings. Both streams get the title, thumbnail and category, each can have its own scheduled stream, and a problem with one does not stop the other (ORI-10, ORI-11, ACC-01).
 - A Restream channel can stream both layouts at once, with your account or one stream key: choose "Both" in its row in Settings. Set on the website of Restream which of your channels gets which layout (ORI-10, ORI-11).
 - Choose the YouTube category of a stream, such as Gaming, from the list of YouTube. Apps cannot set the game there, so a button opens the picked stream in YouTube Studio for that (ACC-06).
@@ -16,15 +19,35 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- Each improvement comes out as its own version, with the installers for Windows, macOS and Ubuntu and the list of changes on its page (PLT-07).
 - The app and its installers name spyD3R and Sohal007 as the publisher, also in the list of installed apps on Windows. Windows still warns, because this is not a signature (PLT-05).
 - The guide says why Windows and browsers warn about the installer, and what to choose (PLT-05).
 - The page of each release on GitHub lists what changed in that version, and has the installers for Windows, macOS and Ubuntu to download (PLT-07).
+- Settings has sections at the side: Stream, Quality, Recording, Scenes and profile, Look, and App. The search still looks through all of them (UI-04, UI-07).
+- Studio Mode shows the edited scene beside the one on air, for the layout that you choose. "Edited" and "On air" still show both layouts (VID-04, EDT-09).
+- Drag scenes and sources to put them in another order (EDT-11, SRC-01).
+- "Add a source" shows an icon and a short explanation for each kind. When you stream both layouts, it adds the source to both unless you untick it (SRC-02, ORI-04, UI-04).
+- Questions such as "End the stream?" are a bar below the previews, so you still see your stream, and an open page keeps what you typed (UI-05, UI-06).
+- Keyboard shortcuts warns when two actions have the same keys (UX-02).
+- Title and schedule starts with the title. The scheduled streams are below it, and you choose the day and time of a new one from lists (ACC-05, ACC-06).
+- A selected source shows its own settings and filters first. Its place, size, crop and group are under "Place" beside them (UI-04, SRC-04).
+- Clearer words and units: "Rotate", "Crop" and "transition", with ms and ° in their fields, and "Late frames" and "Skipped frames" in the bar at the bottom (UI-07).
+- Go Live and Record stand together at the right end, and Record has a red circle. Lost frames are a percentage that turns yellow or red, and the app names the stream that is reconnecting while the others go on (UI-05, UI-11).
+- The name of a preview is right above its picture, and the previews no longer touch each other (UI-06).
+- Go Live and Record wait until the first setup is done or skipped (UI-02).
 - The title form says "Thumbnail" instead of "Picture" (ACC-06).
 - Development: a leftover file of a test is gone.
+- Development: `docs/progress.md` says which findings of the interface review are done and which are left.
+- Development: GitHub Actions builds only when code lands on `main` or when someone starts it, and keeps only the newest packages.
 - Development: the build can sign the Windows files as soon as there is a certificate (PLT-05).
 
 ### Fixed
 
+- The search (Ctrl+K) always takes what you type. After a click in the preview, the text got lost and Enter could start a recording (UX-06).
+- Settings asks before it drops changes or a stream key that you typed, whichever way you leave it (UI-04).
+- The sound levels stay visible in small windows and with large text. They could vanish (AUD-01, UI-07, UI-15).
+- Empty checkboxes, fields and choices have a border that you can see, small red and purple text is easier to read, and buttons in the light theme no longer turn white under the mouse (UI-07, UI-09).
+- The app no longer crashes now and then when you close it while a stream is still trying to connect (OUT-06).
 - The app notices when a stream is ended on YouTube or Restream while you are signed in, stops sending it and shows "Not live" with the reason. Before, "End stream" stayed. For Twitch and Kick it warns you when they show you as offline (OUT-06, ACC-01).
 - When the connection is lost, the app says so, tries to connect again for 5 minutes and then ends the stream. Before, it could try for more than an hour (OUT-06).
 - Go Live works after you sign in, also when Settings was closed without Save. Before, the channel still asked for a stream key (ACC-01).

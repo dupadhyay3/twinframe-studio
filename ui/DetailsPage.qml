@@ -19,7 +19,45 @@ Sheet {
                 value: code
             }))
 
+    // When a new scheduled stream starts. First tomorrow at this hour.
+    property var start: ({
+            day: 1,
+            hour: new Date().getHours(),
+            minute: 0
+        })
+    readonly property date startsAt: dayFromNow(start.day, start.hour, start.minute)
+    readonly property var days: Array.from({
+        length: 90
+    }, (_, day) => ({
+                label: (day === 0 ? "Today, " : day === 1 ? "Tomorrow, " : "") + dayFromNow(day, 12, 0).toLocaleDateString(Qt.locale(), "ddd d MMM"),
+                value: day
+            }))
+    readonly property var hours: Array.from({
+        length: 24
+    }, (_, hour) => ({
+                label: new Date(2000, 0, 1, hour).toLocaleTimeString(Qt.locale(), is12Hours ? "h AP" : "HH"),
+                value: hour
+            }))
+    readonly property var minutes: Array.from({
+        length: 12
+    }, (_, index) => ({
+                label: String(index * 5).padStart(2, "0"),
+                value: index * 5
+            }))
+    readonly property bool is12Hours: Qt.locale().timeFormat(Locale.ShortFormat).toLowerCase().includes("a")
+    // What Go Live starts, for each channel that has a scheduled stream.
+    readonly property var chosen: Backend.channels.filter(channel => Backend.picked[channel.id]).map(channel => channel.name + ": " + (Backend.picked[channel.id].title || "Without a title"))
+
     signal settingsRequested
+
+    function dayFromNow(day: int, hour: int, minute: int): date {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, hour, minute);
+    }
+
+    function changeStart(values: var): void {
+        start = Object.assign({}, start, values);
+    }
 
     function copy(): var {
         return JSON.parse(JSON.stringify(Backend.details));
@@ -250,164 +288,11 @@ Sheet {
                 }
             }
 
-            Repeater {
-                model: ["youtube", "restream", "twitch"].filter(platform => root.has(platform))
-
-                ColumnLayout {
-                    id: schedule
-
-                    required property string modelData
-                    readonly property var account: Backend.accounts.find(account => account.platform === modelData)
-                    readonly property var state: Backend.schedules[modelData]
-                    readonly property var entries: state?.entries ?? []
-                    // Restream takes both layouts for one entry, YouTube has one for each.
-                    readonly property var channels: (modelData === "restream" ? Backend.settings.destinations : Backend.channels).filter(destination => destination.service === modelData)
-                    // Without one that uses the account, picking changes one that
-                    // has a stream key, or adds a channel.
-                    readonly property var destinations: channels.some(channel => channel.account) ? channels.filter(channel => channel.account) : channels
-
-                    function use(entry: var, picked: var): void {
-                        if (picked) {
-                            Backend.run("unpickUpcoming", {
-                                destination: picked.id
-                            });
-                        } else if (destinations.length < 2 || modelData === "twitch") {
-                            root.pick(modelData, entry.id, modelData === "twitch" ? null : destinations[0]?.id ?? null);
-                        } else {
-                            Backend.openMenu(destinations.map(destination => ({
-                                        text: destination.name + " (" + destination.layout + ")",
-                                        run: () => root.pick(modelData, entry.id, destination.id)
-                                    })));
-                        }
-                    }
-
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    RowLayout {
-                        spacing: 8
-
-                        ServiceIcon {
-                            service: schedule.modelData
-                        }
-
-                        Heading {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 0
-                            text: "Scheduled on " + schedule.account.label
-                        }
-
-                        TextButton {
-                            text: schedule.state?.isLoading ? "Looking" : "Refresh"
-                            enabled: !schedule.state?.isLoading
-                            Accessible.name: "Refresh the streams on " + schedule.account.label
-                            onClicked: Backend.run("loadUpcoming", {
-                                platform: schedule.modelData
-                            })
-                        }
-                    }
-
-                    Caption {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        visible: text !== ""
-                        quiet: !schedule.state?.problem
-                        color: schedule.state?.problem ? Theme.warning : Theme.quiet
-                        text: {
-                            if (schedule.state?.problem) {
-                                return schedule.state.problem;
-                            }
-                            if (schedule.state?.entries && schedule.entries.length === 0) {
-                                return "Nothing is scheduled on " + schedule.account.label + ".";
-                            }
-                            if (schedule.entries.length === 0) {
-                                return "";
-                            }
-                            if (schedule.modelData === "twitch") {
-                                return "Picking one fills in its title and category below.";
-                            }
-                            const change = schedule.channels.length > 0 && schedule.channels.every(channel => !channel.account) ? " Your channel then uses your account instead of its stream key." : "";
-                            const isBoth = schedule.modelData === "youtube" && schedule.channels.length > 1 && Backend.settings.destinations.some(channel => channel.second_id && channel.service === schedule.modelData);
-                            const both = isBoth ? " Each layout can have its own. One without gets a new stream with the form below." : "";
-                            return "Pick the one that Go Live starts." + change + both;
-                        }
-                    }
-
-                    Repeater {
-                        model: schedule.entries
-
-                        Rectangle {
-                            id: row
-
-                            required property var modelData
-                            readonly property var picked: schedule.destinations.find(destination => Backend.picked[destination.id]?.id === modelData.id)
-
-                            Layout.fillWidth: true
-                            implicitHeight: Theme.size(66)
-                            radius: Theme.radius
-                            color: Theme.panel
-                            border.width: picked ? 2 : 0
-                            border.color: Theme.accent
-
-                            MouseArea {
-                                anchors.fill: parent
-                                // Only the button takes it back, so that a double
-                                // click does not.
-                                enabled: !row.picked
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: schedule.use(row.modelData, null)
-                            }
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 12
-
-                                Rectangle {
-                                    Layout.preferredWidth: Theme.size(88)
-                                    Layout.fillHeight: true
-                                    visible: schedule.modelData !== "twitch"
-                                    color: Theme.control
-
-                                    Image {
-                                        anchors.fill: parent
-                                        source: row.modelData.picture ?? ""
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    Caption {
-                                        Layout.fillWidth: true
-                                        text: row.modelData.title || "Without a title"
-                                        font.weight: Font.Medium
-                                    }
-
-                                    Caption {
-                                        Layout.fillWidth: true
-                                        quiet: true
-                                        text: root.time(row.modelData.time) + (row.modelData.category ? ", " + row.modelData.category.name : "") + (row.picked ? ". Go Live starts it on " + row.picked.name + " (" + (schedule.modelData === "restream" && row.picked.second_id ? "both layouts" : row.picked.layout) + ")." : "")
-                                    }
-                                }
-
-                                TextButton {
-                                    text: row.picked ? "Do not use" : schedule.modelData === "twitch" ? "Use its title" : "Pick"
-                                    Accessible.name: text + ": " + row.modelData.title
-                                    onClicked: schedule.use(row.modelData, row.picked)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Heading {
-                visible: root.signedIn.length > 0
-                text: "About the stream"
+            Caption {
+                Layout.fillWidth: true
+                visible: root.chosen.length > 0
+                text: "Go Live starts your scheduled stream on " + root.chosen.join(", ")
+                wrapMode: Text.WordWrap
             }
 
             Part {
@@ -480,7 +365,7 @@ Sheet {
                         radius: Theme.radius
                         color: Theme.window
                         border.width: parent.activeFocus ? 2 : 1
-                        border.color: parent.activeFocus ? Theme.accent : Theme.line
+                        border.color: parent.activeFocus ? Theme.accent : Theme.edge
                     }
                 }
             }
@@ -716,43 +601,6 @@ Sheet {
                 }
             }
 
-            Heading {
-                visible: root.has("youtube")
-                text: "Schedule this stream"
-            }
-
-            RowLayout {
-                visible: root.has("youtube")
-                spacing: 8
-
-                Caption {
-                    text: "Start on YouTube at"
-                }
-
-                Field {
-                    id: startTime
-
-                    readonly property var when: Date.fromLocaleString(Qt.locale("en_GB"), text.trim(), "yyyy-MM-dd HH:mm")
-                    readonly property bool isGood: !isNaN(when.getTime()) && when > new Date()
-
-                    Layout.preferredWidth: Theme.size(170)
-                    text: Qt.formatDateTime(new Date(Date.now() + 86400000), "yyyy-MM-dd HH:00")
-                    Accessible.name: "Start, as year-month-day hour:minute"
-                }
-
-                TextButton {
-                    text: Backend.isScheduling ? "Scheduling" : "Schedule"
-                    enabled: !Backend.isScheduling && startTime.isGood && root.draft.title.trim() !== ""
-                    help: "Needs a title and a time in the future"
-                    onClicked: {
-                        root.save();
-                        Backend.run("scheduleStream", {
-                            time: startTime.when.toISOString()
-                        });
-                    }
-                }
-            }
-
             Repeater {
                 model: root.websites
 
@@ -776,6 +624,219 @@ Sheet {
                     TextButton {
                         text: "Open the website"
                         onClicked: Qt.openUrlExternally(website.isFacebook ? "https://www.facebook.com/live/producer" : "https://www.instagram.com/")
+                    }
+                }
+            }
+
+            Heading {
+                visible: root.has("youtube")
+                text: "Schedule this stream"
+            }
+
+            Flow {
+                visible: root.has("youtube")
+                Layout.fillWidth: true
+                spacing: 8
+
+                Caption {
+                    height: Theme.controlHeight
+                    text: "Start on YouTube at"
+                }
+
+                Choice {
+                    width: Theme.size(190)
+                    options: root.days
+                    value: root.start.day
+                    Accessible.name: "Day"
+                    onChosen: value => root.changeStart({
+                            day: value
+                        })
+                }
+
+                Choice {
+                    width: Theme.size(95)
+                    options: root.hours
+                    value: root.start.hour
+                    Accessible.name: "Hour"
+                    onChosen: value => root.changeStart({
+                            hour: value
+                        })
+                }
+
+                Choice {
+                    width: Theme.size(75)
+                    options: root.minutes
+                    value: root.start.minute
+                    Accessible.name: "Minute"
+                    onChosen: value => root.changeStart({
+                            minute: value
+                        })
+                }
+
+                TextButton {
+                    text: Backend.isScheduling ? "Scheduling" : "Schedule"
+                    enabled: !Backend.isScheduling && root.startsAt > new Date() && root.draft.title.trim() !== ""
+                    help: "Needs a title and a time in the future"
+                    onClicked: {
+                        root.save();
+                        Backend.run("scheduleStream", {
+                            time: root.startsAt.toISOString()
+                        });
+                    }
+                }
+            }
+
+            Repeater {
+                model: ["youtube", "restream", "twitch"].filter(platform => root.has(platform))
+
+                ColumnLayout {
+                    id: schedule
+
+                    required property string modelData
+                    readonly property var account: Backend.accounts.find(account => account.platform === modelData)
+                    readonly property var state: Backend.schedules[modelData]
+                    readonly property var entries: state?.entries ?? []
+                    // Restream takes both layouts for one entry, YouTube has one for each.
+                    readonly property var channels: (modelData === "restream" ? Backend.settings.destinations : Backend.channels).filter(destination => destination.service === modelData)
+                    // Without one that uses the account, picking changes one that
+                    // has a stream key, or adds a channel.
+                    readonly property var destinations: channels.some(channel => channel.account) ? channels.filter(channel => channel.account) : channels
+
+                    function use(entry: var, picked: var): void {
+                        if (picked) {
+                            Backend.run("unpickUpcoming", {
+                                destination: picked.id
+                            });
+                        } else if (destinations.length < 2 || modelData === "twitch") {
+                            root.pick(modelData, entry.id, modelData === "twitch" ? null : destinations[0]?.id ?? null);
+                        } else {
+                            Backend.openMenu(destinations.map(destination => ({
+                                        text: destination.name + " (" + destination.layout + ")",
+                                        run: () => root.pick(modelData, entry.id, destination.id)
+                                    })));
+                        }
+                    }
+
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    RowLayout {
+                        spacing: 8
+
+                        ServiceIcon {
+                            service: schedule.modelData
+                        }
+
+                        Heading {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 0
+                            text: "Scheduled on " + schedule.account.label
+                        }
+
+                        TextButton {
+                            text: schedule.state?.isLoading ? "Looking" : "Refresh"
+                            enabled: !schedule.state?.isLoading
+                            Accessible.name: "Refresh the streams on " + schedule.account.label
+                            onClicked: Backend.run("loadUpcoming", {
+                                platform: schedule.modelData
+                            })
+                        }
+                    }
+
+                    Caption {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        visible: text !== ""
+                        quiet: !schedule.state?.problem
+                        color: schedule.state?.problem ? Theme.warning : Theme.quiet
+                        text: {
+                            if (schedule.state?.problem) {
+                                return schedule.state.problem;
+                            }
+                            if (schedule.state?.entries && schedule.entries.length === 0) {
+                                return "Nothing is scheduled on " + schedule.account.label + ".";
+                            }
+                            if (schedule.entries.length === 0) {
+                                return "";
+                            }
+                            if (schedule.modelData === "twitch") {
+                                return "Picking one fills in its title and category above.";
+                            }
+                            const change = schedule.channels.length > 0 && schedule.channels.every(channel => !channel.account) ? " Your channel then uses your account instead of its stream key." : "";
+                            const isBoth = schedule.modelData === "youtube" && schedule.channels.length > 1 && Backend.settings.destinations.some(channel => channel.second_id && channel.service === schedule.modelData);
+                            const both = isBoth ? " Each layout can have its own. One without gets a new stream with the title above." : "";
+                            return "Pick the one that Go Live starts." + change + both;
+                        }
+                    }
+
+                    Repeater {
+                        model: schedule.entries
+
+                        Rectangle {
+                            id: row
+
+                            required property var modelData
+                            readonly property var picked: schedule.destinations.find(destination => Backend.picked[destination.id]?.id === modelData.id)
+
+                            Layout.fillWidth: true
+                            implicitHeight: Theme.size(66)
+                            radius: Theme.radius
+                            color: Theme.panel
+                            border.width: picked ? 2 : 0
+                            border.color: Theme.accent
+
+                            MouseArea {
+                                anchors.fill: parent
+                                // Only the button takes it back, so that a double
+                                // click does not.
+                                enabled: !row.picked
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: schedule.use(row.modelData, null)
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 12
+
+                                Rectangle {
+                                    Layout.preferredWidth: Theme.size(88)
+                                    Layout.fillHeight: true
+                                    visible: schedule.modelData !== "twitch"
+                                    color: Theme.control
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: row.modelData.picture ?? ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Caption {
+                                        Layout.fillWidth: true
+                                        text: row.modelData.title || "Without a title"
+                                        font.weight: Font.Medium
+                                    }
+
+                                    Caption {
+                                        Layout.fillWidth: true
+                                        quiet: true
+                                        text: root.time(row.modelData.time) + (row.modelData.category ? ", " + row.modelData.category.name : "") + (row.picked ? ". Go Live starts it on " + row.picked.name + " (" + (schedule.modelData === "restream" && row.picked.second_id ? "both layouts" : row.picked.layout) + ")." : "")
+                                    }
+                                }
+
+                                TextButton {
+                                    text: row.picked ? "Do not use" : schedule.modelData === "twitch" ? "Use its title" : "Pick"
+                                    Accessible.name: text + ": " + row.modelData.title
+                                    onClicked: schedule.use(row.modelData, row.picked)
+                                }
+                            }
+                        }
                     }
                 }
             }

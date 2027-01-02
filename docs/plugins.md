@@ -4,7 +4,7 @@ TwinFrame Studio loads plugins that are made for OBS Studio 33. Support is exper
 
 ## Install one
 
-Use the installer of the plugin, or unpack it into the plugin folder. **Settings, Plugins** opens this folder, lists every plugin that was found, and says why one does not run.
+Use the installer of the plugin, or unpack it into the plugin folder. **Settings, App, Plugins** opens this folder, lists every plugin that was found, and says why one does not run.
 
 | System | Folder |
 |---|---|
