@@ -121,13 +121,15 @@ Rectangle {
             objectName: "record"
             text: root.isRecording ? (root.isTight ? "Stop" : "Stop recording") : "Record"
             help: root.isRecording ? "Stop recording" : ""
-            enabled: !Backend.recordings.some(recording => recording.state === "stopping")
+            enabled: Backend.setupDone && !Backend.recordings.some(recording => recording.state === "stopping")
             onClicked: Backend.run(root.isRecording ? "stopRecording" : "startRecording")
         }
 
         TextButton {
             text: !root.isLive ? "Go Live" : root.isEnding ? "End now" : root.isTiny ? "End" : "End stream"
             colour: root.isLive ? Theme.live : Theme.accent
+            // Nothing to show yet during the first setup.
+            enabled: Backend.setupDone
             onClicked: root.isLive ? root.confirmEndRequested() : Backend.run("goLive")
         }
 

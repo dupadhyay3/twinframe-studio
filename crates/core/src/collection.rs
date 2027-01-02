@@ -91,6 +91,23 @@ impl Rect {
         }
     }
 
+    /// At the bottom right, for a small wide picture over the rest.
+    pub fn corner(layout: Layout) -> Self {
+        let full = Self::full(layout);
+        let width = match layout {
+            Layout::Horizontal => full.width / 4.0,
+            Layout::Vertical => full.width / 2.0,
+        };
+        let height = width * 9.0 / 16.0;
+        let margin = width / 12.0;
+        Self {
+            x: full.width - width - margin,
+            y: full.height - height - margin,
+            width,
+            height,
+        }
+    }
+
     fn is_valid(self) -> bool {
         [self.x, self.y, self.width, self.height]
             .iter()
@@ -1759,6 +1776,18 @@ mod tests {
             .add_source(scene, Horizontal, "Camera", "dshow_input", Map::new())
             .unwrap();
         (collection, scene, item)
+    }
+
+    #[test]
+    fn a_corner_is_wide_and_inside_the_picture() {
+        for layout in Layout::ALL {
+            let (full, corner) = (Rect::full(layout), Rect::corner(layout));
+            assert!(corner.is_valid());
+            assert!((corner.width / corner.height - 16.0 / 9.0).abs() < 0.001);
+            assert!(corner.x > full.width / 3.0 && corner.y > full.height / 2.0);
+            assert!(corner.x + corner.width < full.width);
+            assert!(corner.y + corner.height < full.height);
+        }
     }
 
     #[test]

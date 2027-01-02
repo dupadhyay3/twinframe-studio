@@ -12,6 +12,8 @@ Rectangle {
     // The page over the main screen, or null.
     property Component page: null
     property var question: ({})
+    // The channel that the first setup starts in Settings, or null.
+    property var wantedService: null
     // The sizes of the panels when a drag started.
     property var before: []
     readonly property bool showInspector: Backend.selected !== null || Backend.form !== null
@@ -320,6 +322,8 @@ Rectangle {
         id: settingsPage
 
         SettingsPage {
+            wantedService: root.wantedService
+            Component.onDestruction: root.wantedService = null
             onClosed: root.page = null
             onSetupRequested: root.page = setupPage
             onLogRequested: root.page = logPage
@@ -390,7 +394,10 @@ Rectangle {
 
         SetupPage {
             onClosed: root.page = null
-            onSettingsRequested: root.page = settingsPage
+            onSettingsRequested: service => {
+                root.wantedService = service;
+                root.page = settingsPage;
+            }
         }
     }
 

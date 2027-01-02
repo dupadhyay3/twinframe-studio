@@ -500,7 +500,12 @@ impl App {
                 self.select(Some(item));
                 Ok(())
             }
-            Command::AddSource { kind, label, link } => self.add_source(&kind, &label, link),
+            Command::AddSource {
+                kind,
+                label,
+                link,
+                in_corner,
+            } => self.add_source(&kind, &label, link, in_corner),
             Command::ShowScene { scene, link } => self.show_scene(scene, link),
             Command::AddExisting { source, link } => {
                 let layout = self.editing;
@@ -1283,7 +1288,7 @@ impl App {
         }
     }
 
-    fn add_source(&mut self, kind: &str, label: &str, link: bool) -> Outcome {
+    fn add_source(&mut self, kind: &str, label: &str, link: bool, in_corner: bool) -> Outcome {
         let kind = self.known_kind(kind)?;
         let (scene, layout) = (self.model.current().id, self.editing);
         let (mut added, mut linked) = (None, None);
@@ -1293,6 +1298,12 @@ impl App {
                 linked = Some(model.link(scene, item)?);
             }
             added = Some(item);
+            if in_corner {
+                for item in [added, linked].into_iter().flatten() {
+                    let rect = Rect::corner(model.layout_of(scene, item)?);
+                    model.set_rect(scene, item, rect)?;
+                }
+            }
             Ok(())
         })?;
         self.fill_later(scene, added);

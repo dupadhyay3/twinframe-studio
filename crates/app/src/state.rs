@@ -224,6 +224,7 @@ impl App {
                     "group": item.bundle,
                     "shown": layout.is_shown(item),
                     "source": item.source,
+                    "kind": source.kind,
                     "name": source.name,
                     "visible": item.visible,
                     "locked": item.locked,
@@ -293,6 +294,7 @@ impl App {
                         "sceneName": scene.name,
                         "layout": layout,
                         "item": item.id,
+                        "source": item.source,
                         "name": model.sources()[&item.source].name,
                     })
                 })

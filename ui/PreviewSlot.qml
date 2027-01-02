@@ -13,7 +13,14 @@ Item {
     readonly property bool isEdited: Backend.layout === layoutName
     readonly property bool isShown: visible && !covered && !Backend.previewsPaused && screen.width >= 32 && screen.height >= 32
 
+    // The first setup has a preview of its own, which a hidden one must leave alone.
+    property bool wasShown: false
+
     function place(): void {
+        if (!isShown && !wasShown) {
+            return;
+        }
+        wasShown = isShown;
         const corner = screen.mapToItem(null, 0, 0);
         Backend.previewPlaced(layoutIndex, corner.x, corner.y, screen.width, screen.height, isShown);
     }

@@ -11,6 +11,8 @@ Sheet {
     property var draft: copy()
     property var keys: ({})
     property bool showAdvanced: false
+    // A service for which the page opens with a new channel, or null.
+    property var wantedService: null
     readonly property var searched: search.text.toLowerCase().split(" ").filter(word => word !== "")
     readonly property var services: [
         {
@@ -229,6 +231,12 @@ Sheet {
         draft = copy();
         keys = {};
     }
+    Component.onCompleted: {
+        if (wantedService) {
+            addDestination(wantedService);
+        }
+    }
+
     title: "Settings"
     bodyWidth: Theme.size(780)
 
@@ -487,48 +495,10 @@ Sheet {
                     }
                 }
 
-                Flow {
+                ServiceTiles {
                     visible: root.shows("Where to stream: add a channel, sign in, stream key, server, service, YouTube, Twitch, Kick, Restream, Facebook, Instagram")
                     Layout.fillWidth: true
-                    spacing: 8
-
-                    Repeater {
-                        model: root.services.filter(service => service.value !== "restreamwhip")
-
-                        AbstractButton {
-                            id: tile
-
-                            required property var modelData
-
-                            implicitWidth: Theme.size(96)
-                            implicitHeight: Theme.size(68)
-                            Accessible.name: "Add " + modelData.label
-                            Keys.onReturnPressed: clicked()
-                            Keys.onEnterPressed: clicked()
-                            onClicked: root.addDestination(modelData)
-
-                            contentItem: Item {
-                                ServiceIcon {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    y: Theme.size(10)
-                                    service: tile.modelData.value
-                                }
-
-                                Caption {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    y: Theme.size(41)
-                                    text: tile.modelData.label
-                                }
-                            }
-
-                            background: Rectangle {
-                                radius: Theme.radius
-                                color: tile.hovered || tile.down ? Theme.controlHover : Theme.control
-                                border.width: tile.visualFocus ? 2 : 0
-                                border.color: Theme.text
-                            }
-                        }
-                    }
+                    onChosen: service => root.addDestination(service)
                 }
 
                 Heading {

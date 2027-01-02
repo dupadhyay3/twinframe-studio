@@ -194,6 +194,7 @@ TestCase {
             Backend.receive('{"setupDone": false}');
             Backend.started = false;
             Backend.start();
+            (sheet() as SetupPage).step = Number(more ?? 0);
         } else if (page !== "") {
             main.open(page);
             verify(main.page !== null, page);
@@ -358,7 +359,7 @@ TestCase {
                 rows.push([state, page]);
             }
         }
-        rows.push(["signedOut", "settings"], ["signingIn", "settings"], ["signedOut", "details"], ["filter", ""], ["group", ""], ["compact", ""], ["empty", ""], ["idle", "setup"]);
+        rows.push(["signedOut", "settings"], ["signingIn", "settings"], ["signedOut", "details"], ["filter", ""], ["group", ""], ["compact", ""], ["empty", ""], ["idle", "setup"], ["idle", "setup 1"], ["idle", "setup 2"], ["idle", "setup 3"]);
         return rows.map(([state, page]) => ({
                     tag: state + ", " + (page || "main window"),
                     state: state,
@@ -390,7 +391,7 @@ TestCase {
         const problems = [];
         room = row.size;
         for (const state of ["idle", "live"]) {
-            for (const page of row.isCompact ? [""] : ["", ...pages, "settings advanced", "setup"]) {
+            for (const page of row.isCompact ? [""] : ["", ...pages, "settings advanced", "setup", "setup 1", "setup 2", "setup 3"]) {
                 restart(state, page);
                 Backend.receive(JSON.stringify({
                     compact: row.isCompact,
@@ -848,6 +849,30 @@ TestCase {
         compare(last("endHardwareTest").apply, true);
         press("Back");
         press("Use these settings");
+        Backend.receive('{"items": [], "layout": "horizontal"}');
+        press("My camera");
+        last("editLayout");
+        const added = last("addSource");
+        compare(added.kind, "v4l2_input");
+        verify(added.inCorner);
+        Backend.receive(JSON.stringify({
+            items: [Object.assign({}, State.idle.items[0], {
+                    kind: "v4l2_input",
+                    source: 77
+                })],
+            places: [
+                {
+                    scene: State.idle.scene,
+                    sceneName: "",
+                    layout: "vertical",
+                    item: 70,
+                    source: 77,
+                    name: "Camera"
+                }
+            ]
+        }));
+        press("My camera");
+        compare(last("removeItem").item, 70);
         press("Microphone");
         press("Bring my scenes from OBS Studio");
         Backend.finishPick("/tmp/scenes.json");
@@ -857,9 +882,11 @@ TestCase {
         press("Bring my channel and quality from OBS Studio");
         Backend.finishPick("/tmp/basic.ini");
         last("importProfile");
-        press("Add my channel");
+        press("Add Twitch");
         last("finishSetup");
         verify(sheet() instanceof SettingsPage);
+        const channels = (sheet() as SettingsPage).draft.destinations;
+        compare(channels[channels.length - 1].service, "twitch");
     }
 
     function test_long_test(): void {

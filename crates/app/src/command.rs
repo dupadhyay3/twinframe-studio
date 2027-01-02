@@ -75,6 +75,9 @@ pub enum Command {
         label: String,
         /// Whether it also goes into the other layout.
         link: bool,
+        /// Small in a corner, such as a camera over a game.
+        #[serde(default)]
+        in_corner: bool,
     },
     /// Shows another scene in this layout (SRC-06).
     ShowScene {

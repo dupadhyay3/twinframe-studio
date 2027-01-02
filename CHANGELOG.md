@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- The first setup adds your screen, game and camera with a live preview, puts the camera in a corner, shows which step you are at, and starts your channel with one click on its service (UI-02, UX-01).
 - A YouTube channel can stream both layouts at once: choose "Both" in its row in Settings. Both streams get the title, thumbnail and category, each can have its own scheduled stream, and a problem with one does not stop the other (ORI-10, ORI-11, ACC-01).
 - A Restream channel can stream both layouts at once, with your account or one stream key: choose "Both" in its row in Settings. Set on the website of Restream which of your channels gets which layout (ORI-10, ORI-11).
 - Choose the YouTube category of a stream, such as Gaming, from the list of YouTube. Apps cannot set the game there, so a button opens the picked stream in YouTube Studio for that (ACC-06).
@@ -20,6 +21,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The app and its installers name spyD3R and Sohal007 as the publisher, also in the list of installed apps on Windows. Windows still warns, because this is not a signature (PLT-05).
 - The guide says why Windows and browsers warn about the installer, and what to choose (PLT-05).
 - The page of each release on GitHub lists what changed in that version, and has the installers for Windows, macOS and Ubuntu to download (PLT-07).
+- Go Live and Record wait until the first setup is done or skipped (UI-02).
 - The title form says "Thumbnail" instead of "Picture" (ACC-06).
 - Development: a leftover file of a test is gone.
 - Development: GitHub Actions builds only when code lands on `main` or when someone starts it, and keeps only the newest packages.
