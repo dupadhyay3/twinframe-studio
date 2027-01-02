@@ -184,7 +184,8 @@ fn start(
         unsafe { Display::new(canvas, window.preview(layout), width, height) }
             .ok_or("a preview could not start")
     };
-    app.displays = Some([display(Layout::Horizontal)?, display(Layout::Vertical)?]);
+    let displays = [display(Layout::Horizontal)?, display(Layout::Vertical)?];
+    app.show_in(displays);
 
     if args.record {
         app.record_both()?;

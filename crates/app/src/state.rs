@@ -183,7 +183,7 @@ impl App {
             json!({
                 "onAir": studio.on_air.id,
                 "name": scene.unwrap_or(&studio.on_air).name,
-                "viewed": studio.is_viewed,
+                "view": studio.view,
                 "changed": studio.on_air != *self.model.current(),
             })
         })

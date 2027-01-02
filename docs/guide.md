@@ -54,7 +54,7 @@ Two layouts are more work than one. On a computer with a weak graphics card, sta
 | Protect the previews from accidental changes | **View, Lock the Previews** |
 | See what you can do with a source or scene | Right-click it |
 | Use a source in another scene or layout | Right-click, **Copy**, then **Paste** there. A separate copy has its own settings |
-| Prepare a scene while viewers see another | **Studio Mode** |
+| Prepare a scene while viewers see another | **Studio Mode**: what you edit is on the left, what viewers see is on the right. **Put on air** shows it to them |
 | Show chat beside the scenes | **Docks, Chat and Web Pages** |
 | Save the last minutes | Set **Replay length** in **Settings, Recording**, then **Start replay** |
 | Keep the sound of recordings without any loss | **Settings, Recording, Record the sound without loss** |

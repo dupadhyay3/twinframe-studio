@@ -96,7 +96,7 @@ TestCase {
                 onAir: 11,
                 name: "Pause",
                 changed: true,
-                isViewed: false
+                view: "beside"
             },
             transition: Object.assign({}, State.idle.transition, {
                 hasForm: true
@@ -549,6 +549,54 @@ TestCase {
         press("Do not save");
         verify(!commands.some(command => command.do === "saveSettings"));
         verify(!(sheet() instanceof SettingsPage));
+    }
+
+    // What is edited is left of the same layout on air (VID-04).
+    function test_studio_side_by_side(): void {
+        const slots = () => {
+            settle();
+            return find(main, item => item instanceof PreviewSlot, []).map(slot => slot as PreviewSlot).sort((a, b) => a.x - b.x);
+        };
+        restart("idle", "");
+        for (const layout of ["horizontal", "vertical"]) {
+            Backend.receive(JSON.stringify({
+                layout: layout,
+                studio: {
+                    onAir: 11,
+                    name: "Pause",
+                    changed: true,
+                    view: "beside"
+                }
+            }));
+            const [edited, air] = slots();
+            verify(edited.isEdited && air.isMirror);
+            compare([edited.layoutName, air.layoutName], [layout, layout]);
+            compare(edited.width, air.width);
+            verify(edited.x + edited.width <= air.x);
+        }
+        press("Edited");
+        compare(last("viewStudio").view, "edited");
+        Backend.receive(JSON.stringify({
+            studio: {
+                onAir: 11,
+                name: "Pause",
+                changed: true,
+                view: "edited"
+            }
+        }));
+        compare(slots().map(slot => slot.layoutName), ["horizontal", "vertical"]);
+        room = Qt.size(480, 400);
+        Backend.receive(JSON.stringify({
+            compact: true,
+            studio: {
+                onAir: 11,
+                name: "Pause",
+                changed: true,
+                view: "beside"
+            }
+        }));
+        compare(slots().length, 1);
+        verify(slots()[0].isEdited);
     }
 
     // Drags a row of a list to another place (EDT-11).

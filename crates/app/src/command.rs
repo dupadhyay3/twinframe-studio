@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use twinframe_core::{
     Crop, FilterId, Flip, ItemId, Layout, Look, Move, Panels, Platform, Rect, SceneId, Settings,
@@ -8,6 +8,18 @@ use twinframe_core::{
 };
 
 use crate::hotkeys::Action;
+
+/// What the previews show in Studio Mode (VID-04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StudioView {
+    /// One layout of the edited scene, and beside it the same one on air.
+    Beside,
+    /// Both layouts of the edited scene.
+    Edited,
+    /// Both layouts as viewers see them.
+    OnAir,
+}
 
 /// What the interface can ask for. `ui/Backend.qml` sends these as JSON.
 #[derive(Debug, Deserialize)]
@@ -35,9 +47,9 @@ pub enum Command {
     },
     /// Shows viewers the edited scene.
     PutOnAir,
-    /// Lets the previews show what is on air.
-    ViewOnAir {
-        on: bool,
+    /// What the previews show in Studio Mode.
+    ViewStudio {
+        view: StudioView,
     },
     AddScene {
         name: String,

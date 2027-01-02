@@ -27,7 +27,7 @@ use crate::{
     accounts::Accounts,
     benchmark::Benchmark,
     bridge::save_picture,
-    command::Command,
+    command::{Command, StudioView},
     disk::{DiskWatch, Shortage},
     hardware_test::{self, HardwareTest},
     hotkeys::{Action, Hotkeys},
@@ -71,7 +71,7 @@ pub struct App {
     told_slow: [bool; 2],
     /// Since when streams have no connection.
     pub lost: BTreeMap<u64, Instant>,
-    pub displays: Option<[Display; 2]>,
+    displays: Option<[Display; 2]>,
     keep_awake: Option<KeepAwake>,
     pub disk: DiskWatch,
     /// Sources with a file that is gone.
@@ -136,8 +136,7 @@ pub struct App {
 /// What viewers see in Studio Mode.
 pub struct Studio {
     pub on_air: Scene,
-    /// Whether the previews show it too, instead of the edited scene.
-    pub is_viewed: bool,
+    pub view: StudioView,
 }
 
 pub struct Form {
@@ -460,9 +459,9 @@ impl App {
                 }
                 Ok(())
             }
-            Command::ViewOnAir { on } => {
+            Command::ViewStudio { view } => {
                 if let Some(studio) = &mut self.studio {
-                    studio.is_viewed = on;
+                    studio.view = view;
                     self.drag = None;
                     self.update_previews();
                 }
@@ -485,7 +484,7 @@ impl App {
 
             Command::EditLayout { layout } => {
                 if self.editing != layout {
-                    self.editing = layout;
+                    self.edit_layout(layout);
                     self.deselect();
                 }
                 Ok(())
@@ -499,7 +498,7 @@ impl App {
                 if scene != self.model.current().id {
                     self.select_scene(scene)?;
                 }
-                self.editing = layout;
+                self.edit_layout(layout);
                 self.select(Some(item));
                 Ok(())
             }
@@ -1120,27 +1119,64 @@ impl App {
 
     fn put_on_air(&mut self, scene: Scene) {
         self.engine.hold(Some(scene.clone()));
+        let view = match &self.studio {
+            Some(studio) if studio.view == StudioView::Edited => StudioView::Edited,
+            _ => StudioView::Beside,
+        };
         self.studio = Some(Studio {
             on_air: scene,
-            is_viewed: false,
+            view,
         });
         self.apply();
     }
 
     /// Whoever chooses a scene wants to see it.
     fn view_edited(&mut self) {
-        if let Some(studio) = &mut self.studio {
-            studio.is_viewed = false;
+        if let Some(studio) = &mut self.studio
+            && studio.view == StudioView::OnAir
+        {
+            studio.view = StudioView::Edited;
         }
+    }
+
+    /// Whether a preview shows the other layout, the edited one, as it is on air.
+    fn is_mirror(&self, preview: Layout) -> bool {
+        let view = self.studio.as_ref().map(|studio| studio.view);
+        view == Some(StudioView::Beside) && preview != self.editing
+    }
+
+    fn edit_layout(&mut self, layout: Layout) {
+        if self.editing != layout {
+            self.editing = layout;
+            self.update_previews();
+        }
+    }
+
+    /// Whether a preview shows what is on air while another scene is edited. It
+    /// is then only for looking.
+    fn shows_air(&self, preview: Layout) -> bool {
+        self.studio
+            .as_ref()
+            .is_some_and(|studio| match studio.view {
+                StudioView::Beside => self.is_mirror(preview),
+                StudioView::Edited => false,
+                StudioView::OnAir => true,
+            })
     }
 
     /// Lets the previews show the edited scene in Studio Mode, and what is on
     /// air otherwise.
     fn update_previews(&self) {
-        let is_edited = self.studio.as_ref().is_some_and(|studio| !studio.is_viewed);
-        for (layout, display) in Layout::ALL.iter().zip(self.displays.iter().flatten()) {
-            let scene = self.engine.scene(self.model.current().id, *layout);
+        let studio = self.studio.as_ref();
+        for (preview, display) in Layout::ALL.into_iter().zip(self.displays.iter().flatten()) {
+            let is_mirror = self.is_mirror(preview);
+            let layout = if is_mirror { self.editing } else { preview };
+            let is_edited = studio.is_some() && !self.shows_air(preview);
+            let scene = self.engine.scene(self.model.current().id, layout);
+            display.set_canvas(self.engine.canvas(layout));
             display.set_scene(scene.filter(|_| is_edited));
+            let zoom = self.zooms[preview as usize];
+            display.set_zoom(if is_mirror { Zoom::default() } else { zoom });
         }
     }
 
@@ -1276,7 +1312,7 @@ impl App {
         let Some((id, layout)) = found else {
             return self.deselect();
         };
-        self.editing = layout;
+        self.edit_layout(layout);
         self.selected = Some(id);
         let Ok((_, item)) = self.model.item(scene, id) else {
             // A group has no settings of its own.
@@ -1499,6 +1535,13 @@ impl App {
         }
     }
 
+    /// Starts drawing the previews.
+    pub fn show_in(&mut self, displays: [Display; 2]) {
+        self.displays = Some(displays);
+        // The app can start in Studio Mode.
+        self.update_previews();
+    }
+
     pub fn preview_shown(&self, layout: Layout, shown: bool) {
         if let Some(displays) = &self.displays {
             displays[layout as usize].set_enabled(shown);
@@ -1506,6 +1549,9 @@ impl App {
     }
 
     fn set_zoom(&mut self, layout: Layout, change: impl FnOnce(Zoom) -> Zoom) {
+        if self.is_mirror(layout) {
+            return;
+        }
         let zoom = &mut self.zooms[layout as usize];
         *zoom = change(*zoom);
         if let Some(displays) = &self.displays {
@@ -1581,14 +1627,13 @@ impl App {
 
     /// Handles the mouse at a window position, in physical pixels.
     pub fn mouse(&mut self, layout: Layout, mouse: Mouse, position: Point, snap: bool) {
-        let is_viewed = self.studio.as_ref().is_some_and(|studio| studio.is_viewed);
-        if is_viewed || self.preferences.previews_locked {
+        if self.shows_air(layout) || self.preferences.previews_locked {
             return;
         }
         let (point, scale) = self.on_canvas(layout, position);
         match mouse {
             Mouse::Press => {
-                self.editing = layout;
+                self.edit_layout(layout);
                 let grab = self.grab(layout, point, HANDLE_REACH * scale);
                 self.select(grab.map(|grab| grab.item));
                 self.drag = grab.map(|grab| Drag {
@@ -1697,8 +1742,7 @@ impl App {
                 rotation: item.rotation,
                 line: 2.0,
             });
-            let is_viewed = self.studio.as_ref().is_some_and(|studio| studio.is_viewed);
-            displays[layout as usize].set_outline(outline.filter(|_| !is_viewed));
+            displays[layout as usize].set_outline(outline.filter(|_| !self.shows_air(layout)));
         }
     }
 

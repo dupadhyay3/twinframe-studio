@@ -8,10 +8,13 @@ Item {
 
     required property int layoutIndex
     property bool covered: false
-    readonly property string layoutName: layoutIndex === 0 ? "horizontal" : "vertical"
-    readonly property real ratio: layoutIndex === 0 ? 16 / 9 : 9 / 16
-    readonly property real zoom: Backend.zooms[layoutIndex]
-    readonly property bool isEdited: Backend.layout === layoutName
+    readonly property bool isEdited: Backend.layout === (layoutIndex === 0 ? "horizontal" : "vertical")
+    // In Studio Mode it can show the edited layout as it is on air.
+    readonly property bool isMirror: Backend.studio?.view === "beside" && !isEdited
+    readonly property bool isHorizontal: (layoutIndex === 0) !== isMirror
+    readonly property string layoutName: isHorizontal ? "horizontal" : "vertical"
+    readonly property real ratio: isHorizontal ? 16 / 9 : 9 / 16
+    readonly property real zoom: isMirror ? 1 : Backend.zooms[layoutIndex]
     readonly property bool isShown: visible && !covered && !Backend.previewsPaused && screen.width >= 32 && screen.height >= 32
 
     // The first setup has a preview of its own, which a hidden one must leave alone.
@@ -52,8 +55,8 @@ Item {
 
         Caption {
             Layout.fillWidth: true
-            text: (root.layoutIndex === 0 ? "Horizontal" : "Vertical") + (Backend.studio?.viewed ? ", on air" : Backend.previewsLocked ? ", locked" : root.isEdited && root.width >= Theme.size(260) ? ", editing" : "") + (root.zoom > 1 ? ", " + Math.round(root.zoom * 100) + "%" : "")
-            quiet: !root.isEdited
+            text: root.isMirror ? "On air: " + Backend.studio.name : Backend.studio?.view === "beside" ? "Edited: " + (Backend.scenes.find(scene => scene.id === Backend.scene)?.name ?? "") : (root.isHorizontal ? "Horizontal" : "Vertical") + (Backend.studio?.view === "onAir" ? ", on air" : Backend.previewsLocked ? ", locked" : root.isEdited && root.width >= Theme.size(260) ? ", editing" : "") + (root.zoom > 1 ? ", " + Math.round(root.zoom * 100) + "%" : "")
+            quiet: !root.isEdited && !root.isMirror
             font.pixelSize: Theme.small
         }
 
@@ -68,7 +71,8 @@ Item {
             color: caption.streaming === "live" ? Theme.liveText : caption.streaming === "problem" ? Theme.warning : caption.streaming === "wanted" ? Theme.text : Theme.quiet
             font.pixelSize: Theme.small
             font.weight: caption.streaming === "live" ? Font.DemiBold : Font.Normal
-            Accessible.name: (root.layoutIndex === 0 ? "Horizontal: " : "Vertical: ") + text
+            visible: Backend.studio?.view !== "beside" || root.isMirror
+            Accessible.name: (root.isHorizontal ? "Horizontal: " : "Vertical: ") + text
         }
     }
 
@@ -77,7 +81,7 @@ Item {
         anchors.margins: -2
         color: "black"
         border.width: 2
-        border.color: root.isEdited ? Theme.accent : Theme.line
+        border.color: root.isMirror ? Theme.live : root.isEdited ? Theme.accent : Theme.line
         radius: 2
 
         Caption {
