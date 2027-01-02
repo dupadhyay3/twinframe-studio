@@ -221,7 +221,7 @@ Section {
                     visible: !root.isGroup
                     iconName: "flipAcross"
                     help: "Flip left and right"
-                    colour: root.item?.flip?.across ? Theme.accent : Theme.text
+                    colour: root.item?.flip?.across ? Theme.accentText : Theme.text
                     onClicked: root.flip("across")
                 }
 
@@ -229,7 +229,7 @@ Section {
                     visible: !root.isGroup
                     iconName: "flipDown"
                     help: "Flip top and bottom"
-                    colour: root.item?.flip?.down ? Theme.accent : Theme.text
+                    colour: root.item?.flip?.down ? Theme.accentText : Theme.text
                     onClicked: root.flip("down")
                 }
 

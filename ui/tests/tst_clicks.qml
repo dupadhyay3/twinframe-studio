@@ -493,6 +493,69 @@ TestCase {
         compare(main.page, null);
     }
 
+    function test_unsaved_settings_data(): var {
+        return ["Cancel", "Close", "Escape", "Keyboard shortcuts", "Plugins", "Show the log", "Run the first setup again"].map(way => ({
+                    tag: way
+                }));
+    }
+
+    // Nothing that the user typed may go without a question.
+    function test_unsaved_settings(row: var): void {
+        const leave = () => {
+            if (row.tag === "Escape") {
+                keyClick(Qt.Key_Escape);
+            } else {
+                press(row.tag);
+            }
+        };
+        restart("idle", "settings");
+        leave();
+        verify(!(sheet() instanceof SettingsPage), "nothing to ask");
+
+        for (const [name, text] of [["Stream key", "test"], ["Horizontal bitrate", "4500"]]) {
+            restart("idle", "settings");
+            write(name, text);
+            forget();
+            leave();
+            verify(sheet() instanceof SettingsPage);
+            press("Keep editing");
+            compare(commands.length, 0);
+            leave();
+            press("Save changes");
+            const saved = last("saveSettings");
+            compare(name === "Stream key" ? saved.keys[0][1] : String(saved.settings.horizontal.bitrate_kbps), text);
+            verify(!(sheet() instanceof SettingsPage));
+        }
+
+        restart("idle", "settings");
+        write("Stream key", "test");
+        forget();
+        leave();
+        press("Do not save");
+        verify(!commands.some(command => command.do === "saveSettings"));
+        verify(!(sheet() instanceof SettingsPage));
+    }
+
+    // Also in the smallest window with the largest text (AUD-01).
+    function test_sound_levels_have_room_data(): var {
+        return test_everything_fits_data();
+    }
+
+    function test_sound_levels_have_room(row: var): void {
+        room = row.size;
+        restart("idle", "");
+        Backend.receive(JSON.stringify({
+            compact: row.isCompact,
+            look: Object.assign({}, State.idle.look, {
+                textPercent: row.textPercent
+            })
+        }));
+        settle();
+        for (const level of find(main, item => item.objectName === "level", [])) {
+            verify(level.width >= 60, level.width);
+        }
+    }
+
     function test_details_are_saved(): void {
         restart("idle", "details");
         write("Title", "New");

@@ -61,7 +61,7 @@ AbstractButton {
 
             contentItem: Caption {
                 text: update.text
-                color: Theme.accent
+                color: Theme.accentText
                 font.pixelSize: Theme.small
                 font.underline: update.hovered || update.visualFocus
             }

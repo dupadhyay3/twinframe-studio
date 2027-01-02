@@ -497,6 +497,10 @@ void MainWindow::placePreview(int layout, double x, double y, double width, doub
 		preview->setGeometry(QRectF(x, y, width, height).toAlignedRect());
 	}
 	if (preview->isHidden() == shown) {
+		if (!shown && preview->hasFocus()) {
+			// Otherwise Qt moves on to the first button, and Enter presses it.
+			panel->setFocus(Qt::OtherFocusReason);
+		}
 		preview->setVisible(shown);
 		preview->raise();
 		if (!shown) {

@@ -13,10 +13,15 @@ QtObject {
     readonly property color control: isLight ? "#e4e4ea" : "#2a2a33"
     readonly property color controlHover: isLight ? "#d6d6df" : "#363641"
     readonly property color line: isLight ? "#c4c4cf" : "#33333d"
+    // Of what the user can fill in or choose: 3:1 against what is around it.
+    readonly property color edge: isLight ? "#82828f" : "#747484"
     readonly property color text: isLight ? "#1b1b21" : "#f2f2f5"
     readonly property color quiet: isLight ? "#5c5c69" : "#a3a3b2"
-    readonly property color accent: isLight ? "#5b51f0" : "#6c63ff"
-    readonly property color live: isLight ? "#cc1f38" : "#e5334b"
+    readonly property color accent: isLight ? "#5b51f0" : "#675efa"
+    readonly property color live: isLight ? "#cc1f38" : "#dd2c45"
+    // The same two for text and icons: 4.5:1.
+    readonly property color accentText: isLight ? accent : "#9d97ff"
+    readonly property color liveText: isLight ? live : "#ff7284"
     readonly property color good: isLight ? "#1f9d5b" : "#35c47c"
     readonly property color warning: isLight ? "#a86a00" : "#f0b13c"
     readonly property color error: isLight ? "#fbd9de" : "#721926"

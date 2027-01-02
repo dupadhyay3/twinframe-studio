@@ -15,7 +15,7 @@ CheckBox {
         radius: 4
         color: root.checked ? Theme.accent : Theme.window
         border.width: root.visualFocus ? 2 : 1
-        border.color: root.visualFocus ? Theme.text : Theme.line
+        border.color: root.visualFocus ? Theme.text : Theme.edge
 
         Icon {
             anchors.centerIn: parent

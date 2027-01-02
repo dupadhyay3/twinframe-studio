@@ -109,7 +109,7 @@ count() { # FILE
       function near(a, b) { return a - b < 40 && b - a < 40 }
       function is(r, g, b) { return near(part[1], r) && near(part[2], g) && near(part[0], b) }
       { part[NR % 3] = $1 }
-      NR % 3 == 0 { buttons += is(108, 99, 255); red += is(255, 0, 0); page += is(0, 200, 0) }
+      NR % 3 == 0 { buttons += is(103, 94, 250); red += is(255, 0, 0); page += is(0, 200, 0) }
       END { print buttons + 0, red + 0, page + 0 }'
 }
 # Pictures until the app has closed, because a computer without a graphics card

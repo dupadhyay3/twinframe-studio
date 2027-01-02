@@ -480,7 +480,7 @@ Sheet {
                         radius: Theme.radius
                         color: Theme.window
                         border.width: parent.activeFocus ? 2 : 1
-                        border.color: parent.activeFocus ? Theme.accent : Theme.line
+                        border.color: parent.activeFocus ? Theme.accent : Theme.edge
                     }
                 }
             }

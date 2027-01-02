@@ -58,7 +58,7 @@ Button {
 
     background: Rectangle {
         radius: Theme.radius
-        color: root.down ? Qt.darker(root.colour, 1.2) : root.hovered ? Qt.lighter(root.colour, 1.2) : root.colour
+        color: root.down ? Qt.darker(root.colour, 1.2) : !root.hovered ? root.colour : Qt.colorEqual(root.colour, Theme.control) ? Theme.controlHover : Qt.darker(root.colour, 1.1)
         border.width: root.visualFocus ? 2 : 0
         border.color: Theme.text
     }

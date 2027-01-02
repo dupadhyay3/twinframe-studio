@@ -87,7 +87,7 @@ Rectangle {
             visible: root.isRecording
             Layout.leftMargin: 8
             text: (root.isPaused && !root.isTiny ? "Paused " : root.isTight ? "" : "Recording ") + root.duration(Backend.recordings)
-            color: root.isPaused ? Theme.warning : Theme.live
+            color: root.isPaused ? Theme.warning : Theme.liveText
         }
 
         IconButton {

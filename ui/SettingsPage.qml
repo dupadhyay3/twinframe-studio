@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Sheet {
     id: root
 
-    property var draft: JSON.parse(JSON.stringify(Backend.settings))
+    property var draft: copy()
     property var keys: ({})
     property bool showAdvanced: false
     readonly property var searched: search.text.toLowerCase().split(" ").filter(word => word !== "")
@@ -102,6 +102,18 @@ Sheet {
     signal logRequested
     signal hotkeysRequested
     signal pluginsRequested
+
+    function copy(): var {
+        return JSON.parse(JSON.stringify(Backend.settings));
+    }
+
+    // The app can send the same values in another order.
+    function sorted(value: var): var {
+        if (Array.isArray(value)) {
+            return value.map(sorted);
+        }
+        return value && typeof value === "object" ? Object.keys(value).sort().map(key => [key, sorted(value[key])]) : value;
+    }
 
     // Whether something with these words belongs to the search (UI-04).
     function shows(words: string): bool {
@@ -199,18 +211,24 @@ Sheet {
         });
     }
 
-    function save(): void {
+    function save(then: var): void {
         const before = Backend.message?.id;
         Backend.run("saveSettings", {
             settings: draft,
             keys: Object.keys(keys).map(id => [Number(id), keys[id]])
         });
-        // Stays open when something is wrong, with the message above it.
+        // Stays open when something is wrong, with the message below it.
         if (Backend.message?.id === before) {
-            closed();
+            then();
         }
     }
 
+    hasChanges: Object.values(keys).some(key => key !== "") || JSON.stringify(sorted(draft)) !== JSON.stringify(sorted(Backend.settings))
+    onSaveRequested: then => save(then)
+    onChangesDropped: {
+        draft = copy();
+        keys = {};
+    }
     title: "Settings"
     bodyWidth: Theme.size(780)
 
@@ -461,7 +479,9 @@ Sheet {
                                 // The cards are made again when a channel is added.
                                 text: root.keys[card.entry.id] ?? ""
                                 Accessible.name: keyName
-                                onTextEdited: root.keys[card.entry.id] = text
+                                onTextEdited: root.keys = Object.assign({}, root.keys, {
+                                    [card.entry.id]: text
+                                })
                             }
                         }
                     }
@@ -884,7 +904,7 @@ Sheet {
                         TextButton {
                             text: "Import scenes"
                             help: "Adds a scene collection that was exported"
-                            onClicked: Backend.importScenes(() => root.closed())
+                            onClicked: root.leave(() => Backend.importScenes(() => root.closed()))
                         }
                     }
 
@@ -895,13 +915,13 @@ Sheet {
                         TextButton {
                             text: "Import scenes"
                             help: "Puts the scenes of an OBS collection into the horizontal layout"
-                            onClicked: Backend.importFromObs(() => root.closed())
+                            onClicked: root.leave(() => Backend.importFromObs(() => root.closed()))
                         }
 
                         TextButton {
                             text: "Import profile"
                             help: "Choose basic.ini in the folder of an OBS profile. Brings its channel, quality and folder"
-                            onClicked: Backend.importProfileFromObs(() => root.closed())
+                            onClicked: root.leave(() => Backend.importProfileFromObs(() => root.closed()))
                         }
                     }
 
@@ -914,7 +934,7 @@ Sheet {
                         // The draft belongs to the profile that was open.
                         onOpened: {
                             root.keys = {};
-                            root.draft = JSON.parse(JSON.stringify(Backend.settings));
+                            root.draft = root.copy();
                         }
                     }
                 }
@@ -960,26 +980,26 @@ Sheet {
                     TextButton {
                         visible: root.shows(text + " hotkeys push to talk")
                         text: "Keyboard shortcuts"
-                        onClicked: root.hotkeysRequested()
+                        onClicked: root.leave(root.hotkeysRequested)
                     }
 
                     TextButton {
                         visible: root.shows(text + " obs safe mode")
                         text: "Plugins"
-                        onClicked: root.pluginsRequested()
+                        onClicked: root.leave(root.pluginsRequested)
                     }
 
                     TextButton {
                         visible: root.shows(text + " computer test wizard")
                         text: "Run the first setup again"
-                        onClicked: root.setupRequested()
+                        onClicked: root.leave(root.setupRequested)
                     }
 
                     TextButton {
                         visible: root.shows(text + " error report problem")
                         text: "Show the log"
                         help: "What the app did, to find or report a problem"
-                        onClicked: root.logRequested()
+                        onClicked: root.leave(root.logRequested)
                     }
                 }
             }
@@ -991,7 +1011,7 @@ Sheet {
 
             TextButton {
                 text: "Cancel"
-                onClicked: root.closed()
+                onClicked: root.leave(root.closed)
             }
 
             TextButton {
@@ -1000,7 +1020,7 @@ Sheet {
                 onClicked: {
                     // Finishes a field that is still being edited.
                     forceActiveFocus();
-                    root.save();
+                    root.save(root.closed);
                 }
             }
         }

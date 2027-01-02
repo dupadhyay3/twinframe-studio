@@ -38,7 +38,7 @@ Sheet {
                 background: Rectangle {
                     radius: Theme.radius
                     color: Theme.panel
-                    border.color: area.activeFocus ? Theme.accent : Theme.line
+                    border.color: area.activeFocus ? Theme.accent : Theme.edge
                 }
             }
         }

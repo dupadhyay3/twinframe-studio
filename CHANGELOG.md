@@ -27,6 +27,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 
+- The search (Ctrl+K) always takes what you type. After a click in the preview, the text got lost and Enter could start a recording (UX-06).
+- Settings asks before it drops changes or a stream key that you typed, whichever way you leave it (UI-04).
+- The sound levels stay visible in small windows and with large text. They could vanish (AUD-01, UI-07, UI-15).
+- Empty checkboxes, fields and choices have a border that you can see, small red and purple text is easier to read, and buttons in the light theme no longer turn white under the mouse (UI-07, UI-09).
 - The app no longer crashes now and then when you close it while a stream is still trying to connect (OUT-06).
 - The app notices when a stream is ended on YouTube or Restream while you are signed in, stops sending it and shows "Not live" with the reason. Before, "End stream" stayed. For Twitch and Kick it warns you when they show you as offline (OUT-06, ACC-01).
 - When the connection is lost, the app says so, tries to connect again for 5 minutes and then ends the stream. Before, it could try for more than an hour (OUT-06).

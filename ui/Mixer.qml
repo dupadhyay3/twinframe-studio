@@ -79,7 +79,7 @@ Section {
             readonly property real peak: Backend.levels[sound.source] ?? -60
 
             width: ListView.view.width
-            height: 40
+            height: Theme.size(40)
 
             RowLayout {
                 anchors.fill: parent
@@ -89,31 +89,39 @@ Section {
                 IconButton {
                     iconName: strip.sound.muted ? "muted" : "sound"
                     help: (strip.sound.muted ? "Unmute " : "Mute ") + strip.sound.name
-                    colour: strip.sound.muted ? Theme.live : Theme.text
+                    colour: strip.sound.muted ? Theme.liveText : Theme.text
                     onClicked: Backend.run("setMuted", {
                         source: strip.sound.source,
                         on: !strip.sound.muted
                     })
                 }
 
-                Caption {
+                // The level is always there, however narrow the window is.
+                ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: Theme.size(120)
-                    Layout.maximumWidth: Theme.size(120)
-                    text: strip.sound.talkKey ? strip.sound.name + " (hold " + strip.sound.talkKey + ")" : strip.sound.name
-                }
+                    // Not the width of the name, so that the columns are in line.
+                    Layout.preferredWidth: 1
+                    Layout.minimumWidth: Theme.size(70)
+                    spacing: 5
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 6
-                    radius: 3
-                    color: Theme.window
+                    Caption {
+                        Layout.fillWidth: true
+                        text: strip.sound.talkKey ? strip.sound.name + " (hold " + strip.sound.talkKey + ")" : strip.sound.name
+                    }
 
                     Rectangle {
-                        width: parent.width * (1 + strip.peak / 60)
-                        height: parent.height
+                        objectName: "level"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 6
                         radius: 3
-                        color: strip.sound.muted ? Theme.quiet : strip.peak > -6 ? Theme.live : strip.peak > -18 ? Theme.warning : Theme.good
+                        color: Theme.window
+
+                        Rectangle {
+                            width: parent.width * (1 + strip.peak / 60)
+                            height: parent.height
+                            radius: 3
+                            color: strip.sound.muted ? Theme.quiet : strip.peak > -6 ? Theme.live : strip.peak > -18 ? Theme.warning : Theme.good
+                        }
                     }
                 }
 
@@ -121,10 +129,8 @@ Section {
                     id: slider
 
                     // The ear hears a cubed scale as even steps.
-                    Layout.fillWidth: true
                     Layout.minimumWidth: 40
-                    Layout.preferredWidth: Theme.size(130)
-                    Layout.maximumWidth: Theme.size(130)
+                    Layout.preferredWidth: Math.min(Theme.size(160), strip.width / 4)
                     value: Math.cbrt(strip.sound.volume)
                     stepSize: 0.01
                     Accessible.name: "Volume of " + strip.sound.name
@@ -136,13 +142,15 @@ Section {
 
                 Caption {
                     visible: strip.width >= Theme.size(330)
-                    Layout.preferredWidth: Theme.size(56)
+                    Layout.preferredWidth: Theme.size(62)
                     text: strip.sound.volume > 0 ? (20 * Math.log10(strip.sound.volume)).toFixed(1) + " dB" : "Off"
                     quiet: true
                     horizontalAlignment: Text.AlignRight
                 }
 
                 IconButton {
+                    // Keeps the columns in line where there is room.
+                    visible: strip.sound.everywhere || strip.width >= Theme.size(330)
                     enabled: strip.sound.everywhere
                     opacity: strip.sound.everywhere ? 1 : 0
                     iconName: "remove"
