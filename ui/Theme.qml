@@ -63,6 +63,18 @@ QtObject {
             resume: "M8 5L19 12L8 19Z",
             record: "M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12",
             replay: "M5 12A7 7 0 1 0 8 6.3M8 2V7H13",
+            screen: "M3 4H21V16H3ZM12 16V20M8 20H16",
+            window: "M3 5H21V19H3ZM3 9H21",
+            game: "M7 8H17A4 4 0 0 1 21 12L20 18L16 15H8L4 18L3 12A4 4 0 0 1 7 8M8 10V13M6.5 11.5H9.5M16 11.5H16.1",
+            camera: "M3 7H15V17H3ZM15 11L21 8V16L15 13",
+            microphone: "M9 6A3 3 0 0 1 15 6V11A3 3 0 0 1 9 11ZM6 11A6 6 0 0 0 18 11M12 17V21",
+            page: "M3 12A9 9 0 1 0 21 12A9 9 0 1 0 3 12M3 12H21M12 3C8 8 8 16 12 21C16 16 16 8 12 3",
+            picture: "M3 5H21V19H3ZM3 16L9 11L13 15L16 12L21 16",
+            pictures: "M3 8H17V20H3ZM7 8V4H21V16H17",
+            film: "M3 5H21V19H3ZM10 9L15 12L10 15Z",
+            text: "M5 7V5H19V7M12 5V19M9 19H15",
+            colour: "M12 3C16 8 18 11 18 14A6 6 0 0 1 6 14C6 11 8 8 12 3Z",
+            plugin: "M9 3V8M15 3V8M6 8H18V12A6 6 0 0 1 6 12ZM12 18V21",
             edit: "M5 19L6 15L16 5L19 8L9 18Z"
         })
 

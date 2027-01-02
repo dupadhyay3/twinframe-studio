@@ -23,7 +23,7 @@ The branch also has the newest `main`. GitHub Actions builds only for `main` or 
 | 11 | A selected source shows its position before its own settings | Done: "Settings" and "Place" beside each other |
 | 12 | Small questions cover the whole window and hide the previews | To do |
 | 13 | Studio Mode never shows both scenes side by side | To do |
-| 14 | "Add a source" has no icons or explanations | To do |
+| 14 | "Add a source" has no icons or explanations | Done |
 | 15 | Unusual words and missing units | Done |
 | 16 | The same shortcut can be set twice without a warning | To do |
 | 17 | Scenes and sources cannot be dragged into another order | To do |
