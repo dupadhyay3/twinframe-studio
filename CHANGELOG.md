@@ -25,6 +25,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The page of each release on GitHub lists what changed in that version, and has the installers for Windows, macOS and Ubuntu to download (PLT-07).
 - Settings has sections at the side: Stream, Quality, Recording, Scenes and profile, Look, and App. The search still looks through all of them (UI-04, UI-07).
 - Title and schedule starts with the title. The scheduled streams are below it, and you choose the day and time of a new one from lists (ACC-05, ACC-06).
+- A selected source shows its own settings and filters first. Its place, size, crop and group are under "Place" beside them (UI-04, SRC-04).
+- Clearer words and units: "Rotate", "Crop" and "transition", with ms and ° in their fields, and "Late frames" and "Skipped frames" in the bar at the bottom (UI-07).
 - Go Live and Record stand together at the right end, and Record has a red circle. Lost frames are a percentage that turns yellow or red, and the app names the stream that is reconnecting while the others go on (UI-05, UI-11).
 - The name of a preview is right above its picture, and the previews no longer touch each other (UI-06).
 - Go Live and Record wait until the first setup is done or skipped (UI-02).

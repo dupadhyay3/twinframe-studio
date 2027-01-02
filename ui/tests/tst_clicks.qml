@@ -191,7 +191,9 @@ TestCase {
         window.active = false;
         show(name);
         window.active = true;
-        if (page === "setup") {
+        if (page === "place") {
+            (find(main, item => item instanceof Inspector, [])[0] as Inspector).tab = "place";
+        } else if (page === "setup") {
             Backend.receive('{"setupDone": false}');
             Backend.started = false;
             Backend.start();
@@ -358,7 +360,7 @@ TestCase {
     function test_buttons_data(): var {
         const rows = [];
         for (const state of ["idle", "live"]) {
-            for (const page of ["", ...pages, ...sections]) {
+            for (const page of ["", "place", ...pages, ...sections]) {
                 rows.push([state, page]);
             }
         }
@@ -394,7 +396,7 @@ TestCase {
         const problems = [];
         room = row.size;
         for (const state of ["idle", "live"]) {
-            for (const page of row.isCompact ? [""] : ["", ...pages, ...sections, "setup", "setup 1", "setup 2", "setup 3"]) {
+            for (const page of row.isCompact ? [""] : ["", "place", ...pages, ...sections, "setup", "setup 1", "setup 2", "setup 3"]) {
                 restart(state, page);
                 Backend.receive(JSON.stringify({
                     compact: row.isCompact,
@@ -417,7 +419,7 @@ TestCase {
     }
 
     function test_choices(): void {
-        for (const page of ["", "settings", ...sections, "details", "pages"]) {
+        for (const page of ["", "place", "settings", ...sections, "details", "pages"]) {
             useAll("idle", page, item => item instanceof Choice, (item, place) => {
                 const other = item.options.findIndex((_, index) => index !== item.currentIndex);
                 verify(other >= 0, place);
@@ -428,7 +430,7 @@ TestCase {
     }
 
     function test_fields(): void {
-        for (const page of ["", "settings", ...sections, "details", "pages", "palette"]) {
+        for (const page of ["", "place", "settings", ...sections, "details", "pages", "palette"]) {
             useAll("idle", page, item => item instanceof T.TextField, (item, place) => {
                 mouseClick(item);
                 verify(item.activeFocus, place);
@@ -1054,6 +1056,7 @@ TestCase {
     }
 
     function test_new_group(): void {
+        restart("idle", "place");
         const choice = find(main, item => item instanceof Choice && described(item) === "Group", [])[0] as Choice;
         choice.activated(choice.options.length - 1);
         last("addGroup");
@@ -1091,6 +1094,7 @@ TestCase {
 
     // The app can refuse a choice, for example another profile during a stream.
     function test_a_refused_choice_goes_back(): void {
+        restart("idle", "place");
         const all = find(main, item => item instanceof Choice, []);
         const choice = all.find(item => described(item) === "Change between scenes") as Choice;
         const shown = choice.displayText;

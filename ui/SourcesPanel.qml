@@ -182,7 +182,7 @@ Section {
                         visible: row.item.linked
                         iconName: "linked"
                         help: "Shared with the other layout. Click to make this a separate copy."
-                        colour: Theme.accent
+                        colour: Theme.accentText
                         onClicked: Backend.run("unlink", {
                             item: row.item.id
                         })

@@ -78,12 +78,12 @@ QtObject {
                     },
                     ...(single ? [null,
                             {
-                                text: "Turn right",
+                                text: "Rotate right",
                                 enabled: free,
                                 run: turn(90)
                             },
                             {
-                                text: "Turn left",
+                                text: "Rotate left",
                                 enabled: free,
                                 run: turn(-90)
                             },
